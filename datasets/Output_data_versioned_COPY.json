@@ -1,0 +1,180 @@
+{
+  "type": "Snowflake",
+  "managed": true,
+  "featureGroup": false,
+  "checklists": {
+    "checklists": []
+  },
+  "checks": [],
+  "customMeta": {
+    "kv": {}
+  },
+  "flowOptions": {
+    "virtualizable": false,
+    "rebuildBehavior": "NORMAL",
+    "crossProjectBuildBehavior": "DEFAULT",
+    "ignoreErrorStatusOnBuild": false
+  },
+  "readWriteOptions": {
+    "preserveOrder": false,
+    "writeBuckets": 1,
+    "forceSingleOutputFile": false,
+    "defaultReadOrdering": {
+      "enabled": false,
+      "rules": []
+    }
+  },
+  "partitioning": {
+    "ignoreNonMatchingFile": false,
+    "considerMissingRequestedPartitionsAsEmpty": false,
+    "dimensions": []
+  },
+  "creationTag": {
+    "versionNumber": 0,
+    "lastModifiedBy": {
+      "login": "emanuele.nuzzo"
+    },
+    "lastModifiedOn": 1778589287231
+  },
+  "tags": [],
+  "params": {
+    "connection": "ActuarialODS",
+    "notReadyIfEmpty": false,
+    "mode": "table",
+    "partitioningType": "custom",
+    "normalizeDoubles": true,
+    "catalog": "${Connection_Catalog}",
+    "table": "${projectKey}_OUTPUT_DATA_VERSIONED_COPY",
+    "schema": "${Connection_Schema}",
+    "tableCreationMode": "auto",
+    "writeInsertBatchSize": 10000,
+    "writeDescriptionsAsSQLComment": true,
+    "noDropOnSchemaMismatch": true,
+    "writeJDBCBadDataBehavior": "DISCARD_ROW",
+    "datetimenotzReadMode": "AS_IS",
+    "dateonlyReadMode": "AS_IS",
+    "variablesExpansionLoopConfig": {
+      "enabled": false,
+      "mode": "CREATE_VARIABLE_FOR_EACH_COLUMN",
+      "replacements": []
+    },
+    "sparkJdbcAccess": "NONE",
+    "numPartitions": -1
+  },
+  "schema": {
+    "columns": [
+      {"name":"processing_run_id","type":"bigint"},
+      {"name":"POLICY_LINE_REF","type":"string","maxLength":4194304},
+      {"name":"COB_1_first","type":"string","maxLength":4194304},
+      {"name":"COB_2_first","type":"string","maxLength":4194304},
+      {"name":"COB_3_first","type":"string","maxLength":4194304},
+      {"name":"PLACING_SUB_BASIS_first","type":"string","maxLength":4194304},
+      {"name":"PLACING_SUB_BASIS_AGG_RISK_CODE_first","type":"string","maxLength":4194304},
+      {"name":"EXPOSURE_REGION_first","type":"string","maxLength":4194304},
+      {"name":"GROUP_FLAG_first","type":"string","maxLength":4194304},
+      {"name":"INWARDRISKSECTION_PRODUCINGTEAM_first","type":"string","maxLength":4194304},
+      {"name":"TARGET_MARKET_VALUE_first","type":"string","maxLength":4194304},
+      {"name":"CONVEX_LAYER_REF_INRISK_first","type":"string","maxLength":4194304},
+      {"name":"COVERAGE_SUBLIMIT_1_TYPE_first","type":"string","maxLength":4194304},
+      {"name":"RISK_SECTION_INTEREST_first","type":"string","maxLength":4194304},
+      {"name":"RISK_SECTION_CONVEX_ENTITY_CODE_first","type":"string","maxLength":4194304},
+      {"name":"YOA_first","type":"bigint"},
+      {"name":"MultiSplit","type":"string","maxLength":4194304},
+      {"name":"Multi_Identify","type":"string","maxLength":4194304},
+      {"name":"ECLIPSE_LINE_STATUS_first","type":"string","maxLength":4194304},
+      {"name":"Risk_Code_Mapping_first","type":"string","maxLength":4194304},
+      {"name":"Index_Identifier_first","type":"string","maxLength":4194304},
+      {"name":"Priority within TM_min","type":"bigint"},
+      {"name":"count","type":"bigint"},
+      {"name":"RISK_CODE","type":"string","maxLength":16777216},
+      {"name":"Final_risk_code","type":"string","maxLength":4194304},
+      {"name":"RISK_CODE_MAPPING","type":"string","maxLength":16777216},
+      {"name":"PCT","type":"double"},
+      {"name":"YEAR_OF_ACCOUNT","type":"bigint"},
+      {"name":"RISK_CODE_MULTI_REASON","type":"string","maxLength":4194304}
+    ],
+    "userModified": true
+  },
+  "typeSystemVersion": "V2",
+  "dkuProperties": [],
+  "metrics": {
+    "probes": [
+      {
+        "type": "basic",
+        "enabled": true,
+        "computeOnBuildMode": "PARTITION",
+        "meta": {
+          "name": "Basic data",
+          "level": 0
+        },
+        "configuration": {}
+      },
+      {
+        "type": "records",
+        "enabled": true,
+        "computeOnBuildMode": "NO",
+        "meta": {
+          "name": "Record count",
+          "level": 0
+        },
+        "configuration": {}
+      }
+    ],
+    "engineConfig": {
+      "padRunsWithMetrics": false,
+      "hive": {
+        "active": true,
+        "extraConf": []
+      },
+      "basic": {},
+      "dss": {
+        "active": true,
+        "selection": {
+          "useMemTable": false,
+          "filter": {
+            "distinct": false,
+            "enabled": false
+          },
+          "partitionSelectionMethod": "ALL",
+          "latestPartitionsN": 1,
+          "ordering": {
+            "enabled": false,
+            "rules": []
+          },
+          "samplingMethod": "FULL",
+          "maxRecords": -1,
+          "targetRatio": 0.02,
+          "ascending": true,
+          "withinFirstN": -1,
+          "maxReadUncompressedBytes": -1
+        }
+      },
+      "sql": {
+        "active": true
+      },
+      "impala": {
+        "active": true
+      },
+      "spark": {
+        "active": true,
+        "extraConf": []
+      },
+      "python": {}
+    },
+    "displayedState": {
+      "columns": [],
+      "metrics": [
+        "basic:COUNT_COLUMNS",
+        "records:COUNT_RECORDS"
+      ]
+    }
+  },
+  "metricsChecks": {
+    "monitor": false,
+    "checks": [],
+    "displayedState": {
+      "checks": []
+    }
+  },
+  "customFields": {}
+}
