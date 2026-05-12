@@ -112,7 +112,16 @@
       "readParams": {
         "mode": "AUTO",
         "autoModeRepartitionInto": 10,
-        "map": {}
+        "map": {
+          "RISKCODEMAPPINGUWRISK.Output_data_versioned": {
+            "cache": false,
+            "repartition": 10
+          },
+          "FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered": {
+            "cache": false,
+            "repartition": 10
+          }
+        }
       },
       "overwriteOutputSchema": false,
       "executionEngine": "SPARK_SUBMIT",
@@ -122,6 +131,7 @@
       }
     }
   },
+  "engineType": "SPARK",
   "virtualInputs": [
     {
       "outputColumnsSelectionMode": "MANUAL",
