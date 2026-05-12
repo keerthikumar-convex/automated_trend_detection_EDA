@@ -1529,7 +1529,8 @@
           "RESERVING_SEGMENT",
           "PLACING_BASIS_INRISK",
           "PLACING_SUB_BASIS_TREATY_TYPE",
-          "RESERVING_SEGMENT"
+          "RESERVING_SEGMENT",
+          "SNAPSHOT_DATE"
         ],
         "keep": true,
         "appliesTo": "COLUMNS"
