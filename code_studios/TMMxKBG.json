@@ -1,0 +1,19 @@
+{
+  "name": "auto_trend",
+  "libName": "auto_trend",
+  "templateId": "Actuarial_MLflow",
+  "params": {},
+  "owner": "keerthi.kumar",
+  "creationTag": {
+    "versionNumber": 0,
+    "lastModifiedBy": {
+      "login": "keerthi.kumar"
+    },
+    "lastModifiedOn": 1778580290428
+  },
+  "tags": [],
+  "customFields": {},
+  "checklists": {
+    "checklists": []
+  }
+}
