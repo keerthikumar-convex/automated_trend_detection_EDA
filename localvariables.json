@@ -1,0 +1,7 @@
+{
+  "Connection_Catalog": "ACTUARIAL_ODS_DB",
+  "Connection_Schema": "COMPUTATION_DEV",
+  "RECON_Schema": "RECON_PARAM_DEV",
+  "Output_Schema": "ODS_DEV",
+  "Output_Table_Name_Prefix": "RECON",
+"Inbound_Contract_Schema": "INBOUND_CONTRACTS"}
