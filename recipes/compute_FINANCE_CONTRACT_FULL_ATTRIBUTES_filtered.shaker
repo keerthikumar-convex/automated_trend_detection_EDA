@@ -1531,7 +1531,7 @@
           "PLACING_SUB_BASIS_TREATY_TYPE",
           "RESERVING_SEGMENT"
         ],
-        "keep": false,
+        "keep": true,
         "appliesTo": "COLUMNS"
       },
       "alwaysShowComment": false
