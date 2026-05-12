@@ -62,7 +62,21 @@
     "numPartitions": -1
   },
   "schema": {
-    "columns": [],
+    "columns": [
+      {"name":"snapshot_date","type":"date","originalType":"TIMESTAMPTZ"},
+      {"name":"value_currency","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"UP","type":"date","originalType":"TIMESTAMPTZ"},
+      {"name":"Convex Reserving class","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"policy_line_ref","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"original_currency_code","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"RI_type","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"written_status","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"earned_status","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"object","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"AP","type":"date","originalType":"TIMESTAMPTZ"},
+      {"name":"value","type":"double","originalType":"DOUBLE"},
+      {"name":"processing_run_id","type":"bigint","originalType":"NUMBER"}
+    ],
     "userModified": true
   },
   "typeSystemVersion": "V2",
