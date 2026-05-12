@@ -1526,6 +1526,9 @@
           "BROKER_NAME",
           "POLICY_REF",
           "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+          "RESERVING_SEGMENT",
+          "PLACING_BASIS_INRISK",
+          "PLACING_SUB_BASIS_TREATY_TYPE",
           "RESERVING_SEGMENT"
         ],
         "keep": false,
