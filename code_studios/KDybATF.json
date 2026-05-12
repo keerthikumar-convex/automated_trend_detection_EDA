@@ -1,0 +1,19 @@
+{
+  "name": "auto_trend",
+  "libName": "auto_trend",
+  "templateId": "ness_news_delivery",
+  "params": {},
+  "owner": "keerthi.kumar",
+  "creationTag": {
+    "versionNumber": 0,
+    "lastModifiedBy": {
+      "login": "keerthi.kumar"
+    },
+    "lastModifiedOn": 1778580366665
+  },
+  "tags": [],
+  "customFields": {},
+  "checklists": {
+    "checklists": []
+  }
+}
