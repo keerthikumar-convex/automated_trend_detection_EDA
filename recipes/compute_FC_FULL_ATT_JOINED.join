@@ -4,166 +4,83 @@
       "table2": 1,
       "table1": 0,
       "conditionsMode": "AND",
-      "type": "LEFT",
+      "type": "RIGHT",
       "outerJoinOnTheLeft": true,
-      "on": []
+      "on": [
+        {
+          "column1": {
+            "name": "POLICY_LINE_REF",
+            "table": 0
+          },
+          "dateDiffUnit": "SECOND",
+          "column2": {
+            "name": "POLICY_REF",
+            "table": 1
+          },
+          "type": "EQ"
+        }
+      ]
     }
   ],
   "selectedColumns": [
     {
-      "name": "processing_run_id",
-      "table": 0
-    },
-    {
-      "name": "POLICY_LINE_REF",
-      "table": 0
-    },
-    {
-      "name": "COB_1_first",
-      "table": 0
-    },
-    {
-      "name": "COB_2_first",
-      "table": 0
-    },
-    {
-      "name": "COB_3_first",
-      "table": 0
-    },
-    {
-      "name": "PLACING_SUB_BASIS_first",
-      "table": 0
-    },
-    {
-      "name": "PLACING_SUB_BASIS_AGG_RISK_CODE_first",
-      "table": 0
-    },
-    {
-      "name": "EXPOSURE_REGION_first",
-      "table": 0
-    },
-    {
-      "name": "GROUP_FLAG_first",
-      "table": 0
-    },
-    {
-      "name": "INWARDRISKSECTION_PRODUCINGTEAM_first",
-      "table": 0
-    },
-    {
-      "name": "TARGET_MARKET_VALUE_first",
-      "table": 0
-    },
-    {
-      "name": "CONVEX_LAYER_REF_INRISK_first",
-      "table": 0
-    },
-    {
-      "name": "COVERAGE_SUBLIMIT_1_TYPE_first",
-      "table": 0
-    },
-    {
-      "name": "RISK_SECTION_INTEREST_first",
-      "table": 0
-    },
-    {
-      "name": "RISK_SECTION_CONVEX_ENTITY_CODE_first",
-      "table": 0
-    },
-    {
-      "name": "YOA_first",
-      "table": 0
-    },
-    {
-      "name": "MultiSplit",
-      "table": 0
-    },
-    {
-      "name": "Multi_Identify",
-      "table": 0
-    },
-    {
-      "name": "ECLIPSE_LINE_STATUS_first",
-      "table": 0
-    },
-    {
-      "name": "Risk_Code_Mapping_first",
-      "table": 0
-    },
-    {
-      "name": "Index_Identifier_first",
-      "table": 0
-    },
-    {
-      "name": "Priority within TM_min",
-      "table": 0
-    },
-    {
-      "name": "count",
-      "table": 0
-    },
-    {
-      "name": "RISK_CODE",
-      "table": 0
-    },
-    {
       "name": "Final_risk_code",
-      "table": 0
-    },
-    {
-      "name": "RISK_CODE_MAPPING",
+      "type": "string",
       "table": 0
     },
     {
       "name": "PCT",
-      "table": 0
-    },
-    {
-      "name": "YEAR_OF_ACCOUNT",
-      "table": 0
-    },
-    {
-      "name": "RISK_CODE_MULTI_REASON",
+      "type": "double",
       "table": 0
     },
     {
       "name": "ACCOUNTING_PERIOD",
+      "type": "bigint",
       "table": 1
     },
     {
       "name": "ASSURED_COUNTRY",
+      "type": "string",
       "table": 1
     },
     {
       "name": "ASSURED_NAME",
+      "type": "string",
       "table": 1
     },
     {
       "name": "BROKER_NAME",
+      "type": "string",
       "table": 1
     },
     {
       "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+      "type": "double",
       "table": 1
     },
     {
       "name": "PLACING_BASIS_INRISK",
+      "type": "string",
       "table": 1
     },
     {
       "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+      "type": "string",
       "table": 1
     },
     {
       "name": "POLICY_REF",
+      "type": "string",
       "table": 1
     },
     {
       "name": "RESERVING_SEGMENT",
+      "type": "string",
       "table": 1
     },
     {
       "name": "SNAPSHOT_DATE",
+      "type": "dateonly",
       "table": 1
     }
   ],
@@ -207,7 +124,7 @@
   },
   "virtualInputs": [
     {
-      "outputColumnsSelectionMode": "AUTO_NON_CONFLICTING",
+      "outputColumnsSelectionMode": "MANUAL",
       "preFilter": {
         "distinct": false,
         "enabled": false
@@ -217,7 +134,7 @@
       "computedColumns": []
     },
     {
-      "outputColumnsSelectionMode": "AUTO_NON_CONFLICTING",
+      "outputColumnsSelectionMode": "ALL",
       "preFilter": {
         "distinct": false,
         "enabled": false
@@ -227,5 +144,71 @@
       "computedColumns": []
     }
   ],
+  "computedColumns": [],
+  "postFilter": {
+    "$status": {
+      "schema": {
+        "columns": [
+          {
+            "name": "Final_risk_code",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "name": "PCT",
+            "type": "double"
+          },
+          {
+            "name": "ACCOUNTING_PERIOD",
+            "type": "bigint"
+          },
+          {
+            "name": "ASSURED_COUNTRY",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "name": "ASSURED_NAME",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "name": "BROKER_NAME",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+            "type": "double"
+          },
+          {
+            "name": "PLACING_BASIS_INRISK",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "name": "POLICY_REF",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "name": "RESERVING_SEGMENT",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "name": "SNAPSHOT_DATE",
+            "type": "dateonly"
+          }
+        ],
+        "userModified": false
+      }
+    }
+  },
   "enableAutoCastInJoinConditions": false
 }
