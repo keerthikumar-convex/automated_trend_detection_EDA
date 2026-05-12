@@ -1,0 +1,1848 @@
+{
+  "dataSpec": {
+    "inputDatasetSmartName": "FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered",
+    "datasetSelection": {
+      "useMemTable": false,
+      "filter": {
+        "distinct": false,
+        "enabled": false
+      },
+      "partitionSelectionMethod": "ALL",
+      "latestPartitionsN": 1,
+      "ordering": {
+        "enabled": false,
+        "rules": []
+      },
+      "samplingMethod": "FULL",
+      "maxRecords": 100000,
+      "targetRatio": 0.02,
+      "ascending": false,
+      "withinFirstN": -1,
+      "maxReadUncompressedBytes": -1,
+      "seed": 1337
+    },
+    "autoRefreshSample": true,
+    "refreshTrigger": 1,
+    "containerSelection": {
+      "containerMode": "INHERIT"
+    }
+  },
+  "rootCard": {
+    "type": "worksheet_root",
+    "confidenceLevel": 0.95,
+    "showConfidenceInterval": false,
+    "cards": [
+      {
+        "type": "univariate_header",
+        "showHistogram": true,
+        "showQuantile": true,
+        "showFrequencyTable": true,
+        "showSummary": true,
+        "showBoxPlot": true,
+        "showCumulativeDistributionFunction": false,
+        "xColumns": [
+          {
+            "name": "ACCOUNTING_PERIOD",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "ASSURED_COUNTRY",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "ASSURED_NAME",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "BROKER_NAME",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "PLACING_BASIS_INRISK",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "POLICY_REF",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "RESERVING_SEGMENT",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "SNAPSHOT_DATE",
+            "type": "CATEGORICAL"
+          }
+        ],
+        "cards": [
+          {
+            "type": "column_card",
+            "column": {
+              "name": "ACCOUNTING_PERIOD",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "ACCOUNTING_PERIOD",
+                  "type": "CATEGORICAL"
+                },
+                "id": "mIVd18j"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "ACCOUNTING_PERIOD",
+                  "type": "CATEGORICAL"
+                },
+                "id": "3F2QWh9"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "ACCOUNTING_PERIOD",
+                  "type": "CATEGORICAL"
+                },
+                "id": "nPmEoQg"
+              }
+            ],
+            "id": "9Oeo4wF"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "ASSURED_COUNTRY",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "ASSURED_COUNTRY",
+                  "type": "CATEGORICAL"
+                },
+                "id": "9gTeOXu"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "ASSURED_COUNTRY",
+                  "type": "CATEGORICAL"
+                },
+                "id": "4vSj7a6"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "ASSURED_COUNTRY",
+                  "type": "CATEGORICAL"
+                },
+                "id": "CBmemZx"
+              }
+            ],
+            "id": "EnnJrAc"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "ASSURED_NAME",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "ASSURED_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "id": "C9vZRXN"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "ASSURED_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "id": "EJjKGGe"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "ASSURED_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "id": "0ItF5d6"
+              }
+            ],
+            "id": "Gg4Vnt1"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "BROKER_NAME",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "BROKER_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "id": "hNsNUSD"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "BROKER_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "id": "iguG7HW"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "BROKER_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "id": "jzf8KFq"
+              }
+            ],
+            "id": "xa3eQXj"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+                  "type": "CATEGORICAL"
+                },
+                "id": "aLXjVsD"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+                  "type": "CATEGORICAL"
+                },
+                "id": "iRT1JS3"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+                  "type": "CATEGORICAL"
+                },
+                "id": "sChfdPS"
+              }
+            ],
+            "id": "PxDOJ1M"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "PLACING_BASIS_INRISK",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "PLACING_BASIS_INRISK",
+                  "type": "CATEGORICAL"
+                },
+                "id": "c80kM6I"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "PLACING_BASIS_INRISK",
+                  "type": "CATEGORICAL"
+                },
+                "id": "6A8kmTP"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "PLACING_BASIS_INRISK",
+                  "type": "CATEGORICAL"
+                },
+                "id": "hLmggbO"
+              }
+            ],
+            "id": "vvqih4N"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+                  "type": "CATEGORICAL"
+                },
+                "id": "vs6k2Ny"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+                  "type": "CATEGORICAL"
+                },
+                "id": "retKO8j"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+                  "type": "CATEGORICAL"
+                },
+                "id": "w28pS67"
+              }
+            ],
+            "id": "yfP8vcD"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "POLICY_REF",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "3iBvmFn"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "shqFCC4"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "aYW5jEl"
+              }
+            ],
+            "id": "GvdDHBB"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "RESERVING_SEGMENT",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "RESERVING_SEGMENT",
+                  "type": "CATEGORICAL"
+                },
+                "id": "TOECm4R"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "RESERVING_SEGMENT",
+                  "type": "CATEGORICAL"
+                },
+                "id": "dru1Z9W"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "RESERVING_SEGMENT",
+                  "type": "CATEGORICAL"
+                },
+                "id": "0k0hXXk"
+              }
+            ],
+            "id": "dYNyAR2"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "SNAPSHOT_DATE",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "SNAPSHOT_DATE",
+                  "type": "CATEGORICAL"
+                },
+                "id": "flbscnv"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "SNAPSHOT_DATE",
+                  "type": "CATEGORICAL"
+                },
+                "id": "fY1adZi"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "SNAPSHOT_DATE",
+                  "type": "CATEGORICAL"
+                },
+                "id": "2R5qQHC"
+              }
+            ],
+            "id": "j5sZMtm"
+          }
+        ],
+        "id": "BaICm5Z"
+      },
+      {
+        "type": "bivariate_header",
+        "yColumn": {
+          "name": "POLICY_REF",
+          "type": "CATEGORICAL"
+        },
+        "showMosaicPlot": true,
+        "showHistogram": true,
+        "showScatterPlot": true,
+        "showFrequencyTable": false,
+        "showBoxPlot": false,
+        "showSummary": false,
+        "xColumns": [
+          {
+            "name": "ACCOUNTING_PERIOD",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "ASSURED_COUNTRY",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "ASSURED_NAME",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "BROKER_NAME",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "PLACING_BASIS_INRISK",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "RESERVING_SEGMENT",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "SNAPSHOT_DATE",
+            "type": "CATEGORICAL"
+          }
+        ],
+        "cards": [
+          {
+            "type": "column_card",
+            "column": {
+              "name": "ACCOUNTING_PERIOD",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "bivariate_histogram",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "ACCOUNTING_PERIOD",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "QifRchN"
+              },
+              {
+                "type": "mosaic_plot",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "ACCOUNTING_PERIOD",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "QsMBsdb"
+              }
+            ],
+            "id": "MtvtRho"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "ASSURED_COUNTRY",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "bivariate_histogram",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "ASSURED_COUNTRY",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "EfXp0v8"
+              },
+              {
+                "type": "mosaic_plot",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "ASSURED_COUNTRY",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "FdlJEan"
+              }
+            ],
+            "id": "7FMLkXy"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "ASSURED_NAME",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "bivariate_histogram",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "ASSURED_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "SzmABa0"
+              },
+              {
+                "type": "mosaic_plot",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "ASSURED_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "DALg2S7"
+              }
+            ],
+            "id": "Pywlv6o"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "BROKER_NAME",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "bivariate_histogram",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "BROKER_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "LaUoZrO"
+              },
+              {
+                "type": "mosaic_plot",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "BROKER_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "rNEUWU1"
+              }
+            ],
+            "id": "23hAJOh"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "bivariate_histogram",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "W7GUgR0"
+              },
+              {
+                "type": "mosaic_plot",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "HK69Jbi"
+              }
+            ],
+            "id": "uE8lNuD"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "PLACING_BASIS_INRISK",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "bivariate_histogram",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "PLACING_BASIS_INRISK",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "pisiM4U"
+              },
+              {
+                "type": "mosaic_plot",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "PLACING_BASIS_INRISK",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "GQeFtAb"
+              }
+            ],
+            "id": "VGOtPNU"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "bivariate_histogram",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "y2hs6f9"
+              },
+              {
+                "type": "mosaic_plot",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "vJSLJ72"
+              }
+            ],
+            "id": "qsMuO0a"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "RESERVING_SEGMENT",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "bivariate_histogram",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "RESERVING_SEGMENT",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "RIxC96Q"
+              },
+              {
+                "type": "mosaic_plot",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "RESERVING_SEGMENT",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "JUfoUof"
+              }
+            ],
+            "id": "UQshFYr"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "SNAPSHOT_DATE",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "bivariate_histogram",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "SNAPSHOT_DATE",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "5sEwKHZ"
+              },
+              {
+                "type": "mosaic_plot",
+                "xBinningMode": "AUTO",
+                "yBinningMode": "AUTO",
+                "maxValuesX": 5,
+                "maxValuesY": 5,
+                "groupWithOthersX": true,
+                "groupWithOthersY": true,
+                "xCustomBinningBoundaries": [],
+                "yCustomBinningBoundaries": [],
+                "xColumn": {
+                  "name": "SNAPSHOT_DATE",
+                  "type": "CATEGORICAL"
+                },
+                "yColumn": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "MBvYoWJ"
+              }
+            ],
+            "id": "cej53oy"
+          }
+        ],
+        "id": "vaX5KOZ"
+      },
+      {
+        "type": "univariate_header",
+        "showHistogram": true,
+        "showQuantile": true,
+        "showFrequencyTable": true,
+        "showSummary": true,
+        "showBoxPlot": true,
+        "showCumulativeDistributionFunction": false,
+        "xColumns": [
+          {
+            "name": "ASSURED_COUNTRY",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "ASSURED_NAME",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "BROKER_NAME",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "PLACING_BASIS_INRISK",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "POLICY_REF",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "RESERVING_SEGMENT",
+            "type": "CATEGORICAL"
+          },
+          {
+            "name": "SNAPSHOT_DATE",
+            "type": "CATEGORICAL"
+          }
+        ],
+        "cards": [
+          {
+            "type": "column_card",
+            "column": {
+              "name": "ASSURED_COUNTRY",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "ASSURED_COUNTRY",
+                  "type": "CATEGORICAL"
+                },
+                "id": "N65r2G3"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "ASSURED_COUNTRY",
+                  "type": "CATEGORICAL"
+                },
+                "id": "0R2J2oh"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "ASSURED_COUNTRY",
+                  "type": "CATEGORICAL"
+                },
+                "id": "2DDsOc2"
+              }
+            ],
+            "id": "cvmwpxU"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "ASSURED_NAME",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "ASSURED_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "id": "MwUiu0e"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "ASSURED_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "id": "8Cj9Dgs"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "ASSURED_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "id": "OPh0eST"
+              }
+            ],
+            "id": "mb1GU3h"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "BROKER_NAME",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "BROKER_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "id": "MslpQs2"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "BROKER_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "id": "JzIwZUu"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "BROKER_NAME",
+                  "type": "CATEGORICAL"
+                },
+                "id": "gUtv7J1"
+              }
+            ],
+            "id": "abJtFfy"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+                  "type": "CATEGORICAL"
+                },
+                "id": "SLgMCA7"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+                  "type": "CATEGORICAL"
+                },
+                "id": "Pc82CdT"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+                  "type": "CATEGORICAL"
+                },
+                "id": "DSItkbD"
+              }
+            ],
+            "id": "kc9dCV1"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "PLACING_BASIS_INRISK",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "PLACING_BASIS_INRISK",
+                  "type": "CATEGORICAL"
+                },
+                "id": "o0lH5uB"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "PLACING_BASIS_INRISK",
+                  "type": "CATEGORICAL"
+                },
+                "id": "5VqECuW"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "PLACING_BASIS_INRISK",
+                  "type": "CATEGORICAL"
+                },
+                "id": "IwCQbXT"
+              }
+            ],
+            "id": "5ASg0ks"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+                  "type": "CATEGORICAL"
+                },
+                "id": "jJ9hzgR"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+                  "type": "CATEGORICAL"
+                },
+                "id": "rcOK0D4"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+                  "type": "CATEGORICAL"
+                },
+                "id": "FKYYSEU"
+              }
+            ],
+            "id": "gtsiZo3"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "POLICY_REF",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "p276Wz4"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "rRkD6jH"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "POLICY_REF",
+                  "type": "CATEGORICAL"
+                },
+                "id": "zfSTkE2"
+              }
+            ],
+            "id": "73QlH7D"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "RESERVING_SEGMENT",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "RESERVING_SEGMENT",
+                  "type": "CATEGORICAL"
+                },
+                "id": "KGTYe6A"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "RESERVING_SEGMENT",
+                  "type": "CATEGORICAL"
+                },
+                "id": "NL0ZXFe"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "RESERVING_SEGMENT",
+                  "type": "CATEGORICAL"
+                },
+                "id": "YfN2hfn"
+              }
+            ],
+            "id": "XFfemfs"
+          },
+          {
+            "type": "column_card",
+            "column": {
+              "name": "SNAPSHOT_DATE",
+              "type": "CATEGORICAL"
+            },
+            "cards": [
+              {
+                "type": "categorical_histogram",
+                "maxValues": 10,
+                "groupOthers": false,
+                "column": {
+                  "name": "SNAPSHOT_DATE",
+                  "type": "CATEGORICAL"
+                },
+                "id": "Ym2CAaj"
+              },
+              {
+                "type": "univariate_summary",
+                "confidenceLevel": 0.95,
+                "showConfidenceInterval": false,
+                "compute": {
+                  "totalCount": true,
+                  "mean": true,
+                  "sum": false,
+                  "median": true,
+                  "std": true,
+                  "variance": false,
+                  "skewness": false,
+                  "kurtosis": false,
+                  "sem": false,
+                  "completeCount": true,
+                  "nbEmpty": true,
+                  "zeroCount": false,
+                  "zeroRatio": false,
+                  "nonZeroRatio": false,
+                  "iqr": false,
+                  "distinctCount": true,
+                  "nbNonEmpty": false,
+                  "min": true,
+                  "max": true,
+                  "range": false,
+                  "mode": true
+                },
+                "column": {
+                  "name": "SNAPSHOT_DATE",
+                  "type": "CATEGORICAL"
+                },
+                "id": "SIz2bsb"
+              },
+              {
+                "type": "univariate_frequency_table",
+                "maxValues": 10,
+                "column": {
+                  "name": "SNAPSHOT_DATE",
+                  "type": "CATEGORICAL"
+                },
+                "id": "A3eM97p"
+              }
+            ],
+            "id": "ehYVSA6"
+          }
+        ],
+        "splitBy": {
+          "groupingColumn": {
+            "name": "ACCOUNTING_PERIOD",
+            "type": "CATEGORICAL"
+          },
+          "binningMode": "AUTO",
+          "maxValues": 5,
+          "groupWithOthers": true,
+          "customBinningBoundaries": [],
+          "groupWithAll": false
+        },
+        "id": "7RdqTtU"
+      }
+    ],
+    "id": "83ZuC3I"
+  },
+  "name": "Worksheet",
+  "creationTag": {
+    "versionNumber": 0,
+    "lastModifiedBy": {
+      "login": "keerthi.kumar"
+    },
+    "lastModifiedOn": 1778590508943
+  },
+  "tags": [],
+  "customFields": {},
+  "checklists": {
+    "checklists": []
+  }
+}
