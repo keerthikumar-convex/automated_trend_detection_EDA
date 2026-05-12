@@ -71,7 +71,8 @@
       {"name":"PLACING_BASIS_INRISK","type":"string","maxLength":16777216},
       {"name":"PLACING_SUB_BASIS_TREATY_TYPE","type":"string","maxLength":16777216},
       {"name":"POLICY_REF","type":"string","maxLength":16777216},
-      {"name":"RESERVING_SEGMENT","type":"string","maxLength":16777216}
+      {"name":"RESERVING_SEGMENT","type":"string","maxLength":16777216},
+      {"name":"SNAPSHOT_DATE","type":"dateonly"}
     ],
     "userModified": true
   },
