@@ -390,8 +390,6 @@
       {"name":"MONTH_FX_RATE","type":"double"},
       {"name":"OPERATING_TERRITORY","type":"string","maxLength":16777216},
       {"name":"PERIOD_BASIS","type":"string","maxLength":16777216},
-      {"name":"PLACING_BASIS_INRISK","type":"string","maxLength":16777216},
-      {"name":"PLACING_SUB_BASIS_TREATY_TYPE","type":"string","maxLength":16777216},
       {"name":"PLACING_TYPE","type":"string","maxLength":16777216},
       {"name":"POST_IC_UW_RESULT","type":"double"},
       {"name":"PRODUCING_TEAM","type":"string","maxLength":16777216},
