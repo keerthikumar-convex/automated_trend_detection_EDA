@@ -1,2 +1,2 @@
 SELECT *
-FROM ${Connection_Catalog}.ODS_PROD.RPT_FDM_ACTUARIAL_FULL_ATTRIBUTES;
+FROM ${Connection_Catalog}.${Inbound_Contract_Schema}.RPT_FDM_ACTUARIES;
