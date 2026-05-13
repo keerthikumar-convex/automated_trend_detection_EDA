@@ -1970,23 +1970,21 @@
     "globalSearchQuery": "",
     "explorationFilters": [
       {
-        "column": "POLICY_REF",
+        "column": "ASSURED_NAME",
         "type": "columnFilter",
         "currentMode": "FACET",
         "active": true,
         "facet": {
           "type": "facet",
-          "column": "POLICY_REF",
+          "column": "ASSURED_NAME",
           "columnType": "ALPHANUM",
           "currentMode": "ALPHANUM",
           "sort": "count",
-          "selectedValues": {
-            "ACB37F22A000": true
-          }
+          "selectedValues": {}
         },
         "alphanumFilter": {
           "type": "alphanum",
-          "column": "POLICY_REF",
+          "column": "ASSURED_NAME",
           "selectedValues": [],
           "params": {
             "mode": "full_string",
@@ -1995,7 +1993,7 @@
         },
         "validityFilter": {
           "type": "validity",
-          "column": "POLICY_REF",
+          "column": "ASSURED_NAME",
           "params": {
             "type": "Text",
             "ok": true,
