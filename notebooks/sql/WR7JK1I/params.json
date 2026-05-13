@@ -1,0 +1,18 @@
+{
+  "connection": "ActuarialODS",
+  "name": "New notebook 2",
+  "cells": [],
+  "automationLocal": false,
+  "creationTag": {
+    "versionNumber": 0,
+    "lastModifiedBy": {
+      "login": "keerthi.kumar"
+    },
+    "lastModifiedOn": 1778662749341
+  },
+  "tags": [],
+  "customFields": {},
+  "checklists": {
+    "checklists": []
+  }
+}
