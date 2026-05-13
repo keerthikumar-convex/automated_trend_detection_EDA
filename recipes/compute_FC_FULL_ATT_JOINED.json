@@ -11,16 +11,7 @@
   "dkuProperties": [],
   "inputs": {
     "main": {
-      "items": [
-        {
-          "ref": "RISKCODEMAPPINGUWRISK.Output_data_versioned",
-          "deps": []
-        },
-        {
-          "ref": "FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered",
-          "deps": []
-        }
-      ]
+      "items": []
     }
   },
   "outputs": {

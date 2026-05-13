@@ -1,89 +1,6 @@
 {
-  "joins": [
-    {
-      "table2": 1,
-      "table1": 0,
-      "conditionsMode": "AND",
-      "type": "RIGHT",
-      "outerJoinOnTheLeft": true,
-      "on": [
-        {
-          "column1": {
-            "name": "POLICY_LINE_REF",
-            "table": 0
-          },
-          "dateDiffUnit": "SECOND",
-          "column2": {
-            "name": "POLICY_REF",
-            "table": 1
-          },
-          "type": "EQ"
-        }
-      ]
-    }
-  ],
-  "selectedColumns": [
-    {
-      "name": "Final_risk_code",
-      "type": "string",
-      "table": 0
-    },
-    {
-      "name": "PCT",
-      "type": "double",
-      "table": 0
-    },
-    {
-      "name": "ACCOUNTING_PERIOD",
-      "type": "bigint",
-      "table": 1
-    },
-    {
-      "name": "ASSURED_COUNTRY",
-      "type": "string",
-      "table": 1
-    },
-    {
-      "name": "ASSURED_NAME",
-      "type": "string",
-      "table": 1
-    },
-    {
-      "name": "BROKER_NAME",
-      "type": "string",
-      "table": 1
-    },
-    {
-      "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
-      "type": "double",
-      "table": 1
-    },
-    {
-      "name": "PLACING_BASIS_INRISK",
-      "type": "string",
-      "table": 1
-    },
-    {
-      "name": "PLACING_SUB_BASIS_TREATY_TYPE",
-      "type": "string",
-      "table": 1
-    },
-    {
-      "name": "POLICY_REF",
-      "type": "string",
-      "table": 1
-    },
-    {
-      "name": "RESERVING_SEGMENT",
-      "type": "string",
-      "table": 1
-    },
-    {
-      "name": "SNAPSHOT_DATE",
-      "type": "dateonly",
-      "table": 1
-    }
-  ],
+  "joins": [],
+  "selectedColumns": [],
   "resolvedSelectedColumns": [],
   "engineParams": {
     "hive": {
@@ -132,28 +49,7 @@
     }
   },
   "engineType": "DSS",
-  "virtualInputs": [
-    {
-      "outputColumnsSelectionMode": "MANUAL",
-      "preFilter": {
-        "distinct": false,
-        "enabled": false
-      },
-      "originLabel": "RISKCODEMAPPINGUWRISK.Output_data_versioned",
-      "index": 0,
-      "computedColumns": []
-    },
-    {
-      "outputColumnsSelectionMode": "ALL",
-      "preFilter": {
-        "distinct": false,
-        "enabled": false
-      },
-      "originLabel": "FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered",
-      "index": 1,
-      "computedColumns": []
-    }
-  ],
+  "virtualInputs": [],
   "computedColumns": [],
   "postFilter": {
     "$status": {
