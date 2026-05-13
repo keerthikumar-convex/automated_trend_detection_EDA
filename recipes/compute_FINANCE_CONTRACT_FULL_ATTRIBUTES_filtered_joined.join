@@ -74,6 +74,11 @@
       "table": 0
     },
     {
+      "name": "POLICY_LINE_REF",
+      "type": "string",
+      "table": 1
+    },
+    {
       "name": "Final_risk_code",
       "type": "string",
       "table": 1
@@ -195,6 +200,12 @@
           {
             "name": "SNAPSHOT_DATE",
             "type": "dateonly"
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "POLICY_LINE_REF",
+            "type": "string",
+            "maxLength": 4194304
           },
           {
             "originalType": "VARCHAR",
