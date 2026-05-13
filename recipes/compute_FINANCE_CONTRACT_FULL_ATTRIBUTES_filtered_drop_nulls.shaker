@@ -90,7 +90,7 @@
   },
   "steps": [
     {
-      "preview": true,
+      "preview": false,
       "metaType": "PROCESSOR",
       "disabled": false,
       "type": "RemoveRowsOnEmpty",
@@ -104,6 +104,13 @@
         "keep": false,
         "appliesTo": "COLUMNS"
       },
+      "alwaysShowComment": false
+    },
+    {
+      "preview": false,
+      "metaType": "GROUP",
+      "disabled": false,
+      "steps": [],
       "alwaysShowComment": false
     }
   ],
