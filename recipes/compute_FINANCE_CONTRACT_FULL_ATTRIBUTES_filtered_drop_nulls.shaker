@@ -93,9 +93,13 @@
       "preview": true,
       "metaType": "PROCESSOR",
       "disabled": false,
-      "type": "FilterOnCustomFormula",
+      "type": "RemoveRowsOnEmpty",
       "params": {
-        "action": "REMOVE_ROW"
+        "columns": [
+          "Final_risk_code"
+        ],
+        "keep": false,
+        "appliesTo": "SINGLE_COLUMN"
       },
       "alwaysShowComment": false
     }
