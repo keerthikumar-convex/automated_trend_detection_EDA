@@ -5,7 +5,7 @@
     {
       "id": "c0j1tzenfef",
       "type": "QUERY",
-      "code": "SELECT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_FINANCE_CONTRACT_S3_VERSIONED;",
+      "code": "SELECT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_FINANCE_CONTRACT_S3_VERSIONED limit 2;",
       "querySettings": {
         "addLimitToStatement": true,
         "statementsOutOfTransaction": false,
