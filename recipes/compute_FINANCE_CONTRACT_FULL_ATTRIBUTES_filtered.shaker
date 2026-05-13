@@ -107,7 +107,7 @@
       "disabled": false,
       "type": "FilterOnNumericalRange",
       "params": {
-        "min": 202503.0,
+        "min": 202501.0,
         "max": 202605.0,
         "booleanMode": "AND",
         "columns": [
