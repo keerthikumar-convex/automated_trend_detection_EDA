@@ -131,7 +131,7 @@
       }
     }
   },
-  "engineType": "SPARK",
+  "engineType": "DSS",
   "virtualInputs": [
     {
       "outputColumnsSelectionMode": "MANUAL",
