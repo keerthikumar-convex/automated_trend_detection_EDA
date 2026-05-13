@@ -93,21 +93,9 @@
       "preview": true,
       "metaType": "PROCESSOR",
       "disabled": false,
-      "type": "FilterOnValue",
+      "type": "FilterOnCustomFormula",
       "params": {
-        "normalizationMode": "EXACT",
-        "booleanMode": "AND",
-        "columns": [
-          "ACCOUNTING_PERIOD"
-        ],
-        "values": [
-          "null"
-        ],
-        "matchingMode": "FULL_STRING",
-        "action": "REMOVE_ROW",
-        "appliesTo": "SINGLE_COLUMN",
-        "exclude": false,
-        "processNullOrEmptyValues": false
+        "action": "REMOVE_ROW"
       },
       "alwaysShowComment": false
     }
