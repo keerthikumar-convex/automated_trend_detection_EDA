@@ -97,6 +97,10 @@
           "d": true
         },
         {
+          "name": "POLICY_LINE_REF",
+          "d": true
+        },
+        {
           "name": "Final_risk_code",
           "d": true
         },
@@ -119,7 +123,8 @@
       "RESERVING_SEGMENT": 246,
       "SNAPSHOT_DATE": 141,
       "Final_risk_code": 128,
-      "PCT": 134
+      "PCT": 134,
+      "POLICY_LINE_REF": 155
     },
     "columnUseScientificNotationByName": {},
     "coloring": {
