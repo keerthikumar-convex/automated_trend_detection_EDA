@@ -1,6 +1,60 @@
 {
   "columnsSelection": {
-    "mode": "ALL"
+    "mode": "ALL",
+    "list": [
+      {
+        "d": true,
+        "name": "ACCOUNTING_PERIOD"
+      },
+      {
+        "d": true,
+        "name": "ASSURED_COUNTRY"
+      },
+      {
+        "d": true,
+        "name": "ASSURED_NAME"
+      },
+      {
+        "d": true,
+        "name": "BROKER_NAME"
+      },
+      {
+        "d": true,
+        "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL"
+      },
+      {
+        "d": true,
+        "name": "PLACING_BASIS_INRISK"
+      },
+      {
+        "d": true,
+        "name": "PLACING_SUB_BASIS_TREATY_TYPE"
+      },
+      {
+        "d": true,
+        "name": "POLICY_REF"
+      },
+      {
+        "d": true,
+        "name": "RESERVING_SEGMENT"
+      },
+      {
+        "d": true,
+        "name": "SNAPSHOT_DATE"
+      },
+      {
+        "d": true,
+        "name": "POLICY_LINE_REF"
+      },
+      {
+        "d": true,
+        "name": "Final_risk_code"
+      },
+      {
+        "d": true,
+        "name": "PCT"
+      }
+    ]
   },
   "explorationSampling": {
     "_refreshTrigger": 0,
@@ -30,8 +84,34 @@
   "explorationFilters": [],
   "columnOrder": [],
   "columnUseScientificNotationByName": {},
-  "exploreUIParams": {},
-  "steps": [],
+  "origin": "PREPARE_RECIPE",
+  "exploreUIParams": {
+    "autoRefresh": true
+  },
+  "steps": [
+    {
+      "preview": true,
+      "metaType": "PROCESSOR",
+      "disabled": false,
+      "type": "FilterOnValue",
+      "params": {
+        "normalizationMode": "EXACT",
+        "booleanMode": "AND",
+        "columns": [
+          "ACCOUNTING_PERIOD"
+        ],
+        "values": [
+          "null"
+        ],
+        "matchingMode": "FULL_STRING",
+        "action": "REMOVE_ROW",
+        "appliesTo": "SINGLE_COLUMN",
+        "exclude": false,
+        "processNullOrEmptyValues": false
+      },
+      "alwaysShowComment": false
+    }
+  ],
   "maxProcessedMemTableBytes": -1,
   "previewMode": "ALL_ROWS",
   "vizSampling": {
@@ -59,7 +139,21 @@
   },
   "analysisColumnData": {},
   "flagNumericValues": true,
-  "columnWidthsByName": {},
+  "columnWidthsByName": {
+    "PCT": 134,
+    "Final_risk_code": 128,
+    "PLACING_SUB_BASIS_TREATY_TYPE": 233,
+    "SNAPSHOT_DATE": 141,
+    "ASSURED_NAME": 239,
+    "RESERVING_SEGMENT": 246,
+    "PLACING_BASIS_INRISK": 218,
+    "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL": 300,
+    "ACCOUNTING_PERIOD": 143,
+    "ASSURED_COUNTRY": 134,
+    "BROKER_NAME": 246,
+    "POLICY_LINE_REF": 155,
+    "POLICY_REF": 127
+  },
   "sorting": [],
   "globalSearchQuery": "",
   "coloring": {
