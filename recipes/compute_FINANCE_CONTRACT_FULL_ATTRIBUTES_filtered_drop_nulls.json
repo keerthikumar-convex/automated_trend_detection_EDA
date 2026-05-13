@@ -2,12 +2,17 @@
   "type": "shaker",
   "neverRecomputeExistingPartitions": false,
   "params": {
+    "engineType": "SPARK",
     "engineParams": {
       "spark": {
         "readParams": {
           "mode": "AUTO",
           "autoModeRepartitionInto": 10,
-          "map": {}
+          "map": {
+            "FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered_joined": {
+              "repartition": 10
+            }
+          }
         },
         "useGlobalMetastore": false,
         "useNativeProcessors": true,
