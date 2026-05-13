@@ -6,164 +6,216 @@
       "conditionsMode": "AND",
       "type": "LEFT",
       "outerJoinOnTheLeft": true,
-      "on": []
+      "on": [
+        {
+          "column1": {
+            "name": "POLICY_REF",
+            "table": 0
+          },
+          "dateDiffUnit": "SECOND",
+          "column2": {
+            "name": "POLICY_LINE_REF",
+            "table": 1
+          },
+          "type": "EQ"
+        }
+      ]
     }
   ],
   "selectedColumns": [
     {
       "name": "ACCOUNTING_PERIOD",
+      "type": "bigint",
       "table": 0
     },
     {
       "name": "ASSURED_COUNTRY",
+      "type": "string",
       "table": 0
     },
     {
       "name": "ASSURED_NAME",
+      "type": "string",
       "table": 0
     },
     {
       "name": "BROKER_NAME",
+      "type": "string",
       "table": 0
     },
     {
       "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+      "type": "double",
       "table": 0
     },
     {
       "name": "PLACING_BASIS_INRISK",
+      "type": "string",
       "table": 0
     },
     {
       "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+      "type": "string",
       "table": 0
     },
     {
       "name": "POLICY_REF",
+      "type": "string",
       "table": 0
     },
     {
       "name": "RESERVING_SEGMENT",
+      "type": "string",
       "table": 0
     },
     {
       "name": "SNAPSHOT_DATE",
+      "type": "dateonly",
       "table": 0
     },
     {
       "name": "processing_run_id",
+      "type": "bigint",
       "table": 1
     },
     {
       "name": "POLICY_LINE_REF",
+      "type": "string",
       "table": 1
     },
     {
       "name": "COB_1_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "COB_2_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "COB_3_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "PLACING_SUB_BASIS_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "PLACING_SUB_BASIS_AGG_RISK_CODE_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "EXPOSURE_REGION_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "GROUP_FLAG_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "INWARDRISKSECTION_PRODUCINGTEAM_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "TARGET_MARKET_VALUE_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "CONVEX_LAYER_REF_INRISK_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "COVERAGE_SUBLIMIT_1_TYPE_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "RISK_SECTION_INTEREST_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "RISK_SECTION_CONVEX_ENTITY_CODE_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "YOA_first",
+      "type": "bigint",
       "table": 1
     },
     {
       "name": "MultiSplit",
+      "type": "string",
       "table": 1
     },
     {
       "name": "Multi_Identify",
+      "type": "string",
       "table": 1
     },
     {
       "name": "ECLIPSE_LINE_STATUS_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "Risk_Code_Mapping_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "Index_Identifier_first",
+      "type": "string",
       "table": 1
     },
     {
       "name": "Priority within TM_min",
+      "type": "bigint",
       "table": 1
     },
     {
       "name": "count",
+      "type": "bigint",
       "table": 1
     },
     {
       "name": "RISK_CODE",
+      "type": "string",
       "table": 1
     },
     {
       "name": "Final_risk_code",
+      "type": "string",
       "table": 1
     },
     {
       "name": "RISK_CODE_MAPPING",
+      "type": "string",
       "table": 1
     },
     {
       "name": "PCT",
+      "type": "double",
       "table": 1
     },
     {
       "name": "YEAR_OF_ACCOUNT",
+      "type": "bigint",
       "table": 1
     },
     {
       "name": "RISK_CODE_MULTI_REASON",
+      "type": "string",
       "table": 1
     }
   ],
@@ -227,5 +279,230 @@
       "computedColumns": []
     }
   ],
+  "computedColumns": [],
+  "postFilter": {
+    "$status": {
+      "schema": {
+        "columns": [
+          {
+            "name": "ACCOUNTING_PERIOD",
+            "type": "bigint"
+          },
+          {
+            "name": "ASSURED_COUNTRY",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "name": "ASSURED_NAME",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "name": "BROKER_NAME",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+            "type": "double"
+          },
+          {
+            "name": "PLACING_BASIS_INRISK",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "name": "POLICY_REF",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "name": "RESERVING_SEGMENT",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "name": "SNAPSHOT_DATE",
+            "type": "dateonly"
+          },
+          {
+            "originalType": "NUMBER",
+            "name": "processing_run_id",
+            "type": "bigint"
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "POLICY_LINE_REF",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "COB_1_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "COB_2_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "COB_3_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "PLACING_SUB_BASIS_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "PLACING_SUB_BASIS_AGG_RISK_CODE_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "EXPOSURE_REGION_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "GROUP_FLAG_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "INWARDRISKSECTION_PRODUCINGTEAM_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "TARGET_MARKET_VALUE_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "CONVEX_LAYER_REF_INRISK_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "COVERAGE_SUBLIMIT_1_TYPE_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "RISK_SECTION_INTEREST_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "RISK_SECTION_CONVEX_ENTITY_CODE_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "NUMBER",
+            "name": "YOA_first",
+            "type": "bigint"
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "MultiSplit",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "Multi_Identify",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "ECLIPSE_LINE_STATUS_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "Risk_Code_Mapping_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "Index_Identifier_first",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "NUMBER",
+            "name": "Priority within TM_min",
+            "type": "bigint"
+          },
+          {
+            "originalType": "NUMBER",
+            "name": "count",
+            "type": "bigint"
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "RISK_CODE",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "Final_risk_code",
+            "type": "string",
+            "maxLength": 4194304
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "RISK_CODE_MAPPING",
+            "type": "string",
+            "maxLength": 16777216
+          },
+          {
+            "originalType": "DOUBLE",
+            "name": "PCT",
+            "type": "double"
+          },
+          {
+            "originalType": "NUMBER",
+            "name": "YEAR_OF_ACCOUNT",
+            "type": "bigint"
+          },
+          {
+            "originalType": "VARCHAR",
+            "name": "RISK_CODE_MULTI_REASON",
+            "type": "string",
+            "maxLength": 4194304
+          }
+        ],
+        "userModified": false
+      }
+    }
+  },
   "enableAutoCastInJoinConditions": false
 }
