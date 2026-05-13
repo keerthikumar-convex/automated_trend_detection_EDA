@@ -73,6 +73,7 @@
       {"name":"POLICY_REF","type":"string","maxLength":16777216},
       {"name":"RESERVING_SEGMENT","type":"string","maxLength":16777216},
       {"name":"SNAPSHOT_DATE","type":"dateonly"},
+      {"name":"POLICY_LINE_REF","type":"string","maxLength":4194304},
       {"name":"Final_risk_code","type":"string","maxLength":4194304},
       {"name":"PCT","type":"double"}
     ],
