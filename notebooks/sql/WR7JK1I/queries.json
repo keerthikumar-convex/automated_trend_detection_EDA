@@ -1,0 +1,28 @@
+{
+  "queries": {
+    "c0j1tzenfef": [
+      {
+        "mode": "SQL",
+        "id": "36OygC7TOqPy",
+        "runOn": 1778662770412,
+        "runIn": -1,
+        "runBy": "keerthi.kumar",
+        "connection": "ActuarialODS",
+        "state": "RUNNING",
+        "futureId": "REk5PcqF",
+        "hash": "cf671d10fd30b1835e9ed6c1a00b71aa",
+        "querySettings": {
+          "addLimitToStatement": true,
+          "statementsOutOfTransaction": false,
+          "inheritConf": "default",
+          "extraConf": [],
+          "addDkuUdf": false,
+          "statementsParseMode": "SPLIT",
+          "statementsExecutionMode": "PREPARED"
+        },
+        "sql": "SELECT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_FINANCE_CONTRACT_S3_VERSIONED;",
+        "expandedSql": "SELECT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_FINANCE_CONTRACT_S3_VERSIONED;"
+      }
+    ]
+  }
+}
