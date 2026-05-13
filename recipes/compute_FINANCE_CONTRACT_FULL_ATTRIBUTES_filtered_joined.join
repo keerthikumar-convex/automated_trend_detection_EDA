@@ -1,0 +1,231 @@
+{
+  "joins": [
+    {
+      "table2": 1,
+      "table1": 0,
+      "conditionsMode": "AND",
+      "type": "LEFT",
+      "outerJoinOnTheLeft": true,
+      "on": []
+    }
+  ],
+  "selectedColumns": [
+    {
+      "name": "ACCOUNTING_PERIOD",
+      "table": 0
+    },
+    {
+      "name": "ASSURED_COUNTRY",
+      "table": 0
+    },
+    {
+      "name": "ASSURED_NAME",
+      "table": 0
+    },
+    {
+      "name": "BROKER_NAME",
+      "table": 0
+    },
+    {
+      "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+      "table": 0
+    },
+    {
+      "name": "PLACING_BASIS_INRISK",
+      "table": 0
+    },
+    {
+      "name": "PLACING_SUB_BASIS_TREATY_TYPE",
+      "table": 0
+    },
+    {
+      "name": "POLICY_REF",
+      "table": 0
+    },
+    {
+      "name": "RESERVING_SEGMENT",
+      "table": 0
+    },
+    {
+      "name": "SNAPSHOT_DATE",
+      "table": 0
+    },
+    {
+      "name": "processing_run_id",
+      "table": 1
+    },
+    {
+      "name": "POLICY_LINE_REF",
+      "table": 1
+    },
+    {
+      "name": "COB_1_first",
+      "table": 1
+    },
+    {
+      "name": "COB_2_first",
+      "table": 1
+    },
+    {
+      "name": "COB_3_first",
+      "table": 1
+    },
+    {
+      "name": "PLACING_SUB_BASIS_first",
+      "table": 1
+    },
+    {
+      "name": "PLACING_SUB_BASIS_AGG_RISK_CODE_first",
+      "table": 1
+    },
+    {
+      "name": "EXPOSURE_REGION_first",
+      "table": 1
+    },
+    {
+      "name": "GROUP_FLAG_first",
+      "table": 1
+    },
+    {
+      "name": "INWARDRISKSECTION_PRODUCINGTEAM_first",
+      "table": 1
+    },
+    {
+      "name": "TARGET_MARKET_VALUE_first",
+      "table": 1
+    },
+    {
+      "name": "CONVEX_LAYER_REF_INRISK_first",
+      "table": 1
+    },
+    {
+      "name": "COVERAGE_SUBLIMIT_1_TYPE_first",
+      "table": 1
+    },
+    {
+      "name": "RISK_SECTION_INTEREST_first",
+      "table": 1
+    },
+    {
+      "name": "RISK_SECTION_CONVEX_ENTITY_CODE_first",
+      "table": 1
+    },
+    {
+      "name": "YOA_first",
+      "table": 1
+    },
+    {
+      "name": "MultiSplit",
+      "table": 1
+    },
+    {
+      "name": "Multi_Identify",
+      "table": 1
+    },
+    {
+      "name": "ECLIPSE_LINE_STATUS_first",
+      "table": 1
+    },
+    {
+      "name": "Risk_Code_Mapping_first",
+      "table": 1
+    },
+    {
+      "name": "Index_Identifier_first",
+      "table": 1
+    },
+    {
+      "name": "Priority within TM_min",
+      "table": 1
+    },
+    {
+      "name": "count",
+      "table": 1
+    },
+    {
+      "name": "RISK_CODE",
+      "table": 1
+    },
+    {
+      "name": "Final_risk_code",
+      "table": 1
+    },
+    {
+      "name": "RISK_CODE_MAPPING",
+      "table": 1
+    },
+    {
+      "name": "PCT",
+      "table": 1
+    },
+    {
+      "name": "YEAR_OF_ACCOUNT",
+      "table": 1
+    },
+    {
+      "name": "RISK_CODE_MULTI_REASON",
+      "table": 1
+    }
+  ],
+  "resolvedSelectedColumns": [],
+  "engineParams": {
+    "hive": {
+      "skipPrerunValidate": false,
+      "hiveconf": [],
+      "inheritConf": "default",
+      "addDkuUdf": false,
+      "executionEngine": "HIVESERVER2"
+    },
+    "sqlPipelineParams": {
+      "pipelineAllowMerge": true,
+      "pipelineAllowStart": true
+    },
+    "impala": {
+      "forceStreamMode": true
+    },
+    "containerSelection": {
+      "containerMode": "INHERIT"
+    },
+    "lowerCaseSchemaIfEngineRequiresIt": true,
+    "sparkSQL": {
+      "skipPrerunValidate": false,
+      "pipelineAllowMerge": true,
+      "useGlobalMetastore": false,
+      "pipelineAllowStart": true,
+      "readParams": {
+        "mode": "AUTO",
+        "autoModeRepartitionInto": 10,
+        "map": {}
+      },
+      "overwriteOutputSchema": false,
+      "executionEngine": "SPARK_SUBMIT",
+      "sparkConfig": {
+        "inheritConf": "default",
+        "conf": []
+      }
+    }
+  },
+  "virtualInputs": [
+    {
+      "outputColumnsSelectionMode": "AUTO_NON_CONFLICTING",
+      "preFilter": {
+        "distinct": false,
+        "enabled": false
+      },
+      "originLabel": "FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered",
+      "index": 0,
+      "computedColumns": []
+    },
+    {
+      "outputColumnsSelectionMode": "AUTO_NON_CONFLICTING",
+      "preFilter": {
+        "distinct": false,
+        "enabled": false
+      },
+      "originLabel": "RISKCODE_MAPPING",
+      "index": 1,
+      "computedColumns": []
+    }
+  ],
+  "enableAutoCastInJoinConditions": false
+}
