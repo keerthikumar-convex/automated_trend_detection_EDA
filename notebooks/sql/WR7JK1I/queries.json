@@ -5,10 +5,10 @@
         "mode": "SQL",
         "id": "36OygC7TOqPy",
         "runOn": 1778662770412,
-        "runIn": -1,
+        "runIn": 2078,
         "runBy": "keerthi.kumar",
         "connection": "ActuarialODS",
-        "state": "RUNNING",
+        "state": "DONE",
         "futureId": "REk5PcqF",
         "hash": "cf671d10fd30b1835e9ed6c1a00b71aa",
         "querySettings": {
