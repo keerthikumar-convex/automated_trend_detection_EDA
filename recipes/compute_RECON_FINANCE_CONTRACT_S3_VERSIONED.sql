@@ -1,2 +1,2 @@
 SELECT *
-FROM ${Connection_Catalog}.${Inbound_Contract_Schema}.RPT_FDM_ACTUARIES;
+FROM ${Connection_Catalog}.${ODS_PROD}.RECON_FINANCE_CONTRACT_S3_VERSIONED;
