@@ -229,7 +229,9 @@
           "columnType": "ALPHANUM",
           "currentMode": "ALPHANUM",
           "sort": "count",
-          "selectedValues": {},
+          "selectedValues": {
+            "AED42Q23A000": true
+          },
           "timezone": "UTC",
           "dateFilterPart": "YEAR"
         },
