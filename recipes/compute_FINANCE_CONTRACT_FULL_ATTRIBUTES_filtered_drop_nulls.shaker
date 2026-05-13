@@ -96,10 +96,13 @@
       "type": "RemoveRowsOnEmpty",
       "params": {
         "columns": [
-          "Final_risk_code"
+          "Final_risk_code",
+          "ASSURED_COUNTRY",
+          "ASSURED_NAME",
+          "BROKER_NAME"
         ],
         "keep": false,
-        "appliesTo": "SINGLE_COLUMN"
+        "appliesTo": "COLUMNS"
       },
       "alwaysShowComment": false
     }
