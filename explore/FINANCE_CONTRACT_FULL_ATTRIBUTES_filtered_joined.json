@@ -200,7 +200,9 @@
           "columnType": "ALPHANUM",
           "currentMode": "ALPHANUM",
           "sort": "count",
-          "selectedValues": {}
+          "selectedValues": {
+            "SecurityRisks": true
+          }
         },
         "alphanumFilter": {
           "type": "alphanum",
