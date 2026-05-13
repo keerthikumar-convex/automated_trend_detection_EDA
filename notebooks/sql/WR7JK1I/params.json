@@ -1,7 +1,22 @@
 {
   "connection": "ActuarialODS",
   "name": "New notebook 2",
-  "cells": [],
+  "cells": [
+    {
+      "id": "c0j1tzenfef",
+      "type": "QUERY",
+      "code": "SELECT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_FINANCE_CONTRACT_S3_VERSIONED;",
+      "querySettings": {
+        "addLimitToStatement": true,
+        "statementsOutOfTransaction": false,
+        "inheritConf": "default",
+        "extraConf": [],
+        "addDkuUdf": false,
+        "statementsParseMode": "SPLIT",
+        "statementsExecutionMode": "PREPARED"
+      }
+    }
+  ],
   "automationLocal": false,
   "creationTag": {
     "versionNumber": 0,
