@@ -49,6 +49,8 @@
     "tableCreationMode": "auto",
     "writeInsertBatchSize": 10000,
     "writeDescriptionsAsSQLComment": true,
+    "writeDatasetDescriptionAsSQLComment": "INHERIT",
+    "writeColumnDescriptionsAsSQLComment": "INHERIT",
     "noDropOnSchemaMismatch": true,
     "writeJDBCBadDataBehavior": "DISCARD_ROW",
     "datetimenotzReadMode": "AS_IS",
@@ -65,6 +67,7 @@
     "columns": [
       {"name":"ACCOUNTING_PERIOD","type":"bigint","originalType":"NUMBER"},
       {"name":"ASSURED_COUNTRY","type":"string","originalType":"VARCHAR","maxLength":16777216},
+      {"name":"CURRENCY","type":"string","originalType":"VARCHAR","maxLength":16777216},
       {"name":"GROSS_WRITTEN_PREMIUM","type":"double","originalType":"DOUBLE"},
       {"name":"POLICY_COUNT","type":"bigint","originalType":"NUMBER"},
       {"name":"ROW_COUNT","type":"bigint","originalType":"NUMBER"}
