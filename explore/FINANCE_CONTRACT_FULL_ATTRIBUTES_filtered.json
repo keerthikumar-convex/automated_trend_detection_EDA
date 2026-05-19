@@ -73,6 +73,10 @@
           "d": true
         },
         {
+          "name": "CURRENCY",
+          "d": true
+        },
+        {
           "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
           "d": true
         },
@@ -109,7 +113,8 @@
       "PLACING_SUB_BASIS_TREATY_TYPE": 233,
       "POLICY_REF": 127,
       "RESERVING_SEGMENT": 239,
-      "SNAPSHOT_DATE": 141
+      "SNAPSHOT_DATE": 141,
+      "CURRENCY": 100
     },
     "columnUseScientificNotationByName": {},
     "coloring": {
@@ -119,7 +124,12 @@
       "valueColoringMode": "HASH",
       "coloringGroups": []
     },
-    "sorting": [],
+    "sorting": [
+      {
+        "column": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+        "ascending": true
+      }
+    ],
     "analysisColumnData": {},
     "explorationSampling": {
       "selection": {
@@ -136,7 +146,7 @@
           "enabled": false,
           "rules": []
         },
-        "samplingMethod": "HEAD_SEQUENTIAL",
+        "samplingMethod": "RANDOM_FIXED_NB_EXACT",
         "maxRecords": 10000,
         "targetRatio": 0.02,
         "ascending": true,
@@ -144,7 +154,7 @@
         "maxReadUncompressedBytes": -1
       },
       "autoRefreshSample": false,
-      "_refreshTrigger": 0
+      "_refreshTrigger": 1779183570164
     },
     "vizSampling": {
       "selection": {
