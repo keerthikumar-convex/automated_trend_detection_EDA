@@ -132,6 +132,28 @@
         },
         "sql": "-- SELECT *\n-- FROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_FINANCE_CONTRACT_S3_VERSIONED limit 2;\n\n\nSELECT\n    COUNT(*) AS TOTAL_FINANCE_ROWS,\n\n    COUNT(r.POLICY_LINE_REF) AS MATCHED_ROWS,\n\n    COUNT(*) - COUNT(r.POLICY_LINE_REF) AS UNMATCHED_ROWS,\n\n    ROUND(\n        COUNT(r.POLICY_LINE_REF) * 100.0 / COUNT(*),\n        2\n    ) AS MATCH_PERCENT\n\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_FINANCE_CONTRACT_FULL_ATTRIBUTES_FILTERED_LATEST_SNAPSHOT_LATEST_ACC_PRD\" f\n\nLEFT JOIN \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\" r\n    ON f.POLICY_REF \u003d r.POLICY_LINE_REF;",
         "expandedSql": "-- SELECT *\n-- FROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_FINANCE_CONTRACT_S3_VERSIONED limit 2;\n\n\nSELECT\n    COUNT(*) AS TOTAL_FINANCE_ROWS,\n\n    COUNT(r.POLICY_LINE_REF) AS MATCHED_ROWS,\n\n    COUNT(*) - COUNT(r.POLICY_LINE_REF) AS UNMATCHED_ROWS,\n\n    ROUND(\n        COUNT(r.POLICY_LINE_REF) * 100.0 / COUNT(*),\n        2\n    ) AS MATCH_PERCENT\n\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_FINANCE_CONTRACT_FULL_ATTRIBUTES_FILTERED_LATEST_SNAPSHOT_LATEST_ACC_PRD\" f\n\nLEFT JOIN \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\" r\n    ON f.POLICY_REF \u003d r.POLICY_LINE_REF;"
+      },
+      {
+        "mode": "SQL",
+        "id": "COqd4N0XxJzC",
+        "runOn": 1779280612370,
+        "runIn": 443,
+        "runBy": "keerthi.kumar",
+        "connection": "ActuarialODS",
+        "state": "RUNNING",
+        "futureId": "AHVs3piU",
+        "hash": "061446aa46e2145c58bb1c37c63dd447",
+        "querySettings": {
+          "addLimitToStatement": true,
+          "statementsOutOfTransaction": false,
+          "inheritConf": "default",
+          "extraConf": [],
+          "addDkuUdf": false,
+          "statementsParseMode": "SPLIT",
+          "statementsExecutionMode": "PREPARED"
+        },
+        "sql": "-- SELECT *\n-- FROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_FINANCE_CONTRACT_S3_VERSIONED limit 2;\n\n\nWITH riskcode_dedup AS (\n    SELECT *\n    FROM (\n        SELECT\n            *,\n            ROW_NUMBER() OVER (\n                PARTITION BY POLICY_LINE_REF\n                ORDER BY PCT DESC\n            ) AS RN\n        FROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\"\n    )\n    WHERE RN \u003d 1\n)\n\nSELECT\n    COUNT(*) AS TOTAL_FINANCE_ROWS,\n\n    COUNT(r.POLICY_LINE_REF) AS MATCHED_ROWS,\n\n    COUNT(*) - COUNT(r.POLICY_LINE_REF) AS UNMATCHED_ROWS,\n\n    ROUND(\n        COUNT(r.POLICY_LINE_REF) * 100.0 / COUNT(*),\n        2\n    ) AS MATCH_PERCENT\n\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered_latest_snapshot_latest_acc_prd\" f\n\nLEFT JOIN riskcode_dedup r\n    ON f.POLICY_REF \u003d r.POLICY_LINE_REF;",
+        "expandedSql": "-- SELECT *\n-- FROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_FINANCE_CONTRACT_S3_VERSIONED limit 2;\n\n\nWITH riskcode_dedup AS (\n    SELECT *\n    FROM (\n        SELECT\n            *,\n            ROW_NUMBER() OVER (\n                PARTITION BY POLICY_LINE_REF\n                ORDER BY PCT DESC\n            ) AS RN\n        FROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\"\n    )\n    WHERE RN \u003d 1\n)\n\nSELECT\n    COUNT(*) AS TOTAL_FINANCE_ROWS,\n\n    COUNT(r.POLICY_LINE_REF) AS MATCHED_ROWS,\n\n    COUNT(*) - COUNT(r.POLICY_LINE_REF) AS UNMATCHED_ROWS,\n\n    ROUND(\n        COUNT(r.POLICY_LINE_REF) * 100.0 / COUNT(*),\n        2\n    ) AS MATCH_PERCENT\n\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered_latest_snapshot_latest_acc_prd\" f\n\nLEFT JOIN riskcode_dedup r\n    ON f.POLICY_REF \u003d r.POLICY_LINE_REF;"
       }
     ]
   }
