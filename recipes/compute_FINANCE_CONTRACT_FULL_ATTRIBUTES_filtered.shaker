@@ -12,11 +12,43 @@
       },
       {
         "d": true,
-        "name": "ASSURED_NAME"
+        "name": "BROKER_NAME"
       },
       {
         "d": true,
-        "name": "BROKER_NAME"
+        "name": "CLASS"
+      },
+      {
+        "d": true,
+        "name": "CLASS_DESCRIPTION"
+      },
+      {
+        "d": true,
+        "name": "CLASS_MAJOR"
+      },
+      {
+        "d": true,
+        "name": "CLASS_MAJOR_DESCRIPTION"
+      },
+      {
+        "d": true,
+        "name": "CLASS_MINOR"
+      },
+      {
+        "d": true,
+        "name": "CLASS_MINOR_DESCRIPTION"
+      },
+      {
+        "d": true,
+        "name": "CLASS_TYPE"
+      },
+      {
+        "d": true,
+        "name": "CLASS_TYPE_DESCRIPTION"
+      },
+      {
+        "d": true,
+        "name": "CONTRACT_TYPE"
       },
       {
         "d": true,
@@ -24,7 +56,71 @@
       },
       {
         "d": true,
+        "name": "DATE_EXPIRY"
+      },
+      {
+        "d": true,
+        "name": "DATE_INCEPT"
+      },
+      {
+        "d": true,
+        "name": "DATE_WRITTEN"
+      },
+      {
+        "d": true,
+        "name": "ENTITY_CODE"
+      },
+      {
+        "d": true,
+        "name": "ENTITY_NAME"
+      },
+      {
+        "d": true,
+        "name": "EXPOSURE_REGION"
+      },
+      {
+        "d": true,
+        "name": "GROSS_CLAIMS_PAID_ITD_BC"
+      },
+      {
+        "d": true,
+        "name": "GROSS_EARNED_PREMIUM_ITD_BC"
+      },
+      {
+        "d": true,
         "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL"
+      },
+      {
+        "d": true,
+        "name": "GROSS_WRITTEN_PREMIUM_ITD_BC"
+      },
+      {
+        "d": true,
+        "name": "INSURANCE_SEGMENTATION"
+      },
+      {
+        "d": true,
+        "name": "LIMIT"
+      },
+      {
+        "d": true,
+        "name": "LIMIT_CURRENCY"
+      },
+      {
+        "d": true,
+        "name": "LIMIT_XS_AMOUNT"
+      },
+      {
+        "d": true,
+        "name": "LINE_OF_BUSINESS"
+      },
+      {
+        "d": true,
+        "name": "LOCATION_OF_ASSURED_REASSURED_COUNTRY"
+      },
+      {
+        "d": true,
+        "name": "LOCATION_OF_RISK_COUNTRY"
       },
       {
         "d": true,
@@ -36,7 +132,23 @@
       },
       {
         "d": true,
+        "name": "PLACING_TYPE"
+      },
+      {
+        "d": true,
         "name": "POLICY_REF"
+      },
+      {
+        "d": true,
+        "name": "REASSURED_COUNTRY"
+      },
+      {
+        "d": true,
+        "name": "REINSURANCE_SEGMENTATION"
+      },
+      {
+        "d": true,
+        "name": "RESERVING_MAPPING"
       },
       {
         "d": true,
@@ -45,6 +157,10 @@
       {
         "d": true,
         "name": "SNAPSHOT_DATE"
+      },
+      {
+        "d": true,
+        "name": "SUM_ASSURED_CONVEX_SHARE"
       }
     ]
   },
@@ -89,17 +205,45 @@
       "params": {
         "columns": [
           "ACCOUNTING_PERIOD",
-          "ASSURED_COUNTRY",
-          "ASSURED_NAME",
+          "SNAPSHOT_DATE",
+          "DATE_INCEPT",
+          "DATE_EXPIRY",
+          "DATE_WRITTEN",
           "BROKER_NAME",
-          "POLICY_REF",
-          "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
-          "RESERVING_SEGMENT",
+          "ASSURED_COUNTRY",
+          "REASSURED_COUNTRY",
+          "LOCATION_OF_RISK_COUNTRY",
+          "LOCATION_OF_ASSURED_REASSURED_COUNTRY",
+          "EXPOSURE_REGION",
+          "LINE_OF_BUSINESS",
+          "CLASS",
+          "CLASS_MAJOR",
+          "CLASS_MINOR",
+          "CLASS_TYPE",
+          "CLASS_DESCRIPTION",
+          "CLASS_MAJOR_DESCRIPTION",
+          "CLASS_MINOR_DESCRIPTION",
+          "CLASS_TYPE_DESCRIPTION",
+          "PLACING_TYPE",
           "PLACING_BASIS_INRISK",
           "PLACING_SUB_BASIS_TREATY_TYPE",
+          "CONTRACT_TYPE",
+          "ENTITY_CODE",
+          "ENTITY_NAME",
+          "INSURANCE_SEGMENTATION",
+          "REINSURANCE_SEGMENTATION",
           "RESERVING_SEGMENT",
-          "SNAPSHOT_DATE",
-          "CURRENCY"
+          "RESERVING_MAPPING",
+          "POLICY_REF",
+          "LIMIT",
+          "LIMIT_CURRENCY",
+          "LIMIT_XS_AMOUNT",
+          "CURRENCY",
+          "SUM_ASSURED_CONVEX_SHARE",
+          "GROSS_WRITTEN_PREMIUM_ITD_BC",
+          "GROSS_EARNED_PREMIUM_ITD_BC",
+          "GROSS_CLAIMS_PAID_ITD_BC",
+          "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL"
         ],
         "keep": true,
         "appliesTo": "COLUMNS"
@@ -211,6 +355,7 @@
     "CEDED_CLAIMS_PAID_CES_TO_CRL_IC_TOTAL": 293,
     "GROSS_WRITTEN_PREMIUM_CRL_IC_TOTAL": 270,
     "CEDED_CLAIMS_PAID_ITD_TOTAL_OC": 240,
+    "br": 100,
     "CEDED_UNEARNED_PREMIUM_CES_TO_CRL_IC_TOTAL": 300,
     "CEDED_CLAIMS_PAID_QS_ITD_OC": 218,
     "CEDED_WRITTEN_PREMIUM_FUTURE_ILW": 255,
@@ -349,6 +494,7 @@
     "CEDED_EARNED_PREMIUM_ILW": 195,
     "CEDED_WRITTEN_ACQUISITION_COSTS_CRL_ICQS": 300,
     "OPERATING_TERRITORY": 218,
+    "loss": 100,
     "CLASS_TYPE_DESCRIPTION": 180,
     "CEDED_CLAIMS_PAID_XOL_ITD_BC": 225,
     "GROSS_EARNED_BROKERAGE_ITD_OC": 233,
@@ -451,6 +597,7 @@
     "CEDED_UNEARNED_PREMIUM_FAC_ITD_BC": 263,
     "GROSS_WRITTEN_PREMIUM_ITD_OC": 225,
     "CEDED_UNEARNED_PREMIUM_QS_ITD_TOTAL_BC_AT_BS_RATE": 300,
+    "dat": 100,
     "TOTAL_GROSS_ACQ_COSTS_ITD_OC": 225,
     "CEDED_WRITTEN_PREMIUM_FAC_ITD_BC": 255,
     "LOCATION_OF_UNDERWRITING": 195,
