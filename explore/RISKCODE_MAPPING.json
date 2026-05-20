@@ -229,7 +229,9 @@
           "columnType": "ALPHANUM",
           "currentMode": "ALPHANUM",
           "sort": "count",
-          "selectedValues": {}
+          "selectedValues": {
+            "AB874V19A000": true
+          }
         },
         "alphanumFilter": {
           "type": "alphanum",
