@@ -176,6 +176,28 @@
         },
         "sql": "SELECT count(*) FROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered_latest_snapshot_latest_acc_prd\" limit 2;\n\n\n",
         "expandedSql": "SELECT count(*) FROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered_latest_snapshot_latest_acc_prd\" limit 2;\n\n\n"
+      },
+      {
+        "mode": "SQL",
+        "id": "FRPNFk88kQ8u",
+        "runOn": 1779280747017,
+        "runIn": 390,
+        "runBy": "keerthi.kumar",
+        "connection": "ActuarialODS",
+        "state": "RUNNING",
+        "futureId": "JGAT6sKk",
+        "hash": "bb11a49696dd1dc4cdbb60a43fdcc962",
+        "querySettings": {
+          "addLimitToStatement": true,
+          "statementsOutOfTransaction": false,
+          "inheritConf": "default",
+          "extraConf": [],
+          "addDkuUdf": false,
+          "statementsParseMode": "SPLIT",
+          "statementsExecutionMode": "PREPARED"
+        },
+        "sql": "SELECT count(*) FROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_FINANCE_CONTRACT_FULL_ATTRIBUTES_FILTERED_LATEST_SNAPSHOT_LATEST_ACC_PRD\" limit 2;\n\n\n",
+        "expandedSql": "SELECT count(*) FROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_FINANCE_CONTRACT_FULL_ATTRIBUTES_FILTERED_LATEST_SNAPSHOT_LATEST_ACC_PRD\" limit 2;\n\n\n"
       }
     ]
   }
