@@ -29,6 +29,10 @@
         {
           "ref": "FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered_latest_snapshot_latest_acc_prd",
           "deps": []
+        },
+        {
+          "ref": "RISKCODE_MAPPING",
+          "deps": []
         }
       ]
     }
