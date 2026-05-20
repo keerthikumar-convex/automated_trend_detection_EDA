@@ -65,11 +65,43 @@
           "d": true
         },
         {
-          "name": "ASSURED_NAME",
+          "name": "BROKER_NAME",
           "d": true
         },
         {
-          "name": "BROKER_NAME",
+          "name": "CLASS",
+          "d": true
+        },
+        {
+          "name": "CLASS_DESCRIPTION",
+          "d": true
+        },
+        {
+          "name": "CLASS_MAJOR",
+          "d": true
+        },
+        {
+          "name": "CLASS_MAJOR_DESCRIPTION",
+          "d": true
+        },
+        {
+          "name": "CLASS_MINOR",
+          "d": true
+        },
+        {
+          "name": "CLASS_MINOR_DESCRIPTION",
+          "d": true
+        },
+        {
+          "name": "CLASS_TYPE",
+          "d": true
+        },
+        {
+          "name": "CLASS_TYPE_DESCRIPTION",
+          "d": true
+        },
+        {
+          "name": "CONTRACT_TYPE",
           "d": true
         },
         {
@@ -77,7 +109,71 @@
           "d": true
         },
         {
+          "name": "DATE_EXPIRY",
+          "d": true
+        },
+        {
+          "name": "DATE_INCEPT",
+          "d": true
+        },
+        {
+          "name": "DATE_WRITTEN",
+          "d": true
+        },
+        {
+          "name": "ENTITY_CODE",
+          "d": true
+        },
+        {
+          "name": "ENTITY_NAME",
+          "d": true
+        },
+        {
+          "name": "EXPOSURE_REGION",
+          "d": true
+        },
+        {
+          "name": "GROSS_CLAIMS_PAID_ITD_BC",
+          "d": true
+        },
+        {
+          "name": "GROSS_EARNED_PREMIUM_ITD_BC",
+          "d": true
+        },
+        {
           "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+          "d": true
+        },
+        {
+          "name": "GROSS_WRITTEN_PREMIUM_ITD_BC",
+          "d": true
+        },
+        {
+          "name": "INSURANCE_SEGMENTATION",
+          "d": true
+        },
+        {
+          "name": "LIMIT",
+          "d": true
+        },
+        {
+          "name": "LIMIT_CURRENCY",
+          "d": true
+        },
+        {
+          "name": "LIMIT_XS_AMOUNT",
+          "d": true
+        },
+        {
+          "name": "LINE_OF_BUSINESS",
+          "d": true
+        },
+        {
+          "name": "LOCATION_OF_ASSURED_REASSURED_COUNTRY",
+          "d": true
+        },
+        {
+          "name": "LOCATION_OF_RISK_COUNTRY",
           "d": true
         },
         {
@@ -89,7 +185,23 @@
           "d": true
         },
         {
+          "name": "PLACING_TYPE",
+          "d": true
+        },
+        {
           "name": "POLICY_REF",
+          "d": true
+        },
+        {
+          "name": "REASSURED_COUNTRY",
+          "d": true
+        },
+        {
+          "name": "REINSURANCE_SEGMENTATION",
+          "d": true
+        },
+        {
+          "name": "RESERVING_MAPPING",
           "d": true
         },
         {
@@ -98,6 +210,10 @@
         },
         {
           "name": "SNAPSHOT_DATE",
+          "d": true
+        },
+        {
+          "name": "SUM_ASSURED_CONVEX_SHARE",
           "d": true
         }
       ]
@@ -114,7 +230,37 @@
       "POLICY_REF": 127,
       "RESERVING_SEGMENT": 239,
       "SNAPSHOT_DATE": 141,
-      "CURRENCY": 119
+      "CURRENCY": 119,
+      "CLASS": 100,
+      "CLASS_DESCRIPTION": 300,
+      "CLASS_MAJOR": 100,
+      "CLASS_MAJOR_DESCRIPTION": 188,
+      "CLASS_MINOR": 100,
+      "CLASS_MINOR_DESCRIPTION": 188,
+      "CLASS_TYPE": 100,
+      "CLASS_TYPE_DESCRIPTION": 180,
+      "CONTRACT_TYPE": 113,
+      "DATE_EXPIRY": 176,
+      "DATE_INCEPT": 176,
+      "DATE_WRITTEN": 176,
+      "ENTITY_CODE": 100,
+      "ENTITY_NAME": 204,
+      "EXPOSURE_REGION": 218,
+      "GROSS_CLAIMS_PAID_ITD_BC": 195,
+      "GROSS_EARNED_PREMIUM_ITD_BC": 218,
+      "GROSS_WRITTEN_PREMIUM_ITD_BC": 225,
+      "INSURANCE_SEGMENTATION": 300,
+      "LIMIT": 134,
+      "LIMIT_CURRENCY": 120,
+      "LIMIT_XS_AMOUNT": 134,
+      "LINE_OF_BUSINESS": 135,
+      "LOCATION_OF_ASSURED_REASSURED_COUNTRY": 293,
+      "LOCATION_OF_RISK_COUNTRY": 246,
+      "PLACING_TYPE": 105,
+      "REASSURED_COUNTRY": 143,
+      "REINSURANCE_SEGMENTATION": 218,
+      "RESERVING_MAPPING": 300,
+      "SUM_ASSURED_CONVEX_SHARE": 195
     },
     "columnUseScientificNotationByName": {},
     "coloring": {
