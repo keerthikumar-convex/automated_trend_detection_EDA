@@ -44,6 +44,28 @@
         },
         "sql": "SELECT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_FINANCE_CONTRACT_S3_VERSIONED limit 2;",
         "expandedSql": "SELECT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_FINANCE_CONTRACT_S3_VERSIONED limit 2;"
+      },
+      {
+        "mode": "SQL",
+        "id": "LrvQLMRupfoy",
+        "runOn": 1779279919954,
+        "runIn": 19976,
+        "runBy": "keerthi.kumar",
+        "connection": "ActuarialODS",
+        "state": "RUNNING",
+        "futureId": "fpTIzMaC",
+        "hash": "3325db7b4af8cda34acce39c3c1b9425",
+        "querySettings": {
+          "addLimitToStatement": true,
+          "statementsOutOfTransaction": false,
+          "inheritConf": "default",
+          "extraConf": [],
+          "addDkuUdf": false,
+          "statementsParseMode": "SPLIT",
+          "statementsExecutionMode": "PREPARED"
+        },
+        "sql": "SELECT\n    COUNT(*) AS TOTAL_FINANCE_ROWS,\n\n    COUNT(r.POLICY_LINE_REF) AS MATCHED_ROWS,\n\n    COUNT(*) - COUNT(r.POLICY_LINE_REF) AS UNMATCHED_ROWS,\n\n    ROUND(\n        COUNT(r.POLICY_LINE_REF) * 100.0 / COUNT(*),\n        2\n    ) AS MATCH_PERCENT\n\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered_latest_snapshot_latest_acc_prd\" f\n\nLEFT JOIN \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"RISKCODE_MAPPING\" r\n    ON f.POLICY_ID \u003d r.POLICY_LINE_REF;",
+        "expandedSql": "SELECT\n    COUNT(*) AS TOTAL_FINANCE_ROWS,\n\n    COUNT(r.POLICY_LINE_REF) AS MATCHED_ROWS,\n\n    COUNT(*) - COUNT(r.POLICY_LINE_REF) AS UNMATCHED_ROWS,\n\n    ROUND(\n        COUNT(r.POLICY_LINE_REF) * 100.0 / COUNT(*),\n        2\n    ) AS MATCH_PERCENT\n\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered_latest_snapshot_latest_acc_prd\" f\n\nLEFT JOIN \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"RISKCODE_MAPPING\" r\n    ON f.POLICY_ID \u003d r.POLICY_LINE_REF;"
       }
     ]
   }
