@@ -621,10 +621,10 @@
         "mode": "SQL",
         "id": "qG3tGZHQdAnv",
         "runOn": 1779392289428,
-        "runIn": 606,
+        "runIn": 1741,
         "runBy": "keerthi.kumar",
         "connection": "ActuarialODS",
-        "state": "RUNNING",
+        "state": "DONE",
         "futureId": "Mlmb3yWQ",
         "hash": "7ae5f0920ee0ba89cc20a18350e14672",
         "querySettings": {
