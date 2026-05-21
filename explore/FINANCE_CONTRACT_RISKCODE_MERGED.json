@@ -305,10 +305,8 @@
           "currentMode": "ALPHANUM",
           "sort": "count",
           "selectedValues": {
-            "AHL17X24A000": true
-          },
-          "timezone": "UTC",
-          "dateFilterPart": "YEAR"
+            "AED67G22C000": true
+          }
         },
         "alphanumFilter": {
           "type": "alphanum",
