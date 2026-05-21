@@ -105,10 +105,6 @@
           "d": true
         },
         {
-          "name": "CURRENCY",
-          "d": true
-        },
-        {
           "name": "DATE_EXPIRY",
           "d": true
         },
@@ -142,10 +138,6 @@
         },
         {
           "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
-          "d": true
-        },
-        {
-          "name": "GROSS_WRITTEN_PREMIUM_ITD_BC",
           "d": true
         },
         {
@@ -217,7 +209,11 @@
           "d": true
         },
         {
-          "name": "MAX_SNAPSHOT_DATE",
+          "name": "CURRENCY",
+          "d": true
+        },
+        {
+          "name": "GROSS_WRITTEN_PREMIUM_ITD_BC",
           "d": true
         }
       ]
@@ -669,7 +665,9 @@
           "columnType": "ALPHANUM",
           "currentMode": "ALPHANUM",
           "sort": "count",
-          "selectedValues": {}
+          "selectedValues": {
+            "AG960E22A000": true
+          }
         },
         "alphanumFilter": {
           "type": "alphanum",
