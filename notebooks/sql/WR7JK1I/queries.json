@@ -462,6 +462,28 @@
         },
         "sql": "SELECT\n    POLICY_LINE_REF,\n    COUNT(DISTINCT processing_run_id) AS DISTINCT_RUNS\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\"\nGROUP BY POLICY_LINE_REF\nORDER BY DISTINCT_RUNS DESC\nLIMIT 50;",
         "expandedSql": "SELECT\n    POLICY_LINE_REF,\n    COUNT(DISTINCT processing_run_id) AS DISTINCT_RUNS\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\"\nGROUP BY POLICY_LINE_REF\nORDER BY DISTINCT_RUNS DESC\nLIMIT 50;"
+      },
+      {
+        "mode": "SQL",
+        "id": "UvQgrnKAiGAB",
+        "runOn": 1779364598213,
+        "runIn": 398,
+        "runBy": "keerthi.kumar",
+        "connection": "ActuarialODS",
+        "state": "RUNNING",
+        "futureId": "U9oYNOrR",
+        "hash": "d466dfe3a03f1b9a86616a93d300353d",
+        "querySettings": {
+          "addLimitToStatement": true,
+          "statementsOutOfTransaction": false,
+          "inheritConf": "default",
+          "extraConf": [],
+          "addDkuUdf": false,
+          "statementsParseMode": "SPLIT",
+          "statementsExecutionMode": "PREPARED"
+        },
+        "sql": "SELECT *\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_FINANCE_CONTRACT_FULL_ATTRIBUTES_FILTERED\"\nWHERE POLICY_REF \u003d \u0027EA588L23A000\u0027;",
+        "expandedSql": "SELECT *\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_FINANCE_CONTRACT_FULL_ATTRIBUTES_FILTERED\"\nWHERE POLICY_REF \u003d \u0027EA588L23A000\u0027;"
       }
     ]
   }
