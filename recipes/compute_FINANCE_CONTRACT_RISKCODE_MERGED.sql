@@ -1,7 +1,7 @@
 SELECT
     f.*,
 
-    r.FINAL_RISK_CODE,
+    r.Final_risk_code,
     r.PCT,
 
     f.GROSS_WRITTEN_PREMIUM_ITD_BC * r.PCT
