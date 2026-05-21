@@ -396,6 +396,28 @@
         },
         "sql": "SELECT\n    POLICY_LINE_REF,\n    \"Final_risk_code\",\n    PCT,\n    COUNT(*) AS CNT\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\"\nGROUP BY\n    POLICY_LINE_REF,\n    \"Final_risk_code\",\n    PCT\nHAVING COUNT(*) \u003e 1\nORDER BY CNT DESC\nLIMIT 50;",
         "expandedSql": "SELECT\n    POLICY_LINE_REF,\n    \"Final_risk_code\",\n    PCT,\n    COUNT(*) AS CNT\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\"\nGROUP BY\n    POLICY_LINE_REF,\n    \"Final_risk_code\",\n    PCT\nHAVING COUNT(*) \u003e 1\nORDER BY CNT DESC\nLIMIT 50;"
+      },
+      {
+        "mode": "SQL",
+        "id": "EOR12L5u9F6Q",
+        "runOn": 1779362692797,
+        "runIn": 864,
+        "runBy": "keerthi.kumar",
+        "connection": "ActuarialODS",
+        "state": "RUNNING",
+        "futureId": "aSVN6wdq",
+        "hash": "d1490e159003e3f41ec67cb3ceab135c",
+        "querySettings": {
+          "addLimitToStatement": true,
+          "statementsOutOfTransaction": false,
+          "inheritConf": "default",
+          "extraConf": [],
+          "addDkuUdf": false,
+          "statementsParseMode": "SPLIT",
+          "statementsExecutionMode": "PREPARED"
+        },
+        "sql": "SELECT\n    POLICY_LINE_REF,\n    ROUND(SUM(PCT), 5) AS TOTAL_PCT,\n    COUNT(DISTINCT \"Final_risk_code\") AS RISK_CODES\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\"\nGROUP BY POLICY_LINE_REF\nORDER BY ABS(1 - SUM(PCT)) DESC\nLIMIT 50;",
+        "expandedSql": "SELECT\n    POLICY_LINE_REF,\n    ROUND(SUM(PCT), 5) AS TOTAL_PCT,\n    COUNT(DISTINCT \"Final_risk_code\") AS RISK_CODES\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\"\nGROUP BY POLICY_LINE_REF\nORDER BY ABS(1 - SUM(PCT)) DESC\nLIMIT 50;"
       }
     ]
   }
