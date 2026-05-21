@@ -506,6 +506,28 @@
         },
         "sql": "SELECT count(*)\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_FINANCE_CONTRACT_FULL_ATTRIBUTES_FILTERED\"\nWHERE POLICY_REF \u003d \u0027EA588L23A000\u0027;",
         "expandedSql": "SELECT count(*)\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_FINANCE_CONTRACT_FULL_ATTRIBUTES_FILTERED\"\nWHERE POLICY_REF \u003d \u0027EA588L23A000\u0027;"
+      },
+      {
+        "mode": "SQL",
+        "id": "YsH5piU1FeH4",
+        "runOn": 1779364632120,
+        "runIn": 763,
+        "runBy": "keerthi.kumar",
+        "connection": "ActuarialODS",
+        "state": "RUNNING",
+        "futureId": "VWZ39vfp",
+        "hash": "d466dfe3a03f1b9a86616a93d300353d",
+        "querySettings": {
+          "addLimitToStatement": true,
+          "statementsOutOfTransaction": false,
+          "inheritConf": "default",
+          "extraConf": [],
+          "addDkuUdf": false,
+          "statementsParseMode": "SPLIT",
+          "statementsExecutionMode": "PREPARED"
+        },
+        "sql": "SELECT *\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_FINANCE_CONTRACT_FULL_ATTRIBUTES_FILTERED\"\nWHERE POLICY_REF \u003d \u0027EA588L23A000\u0027;",
+        "expandedSql": "SELECT *\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_FINANCE_CONTRACT_FULL_ATTRIBUTES_FILTERED\"\nWHERE POLICY_REF \u003d \u0027EA588L23A000\u0027;"
       }
     ]
   }
