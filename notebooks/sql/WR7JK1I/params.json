@@ -5,7 +5,7 @@
     {
       "id": "c0j1tzenfef",
       "type": "QUERY",
-      "code": "SELECT\n    POLICY_LINE_REF,\n    \"Final_risk_code\",\n    PCT,\n    COUNT(*) AS CNT\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\"\nGROUP BY\n    POLICY_LINE_REF,\n    \"Final_risk_code\",\n    PCT\nHAVING COUNT(*) \u003e 1\nORDER BY CNT DESC\nLIMIT 50;",
+      "code": "SELECT\n    POLICY_LINE_REF,\n    ROUND(SUM(PCT), 5) AS TOTAL_PCT,\n    COUNT(DISTINCT \"Final_risk_code\") AS RISK_CODES\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\"\nGROUP BY POLICY_LINE_REF\nORDER BY ABS(1 - SUM(PCT)) DESC\nLIMIT 50;",
       "querySettings": {
         "addLimitToStatement": true,
         "statementsOutOfTransaction": false,
