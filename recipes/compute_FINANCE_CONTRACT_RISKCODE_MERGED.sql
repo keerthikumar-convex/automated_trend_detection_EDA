@@ -1,24 +1,12 @@
 WITH riskcode_clean AS (
 
-    SELECT *
-    FROM (
+    SELECT DISTINCT
+        POLICY_LINE_REF,
+        "Final_risk_code",
+        PCT
 
-        SELECT
-            r.*,
+    FROM "ACTUARIAL_ODS_DB"."COMPUTATION_DEV"."AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING"
 
-            ROW_NUMBER() OVER (
-                PARTITION BY
-                    POLICY_LINE_REF,
-                    "Final_risk_code"
-                ORDER BY
-                    processing_run_id DESC
-            ) AS RN
-
-        FROM "ACTUARIAL_ODS_DB"."COMPUTATION_DEV"."AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING" r
-
-    )
-
-    WHERE RN = 1
 ),
 
 finance_clean AS (
