@@ -64,7 +64,9 @@
     "numPartitions": -1
   },
   "schema": {
-    "columns": [],
+    "columns": [
+      {"name":"COUNT(*)","type":"bigint","originalType":"NUMBER"}
+    ],
     "userModified": true
   },
   "typeSystemVersion": "V2",
