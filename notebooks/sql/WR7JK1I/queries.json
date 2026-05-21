@@ -709,10 +709,10 @@
         "mode": "SQL",
         "id": "sRbQoyIQsstn",
         "runOn": 1779392634753,
-        "runIn": 838,
+        "runIn": 643,
         "runBy": "keerthi.kumar",
         "connection": "ActuarialODS",
-        "state": "RUNNING",
+        "state": "DONE",
         "futureId": "wumAVtG0",
         "hash": "fe878780bac8874b40cbb560d0e3e98a",
         "querySettings": {
