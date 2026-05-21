@@ -1,7 +1,48 @@
 {
   "name": "BY_DIFFERENT_CAT",
   "color": "#C82423",
-  "items": [],
+  "items": [
+    {
+      "objectId": "compute_AUTO_TREND_PLACING_BASIS_PREMIUM_BY_PERIOD",
+      "objectType": "RECIPE"
+    },
+    {
+      "objectId": "AUTO_TREND_PLACING_BASIS_PREMIUM_BY_PERIOD",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "compute_AUTO_TREND_BROKER_PREMIUM_BY_PERIOD",
+      "objectType": "RECIPE"
+    },
+    {
+      "objectId": "AUTO_TREND_BROKER_PREMIUM_BY_PERIOD",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "compute_AUTO_TREND_COUNTRY_PREMIUM_BY_PERIOD",
+      "objectType": "RECIPE"
+    },
+    {
+      "objectId": "compute_FINANCE_CONTRACT_RISKCODE_MERGED",
+      "objectType": "RECIPE"
+    },
+    {
+      "objectId": "AUTO_TREND_COUNTRY_PREMIUM_BY_PERIOD",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "FINANCE_CONTRACT_RISKCODE_MERGED",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered_latest_snapshot_latest_acc_prd",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "compute_FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered_latest_snapshot_latest_acc_prd",
+      "objectType": "RECIPE"
+    }
+  ],
   "shared": [],
   "position": {},
   "tags": [],
