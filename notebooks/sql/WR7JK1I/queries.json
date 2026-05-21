@@ -643,10 +643,10 @@
         "mode": "SQL",
         "id": "chkaSKs5jQhu",
         "runOn": 1779392329369,
-        "runIn": 1741,
+        "runIn": 695,
         "runBy": "keerthi.kumar",
         "connection": "ActuarialODS",
-        "state": "RUNNING",
+        "state": "DONE",
         "futureId": "9WPi4tx1",
         "hash": "9b870e2606ad6c566c58b298736e1eb3",
         "querySettings": {
