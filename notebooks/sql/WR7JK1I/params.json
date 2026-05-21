@@ -5,7 +5,7 @@
     {
       "id": "c0j1tzenfef",
       "type": "QUERY",
-      "code": "WITH riskcode_clean AS (\n\n    SELECT *\n    FROM (\n\n        SELECT\n            r.*,\n\n            ROW_NUMBER() OVER (\n                PARTITION BY\n                    POLICY_LINE_REF,\n                    \"Final_risk_code\"\n                ORDER BY\n                    processing_run_id DESC\n            ) AS RN\n\n        FROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\" r\n\n    )\n\n    WHERE RN \u003d 1\n),\n\nfinance_clean AS (\n\n    SELECT *\n    FROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_FINANCE_CONTRACT_FULL_ATTRIBUTES_FILTERED_LATEST_SNAPSHOT_LATEST_ACC_PRD\"\n\n    WHERE GROSS_WRITTEN_PREMIUM_ITD_BC \u003c\u003e 0\n)\n\nSELECT\n    f.*,\n\n    r.\"Final_risk_code\",\n    r.PCT,\n\n    f.GROSS_WRITTEN_PREMIUM_ITD_BC * r.PCT\n        AS GROSS_WRITTEN_PREMIUM_ITD_BC_WEIGHTED\n\nFROM finance_clean f\n\nLEFT JOIN riskcode_clean r\n    ON f.POLICY_REF \u003d r.POLICY_LINE_REF;",
+      "code": "SELECT\n    POLICY_REF,\n    COUNT(*) AS ROW_COUNT\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_FINANCE_CONTRACT_FULL_ATTRIBUTES_FILTERED_LATEST_SNAPSHOT_LATEST_ACC_PRD\"\nGROUP BY POLICY_REF\nORDER BY ROW_COUNT DESC\nLIMIT 50;",
       "querySettings": {
         "addLimitToStatement": true,
         "statementsOutOfTransaction": false,
