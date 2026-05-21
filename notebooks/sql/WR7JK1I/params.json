@@ -5,7 +5,7 @@
     {
       "id": "c0j1tzenfef",
       "type": "QUERY",
-      "code": "SELECT *\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_FINANCE_CONTRACT_FULL_ATTRIBUTES_FILTERED\"\nWHERE POLICY_REF \u003d \u0027EA588L23A000\u0027;",
+      "code": "WITH riskcode_dedup AS (\n    SELECT\n        r.*\n    FROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\" r\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY\n            r.POLICY_LINE_REF,\n            r.SNAPSHOT_DATE,\n            r.\"Final_risk_code\"\n        ORDER BY\n            r.SNAPSHOT_DATE DESC\n    ) \u003d 1\n)\n\nSELECT\n    f.*,\n\n    r.\"Final_risk_code\",\n    r.PCT,\n\n    f.GROSS_WRITTEN_PREMIUM_ITD_BC * r.PCT\n        AS GROSS_WRITTEN_PREMIUM_ITD_BC_WEIGHTED\n\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_FINANCE_CONTRACT_FULL_ATTRIBUTES_FILTERED_LATEST_SNAPSHOT_LATEST_ACC_PRD\" f\n\nLEFT JOIN riskcode_dedup r\n    ON f.POLICY_REF \u003d r.POLICY_LINE_REF\n   AND f.SNAPSHOT_DATE \u003d r.SNAPSHOT_DATE\n\nWHERE f.CURRENCY \u003d \u0027USD\u0027;",
       "querySettings": {
         "addLimitToStatement": true,
         "statementsOutOfTransaction": false,
