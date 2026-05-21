@@ -256,14 +256,14 @@
           "rules": []
         },
         "samplingMethod": "HEAD_SEQUENTIAL",
-        "maxRecords": 10000,
+        "maxRecords": 100000,
         "targetRatio": 0.02,
         "ascending": true,
         "withinFirstN": -1,
         "maxReadUncompressedBytes": -1
       },
       "autoRefreshSample": false,
-      "_refreshTrigger": 0
+      "_refreshTrigger": 1779361777148
     },
     "vizSampling": {
       "selection": {
@@ -305,8 +305,10 @@
           "currentMode": "ALPHANUM",
           "sort": "count",
           "selectedValues": {
-            "DA093H23A000": true
-          }
+            "AFD50C22A000": true
+          },
+          "timezone": "UTC",
+          "dateFilterPart": "YEAR"
         },
         "alphanumFilter": {
           "type": "alphanum",
