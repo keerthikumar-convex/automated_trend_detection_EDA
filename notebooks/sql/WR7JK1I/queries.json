@@ -401,10 +401,10 @@
         "mode": "SQL",
         "id": "EOR12L5u9F6Q",
         "runOn": 1779362692797,
-        "runIn": 864,
+        "runIn": 815,
         "runBy": "keerthi.kumar",
         "connection": "ActuarialODS",
-        "state": "RUNNING",
+        "state": "DONE",
         "futureId": "aSVN6wdq",
         "hash": "d1490e159003e3f41ec67cb3ceab135c",
         "querySettings": {
