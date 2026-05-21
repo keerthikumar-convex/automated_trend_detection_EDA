@@ -64,7 +64,13 @@
     "numPartitions": -1
   },
   "schema": {
-    "columns": [],
+    "columns": [
+      {"name":"ACCOUNTING_PERIOD","type":"bigint","originalType":"NUMBER"},
+      {"name":"BROKER_NAME","type":"string","originalType":"VARCHAR","maxLength":16777216},
+      {"name":"GROSS_WRITTEN_PREMIUM","type":"double","originalType":"DOUBLE"},
+      {"name":"POLICY_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"ROW_COUNT","type":"bigint","originalType":"NUMBER"}
+    ],
     "userModified": true
   },
   "typeSystemVersion": "V2",
