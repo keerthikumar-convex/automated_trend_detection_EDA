@@ -104,7 +104,8 @@
       {"name":"RESERVING_MAPPING","type":"string","maxLength":16777216},
       {"name":"RESERVING_SEGMENT","type":"string","maxLength":16777216},
       {"name":"SNAPSHOT_DATE","type":"dateonly"},
-      {"name":"SUM_ASSURED_CONVEX_SHARE","type":"double"}
+      {"name":"SUM_ASSURED_CONVEX_SHARE","type":"double"},
+      {"name":"YOA","type":"bigint"}
     ],
     "userModified": true
   },
