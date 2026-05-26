@@ -161,6 +161,10 @@
       {
         "d": true,
         "name": "SUM_ASSURED_CONVEX_SHARE"
+      },
+      {
+        "d": true,
+        "name": "YOA"
       }
     ]
   },
@@ -243,7 +247,8 @@
           "GROSS_WRITTEN_PREMIUM_ITD_BC",
           "GROSS_EARNED_PREMIUM_ITD_BC",
           "GROSS_CLAIMS_PAID_ITD_BC",
-          "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL"
+          "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
+          "YOA"
         ],
         "keep": true,
         "appliesTo": "COLUMNS"
