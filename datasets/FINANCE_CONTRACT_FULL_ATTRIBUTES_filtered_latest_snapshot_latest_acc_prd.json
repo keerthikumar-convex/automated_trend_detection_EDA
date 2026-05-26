@@ -103,7 +103,8 @@
       {"name":"RESERVING_SEGMENT","type":"string","originalType":"VARCHAR","maxLength":16777216},
       {"name":"SNAPSHOT_DATE","type":"dateonly","originalType":"DATE"},
       {"name":"SUM_ASSURED_CONVEX_SHARE","type":"double","originalType":"DOUBLE"},
-      {"name":"CURRENCY","type":"string","originalType":"VARCHAR","maxLength":14},
+      {"name":"YOA","type":"bigint","originalType":"NUMBER"},
+      {"name":"CURRENCY","type":"string","originalType":"VARCHAR","maxLength":3},
       {"name":"GROSS_WRITTEN_PREMIUM_ITD_BC","type":"double","originalType":"DOUBLE"}
     ],
     "userModified": true
