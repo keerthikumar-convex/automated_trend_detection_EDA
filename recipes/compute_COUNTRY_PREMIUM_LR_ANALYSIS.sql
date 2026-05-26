@@ -1,5 +1,3 @@
-CREATE OR REPLACE TABLE "ACTUARIAL_ODS_DB"."COMPUTATION_DEV"."AUTOMATEDTRENDDETECTION_1_COUNTRY_PREMIUM_LR_ANALYSIS" AS
-
 SELECT
     ACCOUNTING_PERIOD,
 
@@ -7,7 +5,6 @@ SELECT
 
     SUM(GROSS_WRITTEN_PREMIUM_ITD_BC) AS TOTAL_PREMIUM,
 
-    /* Gross Written ULR */
     SUM(
         CASE 
             WHEN GW_ULR IS NOT NULL 
@@ -27,7 +24,6 @@ SELECT
         0
     ) AS WEIGHTED_GW_ULR,
 
-    /* Gross Earned ULR */
     SUM(
         CASE 
             WHEN GE_ULR IS NOT NULL 
@@ -47,7 +43,6 @@ SELECT
         0
     ) AS WEIGHTED_GE_ULR,
 
-    /* Net Written ULR */
     SUM(
         CASE 
             WHEN NW_ULR IS NOT NULL 
@@ -67,7 +62,6 @@ SELECT
         0
     ) AS WEIGHTED_NW_ULR,
 
-    /* Net Earned ULR */
     SUM(
         CASE 
             WHEN NE_ULR IS NOT NULL 
