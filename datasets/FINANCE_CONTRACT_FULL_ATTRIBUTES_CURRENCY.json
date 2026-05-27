@@ -104,6 +104,7 @@
       {"name":"RESERVING_SEGMENT","type":"string","originalType":"VARCHAR","maxLength":16777216},
       {"name":"SNAPSHOT_DATE","type":"dateonly","originalType":"DATE"},
       {"name":"SUM_ASSURED_CONVEX_SHARE","type":"double","originalType":"DOUBLE"},
+      {"name":"YOA","type":"bigint","originalType":"NUMBER"},
       {"name":"GROSS_WRITTEN_PREMIUM_ITD_BC","type":"double","originalType":"DOUBLE"}
     ],
     "userModified": true
