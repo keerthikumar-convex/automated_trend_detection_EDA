@@ -325,22 +325,24 @@ def plot_country_ranking_bar_race(premium_df, top_n):
     initial_period_label = initial_df[PERIOD_LABEL_COLUMN].iloc[0]
     fig.update_layout(
         title=f"Country Gross Written Premium Ranking Over Time - {initial_period_label}",
+        template="plotly_white",
         autosize=True,
         height=900,
-        plot_bgcolor="#f3f6fb",
+        font=dict(color="#111827"),
+        plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
         margin=dict(l=80, r=80, t=95, b=125),
         xaxis=dict(
-            title=dict(text="Gross Written Premium USD", font=dict(size=14)),
+            title=dict(text="Gross Written Premium USD", font=dict(size=14, color="#111827")),
             range=[0, max_x],
             tickvals=tick_vals,
             ticktext=tick_text,
             showgrid=True,
-            gridcolor="white",
+            gridcolor="#e5e7eb",
             gridwidth=1,
             zeroline=False,
             domain=[0.04, 0.98],
-            tickfont=dict(size=12),
+            tickfont=dict(size=12, color="#111827"),
             ticks="outside",
             ticklen=8,
             tickwidth=1,
@@ -361,12 +363,12 @@ def plot_country_ranking_bar_race(premium_df, top_n):
     return fig
 
 
-def plot_country_premium_trend(premium_df, selected_countries):
+def plot_country_premium_trend(premium_df, top_n):
     """Create the animated log-scale line chart from the final Country EDA line cell."""
     if premium_df.empty:
         return None
 
-    countries = selected_countries or _top_countries(premium_df, PREMIUM_COLUMN, 20)
+    countries = _top_countries(premium_df, PREMIUM_COLUMN, top_n)
     df = premium_df[premium_df[COUNTRY_COLUMN].isin(countries)].copy()
     df_period = _aggregate_country_period_metrics(df)
     df_period = df_period.sort_values([PERIOD_DATE_COLUMN, COUNTRY_COLUMN])
@@ -460,13 +462,15 @@ def plot_country_premium_trend(premium_df, selected_countries):
 
     fig.update_layout(
         title=f"Top {len(countries)} Country Gross Written Premium Trend - {initial_label}",
+        template="plotly_white",
         autosize=True,
         height=850,
-        plot_bgcolor="#f3f6fb",
+        font=dict(color="#111827"),
+        plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
         margin=dict(l=110, r=220, t=95, b=130),
         xaxis=dict(
-            title=dict(text="Accounting Period", font=dict(size=14)),
+            title=dict(text="Accounting Period", font=dict(size=14, color="#111827")),
             range=[df_period[PERIOD_DATE_COLUMN].min(), df_period[PERIOD_DATE_COLUMN].max()],
             tickmode="array",
             tickvals=periods[PERIOD_DATE_COLUMN],
@@ -476,24 +480,32 @@ def plot_country_premium_trend(premium_df, selected_countries):
             ],
             tickangle=0,
             showgrid=True,
-            gridcolor="white",
+            gridcolor="#e5e7eb",
             gridwidth=1,
-            tickfont=dict(size=11),
+            tickfont=dict(size=11, color="#111827"),
         ),
         yaxis=dict(
-            title=dict(text="Gross Written Premium USD", font=dict(size=14)),
+            title=dict(text="Gross Written Premium USD", font=dict(size=14, color="#111827")),
             type="log",
             range=[np.log10(max(min_y * 0.8, 1)), np.log10(max_y * 1.25)],
             tickmode="array",
             tickvals=y_tick_vals,
             ticktext=y_tick_text,
             showgrid=True,
-            gridcolor="white",
+            gridcolor="#e5e7eb",
             gridwidth=1,
-            tickfont=dict(size=12),
+            tickfont=dict(size=12, color="#111827"),
         ),
         annotations=[_period_watermark(initial_label, x=0.82, y=0.15, size=70)],
-        legend=dict(title="Assured Country", x=1.02, y=1, font=dict(size=11)),
+        legend=dict(
+            title=dict(text="Assured Country", font=dict(color="#111827")),
+            x=1.02,
+            y=1,
+            font=dict(size=11, color="#111827"),
+            bgcolor="rgba(255,255,255,0.85)",
+            bordercolor="#e5e7eb",
+            borderwidth=1,
+        ),
         updatemenus=[_animation_buttons(period_list, y=-0.13, frame_duration=700)],
         sliders=[_period_slider(slider_steps)],
     )
@@ -575,20 +587,51 @@ def plot_country_lr_faceted_bubble(
         title="Country Premium Analysis by All Four Weighted Loss Ratios Over Time",
     )
     fig.update_layout(
+        template="plotly_white",
         height=850,
         xaxis_title="Weighted ULR",
         yaxis_title="Country",
         coloraxis_colorbar_title="Premium",
+        font=dict(color="#111827"),
+        plot_bgcolor="#f8fafc",
+        paper_bgcolor="white",
         margin=dict(l=20, r=20, t=90, b=40),
     )
-    fig.for_each_xaxis(lambda axis: axis.update(tickformat=".0%"))
+    fig.for_each_xaxis(
+        lambda axis: axis.update(
+            tickformat=".0%",
+            title_font=dict(color="#111827"),
+            tickfont=dict(color="#111827"),
+            gridcolor="#e5e7eb",
+            zerolinecolor="#d1d5db",
+        )
+    )
+    fig.for_each_yaxis(
+        lambda axis: axis.update(
+            title_font=dict(color="#111827"),
+            tickfont=dict(color="#111827"),
+            gridcolor="#e5e7eb",
+            zerolinecolor="#d1d5db",
+        )
+    )
     fig.for_each_annotation(
-        lambda annotation: annotation.update(text=annotation.text.split("=")[-1])
+        lambda annotation: annotation.update(
+            text=annotation.text.split("=")[-1],
+            font=dict(color="#111827"),
+        )
+    )
+    fig.update_coloraxes(
+        colorbar=dict(
+            title=dict(text="Premium", font=dict(color="#111827")),
+            tickfont=dict(color="#111827"),
+        )
     )
     return fig
 
 
 def render_country_page():
+    _apply_page_style()
+
     st.title("Country Analysis")
     st.caption(
         "Monitor country-level premium movement and weighted loss ratio behaviour over accounting periods."
@@ -620,19 +663,6 @@ def render_country_page():
             format_func=lambda period: period_labels.get(period, period),
         )
 
-    all_countries = []
-    if not premium_df.empty and COUNTRY_COLUMN in premium_df.columns:
-        all_countries = sorted(premium_df[COUNTRY_COLUMN].dropna().unique().tolist())
-    default_countries = _top_countries(premium_df, PREMIUM_COLUMN, 5)
-    selected_countries = st.sidebar.multiselect(
-        "Countries for premium trend",
-        options=all_countries,
-        default=[country for country in default_countries if country in all_countries],
-    )
-
-    if len(selected_countries) > 12:
-        st.sidebar.warning("Many countries selected. The trend chart may be harder to read.")
-
     available_ulr_labels = [
         ULR_LABELS[col] for col in ULR_COLUMNS if col in lr_df.columns
     ]
@@ -655,10 +685,10 @@ def render_country_page():
 
     with st.container():
         st.subheader("Premium Trend Over Time")
-        trend_fig = plot_country_premium_trend(premium_df, selected_countries)
+        trend_fig = plot_country_premium_trend(premium_df, top_n)
         if trend_fig:
             st.plotly_chart(trend_fig, use_container_width=True)
-        st.caption("Shows how premium changes across accounting periods.")
+        st.caption("Shows how premium changes across accounting periods for the selected Top N countries.")
 
     with st.container():
         st.subheader("Loss Ratio Diagnostic")
@@ -704,6 +734,69 @@ def format_ulr(value):
     value = _normalise_ulr_value(value)
     percent = value * 100
     return f"{percent:.1f}%"
+
+
+def _apply_page_style():
+    st.markdown(
+        """
+        <style>
+        .stApp {
+            background: #ffffff;
+            color: #111827;
+        }
+        .stApp header {
+            background: #ffffff;
+        }
+        section[data-testid="stSidebar"] {
+            background: #f8fafc;
+            border-right: 1px solid #e5e7eb;
+        }
+        h1, h2, h3, h4, h5, h6, p, span, label, div {
+            color: #111827;
+        }
+        section[data-testid="stSidebar"] h1,
+        section[data-testid="stSidebar"] h2,
+        section[data-testid="stSidebar"] h3,
+        section[data-testid="stSidebar"] label,
+        section[data-testid="stSidebar"] p {
+            color: #111827 !important;
+        }
+        section[data-testid="stSidebar"] div[data-baseweb="select"] > div,
+        section[data-testid="stSidebar"] div[data-baseweb="input"] > div {
+            background: #ffffff;
+            color: #111827;
+            border-color: #d1d5db;
+        }
+        section[data-testid="stSidebar"] div[data-baseweb="select"] span {
+            color: inherit;
+        }
+        div[data-testid="stMetric"] {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
+            padding: 14px 16px;
+        }
+        div[data-testid="stMetric"] label,
+        div[data-testid="stMetric"] div {
+            color: #111827 !important;
+        }
+        div[data-testid="stCaptionContainer"] {
+            color: #374151;
+        }
+        div[data-testid="stExpander"] {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
+        }
+        .stAlert {
+            background: #eff6ff;
+            color: #111827;
+            border: 1px solid #bfdbfe;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def _standardise_country_column(df):
