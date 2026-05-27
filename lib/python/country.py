@@ -7,8 +7,10 @@ import streamlit as st
 
 COUNTRY_PREMIUM_DATASET = "AUTO_TREND_COUNTRY_PREMIUM_BY_PERIOD"
 COUNTRY_LR_DATASET = "COUNTRY_PREMIUM_LR_ANALYSIS"
+RISK_COUNTRY_DATASET = "RISK_COUNTRY_PREMIUM_LR_ANALYSIS"
 
 COUNTRY_COLUMN = "COUNTRY"
+RISK_COUNTRY_COLUMN = "RISK_COUNTRY"
 PERIOD_COLUMN = "ACCOUNTING_PERIOD"
 PERIOD_STR_COLUMN = "ACCOUNTING_PERIOD_STR"
 PERIOD_DATE_COLUMN = "ACCOUNTING_PERIOD_DATE"
@@ -159,6 +161,64 @@ def prepare_country_lr_data(df):
     cleaned = cleaned.dropna(subset=[COUNTRY_COLUMN, PERIOD_STR_COLUMN, LR_PREMIUM_COLUMN])
     cleaned = cleaned[
         (cleaned[COUNTRY_COLUMN] != "")
+        & (cleaned[LR_PREMIUM_COLUMN] > 0)
+    ].copy()
+    return cleaned
+
+
+def prepare_risk_country_data(df):
+    """Clean risk-country premium and loss-ratio data for the map."""
+    if df.empty:
+        return df.copy()
+
+    cleaned = df.copy()
+    if RISK_COUNTRY_COLUMN not in cleaned.columns:
+        st.error(f"Risk country dataset is missing required column: {RISK_COUNTRY_COLUMN}")
+        return pd.DataFrame()
+
+    if LR_PREMIUM_COLUMN not in cleaned.columns and PREMIUM_COLUMN in cleaned.columns:
+        cleaned[LR_PREMIUM_COLUMN] = cleaned[PREMIUM_COLUMN]
+
+    missing = _missing_columns(
+        cleaned,
+        [PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, RISK_COUNTRY_COLUMN, LR_PREMIUM_COLUMN],
+    )
+    if missing:
+        st.error(
+            "Risk country dataset is missing required column(s): "
+            + ", ".join(missing)
+        )
+        return pd.DataFrame()
+
+    cleaned[RISK_COUNTRY_COLUMN] = (
+        cleaned[RISK_COUNTRY_COLUMN].astype("string").str.strip()
+    )
+    cleaned[LR_PREMIUM_COLUMN] = pd.to_numeric(
+        cleaned[LR_PREMIUM_COLUMN], errors="coerce"
+    )
+
+    for count_column in [POLICY_COUNT_COLUMN, ROW_COUNT_COLUMN]:
+        if count_column in cleaned.columns:
+            cleaned[count_column] = pd.to_numeric(
+                cleaned[count_column], errors="coerce"
+            ).fillna(0)
+        else:
+            cleaned[count_column] = 0
+
+    for col in ULR_COLUMNS:
+        if col in cleaned.columns:
+            cleaned[col] = pd.to_numeric(cleaned[col], errors="coerce")
+
+    cleaned = cleaned.dropna(
+        subset=[
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            RISK_COUNTRY_COLUMN,
+            LR_PREMIUM_COLUMN,
+        ]
+    )
+    cleaned = cleaned[
+        (cleaned[RISK_COUNTRY_COLUMN] != "")
         & (cleaned[LR_PREMIUM_COLUMN] > 0)
     ].copy()
     return cleaned
@@ -323,17 +383,18 @@ def plot_country_ranking_bar_race(premium_df, top_n):
         )
 
     initial_period_label = initial_df[PERIOD_LABEL_COLUMN].iloc[0]
+    chart_height = max(540, min(720, 300 + top_n * 24))
     fig.update_layout(
         title=f"Country Gross Written Premium Ranking Over Time - {initial_period_label}",
         template="plotly_white",
         autosize=True,
-        height=900,
+        height=chart_height,
         font=dict(color="#111827"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
         margin=dict(l=80, r=80, t=95, b=125),
         xaxis=dict(
-            title=dict(text="Gross Written Premium USD", font=dict(size=14, color="#111827")),
+            title=dict(text="Gross Written Premium USD", font=dict(size=16, color="#111827")),
             range=[0, max_x],
             tickvals=tick_vals,
             ticktext=tick_text,
@@ -342,7 +403,7 @@ def plot_country_ranking_bar_race(premium_df, top_n):
             gridwidth=1,
             zeroline=False,
             domain=[0.04, 0.98],
-            tickfont=dict(size=12, color="#111827"),
+            tickfont=dict(size=14, color="#111827"),
             ticks="outside",
             ticklen=8,
             tickwidth=1,
@@ -464,13 +525,13 @@ def plot_country_premium_trend(premium_df, top_n):
         title=f"Top {len(countries)} Country Gross Written Premium Trend - {initial_label}",
         template="plotly_white",
         autosize=True,
-        height=850,
+        height=620,
         font=dict(color="#111827"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
         margin=dict(l=110, r=220, t=95, b=130),
         xaxis=dict(
-            title=dict(text="Accounting Period", font=dict(size=14, color="#111827")),
+            title=dict(text="Accounting Period", font=dict(size=16, color="#111827")),
             range=[df_period[PERIOD_DATE_COLUMN].min(), df_period[PERIOD_DATE_COLUMN].max()],
             tickmode="array",
             tickvals=periods[PERIOD_DATE_COLUMN],
@@ -482,10 +543,10 @@ def plot_country_premium_trend(premium_df, top_n):
             showgrid=True,
             gridcolor="#e5e7eb",
             gridwidth=1,
-            tickfont=dict(size=11, color="#111827"),
+            tickfont=dict(size=13, color="#111827"),
         ),
         yaxis=dict(
-            title=dict(text="Gross Written Premium USD", font=dict(size=14, color="#111827")),
+            title=dict(text="Gross Written Premium USD", font=dict(size=16, color="#111827")),
             type="log",
             range=[np.log10(max(min_y * 0.8, 1)), np.log10(max_y * 1.25)],
             tickmode="array",
@@ -494,20 +555,92 @@ def plot_country_premium_trend(premium_df, top_n):
             showgrid=True,
             gridcolor="#e5e7eb",
             gridwidth=1,
-            tickfont=dict(size=12, color="#111827"),
+            tickfont=dict(size=14, color="#111827"),
         ),
         annotations=[_period_watermark(initial_label, x=0.82, y=0.15, size=70)],
         legend=dict(
-            title=dict(text="Assured Country", font=dict(color="#111827")),
+            title=dict(text="Assured Country", font=dict(size=14, color="#111827")),
             x=1.02,
             y=1,
-            font=dict(size=11, color="#111827"),
+            font=dict(size=13, color="#111827"),
             bgcolor="rgba(255,255,255,0.85)",
             bordercolor="#e5e7eb",
             borderwidth=1,
         ),
         updatemenus=[_animation_buttons(period_list, y=-0.13, frame_duration=700)],
         sliders=[_period_slider(slider_steps)],
+    )
+    return fig
+
+
+def plot_risk_country_map(risk_df, selected_period):
+    """Create a compact risk-country choropleth for the selected accounting period."""
+    if risk_df.empty:
+        return None
+
+    chart_df = _filter_period(risk_df, selected_period)
+    if chart_df.empty:
+        st.warning("No risk country data is available for the selected accounting period.")
+        return None
+
+    chart_df = chart_df.copy()
+    chart_df["TOTAL_PREMIUM_M"] = chart_df[LR_PREMIUM_COLUMN] / 1_000_000
+    for col in ULR_COLUMNS:
+        if col in chart_df.columns:
+            chart_df[f"{ULR_LABELS.get(col, col)} (%)"] = (
+                _normalise_ulr_series(chart_df[col]) * 100
+            )
+
+    period_labels = chart_df[PERIOD_LABEL_COLUMN].dropna()
+    period_label = period_labels.iloc[0] if not period_labels.empty else selected_period
+    hover_data = {
+        "TOTAL_PREMIUM_M": ":.1f",
+        POLICY_COUNT_COLUMN: ":,.0f",
+        ROW_COUNT_COLUMN: ":,.0f",
+        PERIOD_LABEL_COLUMN: True,
+        RISK_COUNTRY_COLUMN: False,
+    }
+    for col in ULR_COLUMNS:
+        pct_col = f"{ULR_LABELS.get(col, col)} (%)"
+        if pct_col in chart_df.columns:
+            hover_data[pct_col] = ":.1f"
+
+    fig = px.choropleth(
+        chart_df,
+        locations=RISK_COUNTRY_COLUMN,
+        locationmode="country names",
+        color="TOTAL_PREMIUM_M",
+        hover_name=RISK_COUNTRY_COLUMN,
+        hover_data=hover_data,
+        color_continuous_scale="Blues",
+        title=f"Risk Country Map by Gross Written Premium - {period_label}",
+    )
+    fig.update_layout(
+        template="plotly_white",
+        height=560,
+        font=dict(size=14, color="#111827"),
+        paper_bgcolor="white",
+        plot_bgcolor="#ffffff",
+        title=dict(
+            text=f"Risk Country Map by Gross Written Premium - {period_label}",
+            x=0.5,
+            xanchor="center",
+            font=dict(size=20, color="#111827"),
+        ),
+        geo=dict(
+            showframe=False,
+            showcoastlines=True,
+            coastlinecolor="#6b7280",
+            projection_type="natural earth",
+            bgcolor="#ffffff",
+            landcolor="#f3f4f6",
+            countrycolor="#d1d5db",
+        ),
+        coloraxis_colorbar=dict(
+            title=dict(text="Premium ($m)", font=dict(size=14, color="#111827")),
+            tickfont=dict(size=13, color="#111827"),
+        ),
+        margin=dict(l=10, r=10, t=60, b=5),
     )
     return fig
 
@@ -588,11 +721,11 @@ def plot_country_lr_faceted_bubble(
     )
     fig.update_layout(
         template="plotly_white",
-        height=850,
+        height=740,
         xaxis_title="Weighted ULR",
         yaxis_title="Country",
         coloraxis_colorbar_title="Premium",
-        font=dict(color="#111827"),
+        font=dict(size=14, color="#111827"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
         margin=dict(l=20, r=20, t=90, b=40),
@@ -600,16 +733,16 @@ def plot_country_lr_faceted_bubble(
     fig.for_each_xaxis(
         lambda axis: axis.update(
             tickformat=".0%",
-            title_font=dict(color="#111827"),
-            tickfont=dict(color="#111827"),
+            title_font=dict(size=16, color="#111827"),
+            tickfont=dict(size=13, color="#111827"),
             gridcolor="#e5e7eb",
             zerolinecolor="#d1d5db",
         )
     )
     fig.for_each_yaxis(
         lambda axis: axis.update(
-            title_font=dict(color="#111827"),
-            tickfont=dict(color="#111827"),
+            title_font=dict(size=16, color="#111827"),
+            tickfont=dict(size=13, color="#111827"),
             gridcolor="#e5e7eb",
             zerolinecolor="#d1d5db",
         )
@@ -617,13 +750,13 @@ def plot_country_lr_faceted_bubble(
     fig.for_each_annotation(
         lambda annotation: annotation.update(
             text=annotation.text.split("=")[-1],
-            font=dict(color="#111827"),
+            font=dict(size=14, color="#111827"),
         )
     )
     fig.update_coloraxes(
         colorbar=dict(
-            title=dict(text="Premium", font=dict(color="#111827")),
-            tickfont=dict(color="#111827"),
+            title=dict(text="Premium", font=dict(size=14, color="#111827")),
+            tickfont=dict(size=13, color="#111827"),
         )
     )
     return fig
@@ -643,11 +776,14 @@ def render_country_page():
     lr_df = prepare_country_lr_data(
         clean_accounting_period(load_dataiku_dataset(COUNTRY_LR_DATASET))
     )
+    risk_df = prepare_risk_country_data(
+        clean_accounting_period(load_dataiku_dataset(RISK_COUNTRY_DATASET))
+    )
 
-    if premium_df.empty and lr_df.empty:
+    if premium_df.empty and lr_df.empty and risk_df.empty:
         st.stop()
 
-    period_options = _period_options(premium_df, lr_df)
+    period_options = _period_options(premium_df, lr_df, risk_df)
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
 
@@ -712,8 +848,11 @@ def render_country_page():
         )
 
     with st.container():
-        st.subheader("Summary Insight")
-        st.info(_build_insight_text(premium_df, lr_df, selected_period))
+        st.subheader("Risk Country Map")
+        risk_fig = plot_risk_country_map(risk_df, selected_period)
+        if risk_fig:
+            st.plotly_chart(risk_fig, use_container_width=True)
+        st.caption("Shows where risk-country premium is concentrated for the selected accounting period.")
 
 
 def format_premium(value):
@@ -769,6 +908,38 @@ def _apply_page_style():
         }
         section[data-testid="stSidebar"] div[data-baseweb="select"] span {
             color: inherit;
+        }
+        div[data-baseweb="popover"],
+        div[data-baseweb="popover"] > div,
+        div[data-baseweb="menu"],
+        div[data-baseweb="menu"] > div,
+        ul[role="listbox"],
+        div[role="listbox"] {
+            background: #ffffff !important;
+            color: #111827 !important;
+            border: 1px solid #d1d5db !important;
+        }
+        div[data-baseweb="popover"] *,
+        div[data-baseweb="menu"] *,
+        ul[role="listbox"] * {
+            color: #111827 !important;
+        }
+        ul[role="listbox"] li,
+        div[role="option"],
+        li[role="option"] {
+            background: #ffffff !important;
+            color: #111827 !important;
+        }
+        ul[role="listbox"] li:hover,
+        div[role="option"]:hover,
+        li[role="option"]:hover {
+            background: #e5e7eb !important;
+            color: #111827 !important;
+        }
+        div[data-baseweb="select"] svg,
+        div[data-baseweb="popover"] svg {
+            fill: #111827 !important;
+            color: #111827 !important;
         }
         div[data-testid="stMetric"] {
             background: #ffffff;
@@ -1107,61 +1278,3 @@ def _period_options(*dfs):
     periods = periods.drop_duplicates(subset=[PERIOD_STR_COLUMN])
     periods = periods.sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN])
     return list(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_LABEL_COLUMN]))
-
-
-def _build_insight_text(premium_df, lr_df, selected_period):
-    period_label = selected_period
-    if not premium_df.empty:
-        labels = premium_df.loc[
-            premium_df[PERIOD_STR_COLUMN] == selected_period, PERIOD_LABEL_COLUMN
-        ].dropna()
-        if not labels.empty:
-            period_label = labels.iloc[0]
-
-    premium_period_df = _filter_period(premium_df, selected_period)
-    lr_period_df = _filter_period(lr_df, selected_period)
-
-    if premium_period_df.empty:
-        return "No premium data is available for the selected accounting period."
-
-    country_premium = (
-        premium_period_df.groupby(COUNTRY_COLUMN, as_index=False)[PREMIUM_COLUMN]
-        .sum()
-        .sort_values(PREMIUM_COLUMN, ascending=False)
-    )
-    top_country = country_premium.iloc[0][COUNTRY_COLUMN]
-    top_premium = country_premium.iloc[0][PREMIUM_COLUMN]
-
-    insight_parts = [
-        f"For {period_label}, {top_country} is the largest premium country at {format_premium(top_premium)}."
-    ]
-
-    if not lr_period_df.empty and "WEIGHTED_GW_ULR" in lr_period_df.columns:
-        ulr_rows = lr_period_df[
-            (lr_period_df[LR_PREMIUM_COLUMN] > 0)
-            & lr_period_df["WEIGHTED_GW_ULR"].notna()
-        ]
-        if not ulr_rows.empty:
-            ulr_rows = ulr_rows.copy()
-            ulr_rows["WEIGHTED_GW_ULR_NORMALISED"] = _normalise_ulr_series(
-                ulr_rows["WEIGHTED_GW_ULR"]
-            )
-            highest_ulr_row = ulr_rows.sort_values(
-                "WEIGHTED_GW_ULR_NORMALISED", ascending=False
-            ).iloc[0]
-            insight_parts.append(
-                f"{highest_ulr_row[COUNTRY_COLUMN]} has the highest weighted gross written ULR at {format_ulr(highest_ulr_row['WEIGHTED_GW_ULR_NORMALISED'])}."
-            )
-
-    top_country_names = [str(country).upper() for country in country_premium.head(3)[COUNTRY_COLUMN]]
-    if any(country in top_country_names for country in ["USA", "UNITED STATES", "UNITED STATES OF AMERICA"]) or any(
-        country in top_country_names for country in ["UK", "UNITED KINGDOM", "GREAT BRITAIN"]
-    ):
-        insight_parts.append(
-            "USA and/or UK appear among the top premium countries, indicating concentration in major markets."
-        )
-
-    insight_parts.append(
-        "Smaller premium countries can show more volatile ULRs, so compare bubble size with loss-ratio position before escalating outliers."
-    )
-    return " ".join(insight_parts)
