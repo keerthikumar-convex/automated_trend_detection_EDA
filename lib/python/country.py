@@ -34,6 +34,13 @@ ULR_LABELS = {
     "WEIGHTED_NE_ULR": "Net Earned ULR",
 }
 
+RISK_ULR_LABELS = {
+    "WEIGHTED_GW_ULR": "Weighted Gross Written ULR",
+    "WEIGHTED_GE_ULR": "Weighted Gross Earned ULR",
+    "WEIGHTED_NW_ULR": "Weighted Net Written ULR",
+    "WEIGHTED_NE_ULR": "Weighted Net Earned ULR",
+}
+
 
 def load_dataiku_dataset(dataset_name):
     """Read a Dataiku dataset and standardise column names."""
@@ -383,12 +390,11 @@ def plot_country_ranking_bar_race(premium_df, top_n):
         )
 
     initial_period_label = initial_df[PERIOD_LABEL_COLUMN].iloc[0]
-    chart_height = max(540, min(720, 300 + top_n * 24))
     fig.update_layout(
         title=f"Country Gross Written Premium Ranking Over Time - {initial_period_label}",
         template="plotly_white",
         autosize=True,
-        height=chart_height,
+        height=900,
         font=dict(color="#111827"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
@@ -525,7 +531,7 @@ def plot_country_premium_trend(premium_df, top_n):
         title=f"Top {len(countries)} Country Gross Written Premium Trend - {initial_label}",
         template="plotly_white",
         autosize=True,
-        height=620,
+        height=850,
         font=dict(color="#111827"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
@@ -573,59 +579,60 @@ def plot_country_premium_trend(premium_df, top_n):
     return fig
 
 
-def plot_risk_country_map(risk_df, selected_period):
-    """Create a compact risk-country choropleth for the selected accounting period."""
+def plot_risk_country_map(risk_df, selected_ulr_column):
+    """Create the animated risk-country ULR choropleth from the first risk notebook cell."""
     if risk_df.empty:
         return None
 
-    chart_df = _filter_period(risk_df, selected_period)
-    if chart_df.empty:
-        st.warning("No risk country data is available for the selected accounting period.")
+    if selected_ulr_column not in risk_df.columns:
+        st.warning("Selected ULR column is not available in the risk country dataset.")
         return None
 
-    chart_df = chart_df.copy()
-    chart_df["TOTAL_PREMIUM_M"] = chart_df[LR_PREMIUM_COLUMN] / 1_000_000
-    for col in ULR_COLUMNS:
-        if col in chart_df.columns:
-            chart_df[f"{ULR_LABELS.get(col, col)} (%)"] = (
-                _normalise_ulr_series(chart_df[col]) * 100
-            )
+    chart_df = risk_df.dropna(
+        subset=[
+            PERIOD_STR_COLUMN,
+            RISK_COUNTRY_COLUMN,
+            LR_PREMIUM_COLUMN,
+            selected_ulr_column,
+        ]
+    ).copy()
+    if chart_df.empty:
+        st.warning("No risk country data is available for the selected ULR.")
+        return None
 
-    period_labels = chart_df[PERIOD_LABEL_COLUMN].dropna()
-    period_label = period_labels.iloc[0] if not period_labels.empty else selected_period
-    hover_data = {
-        "TOTAL_PREMIUM_M": ":.1f",
-        POLICY_COUNT_COLUMN: ":,.0f",
-        ROW_COUNT_COLUMN: ":,.0f",
-        PERIOD_LABEL_COLUMN: True,
-        RISK_COUNTRY_COLUMN: False,
-    }
-    for col in ULR_COLUMNS:
-        pct_col = f"{ULR_LABELS.get(col, col)} (%)"
-        if pct_col in chart_df.columns:
-            hover_data[pct_col] = ":.1f"
+    lr_label = RISK_ULR_LABELS.get(selected_ulr_column, selected_ulr_column)
+    chart_df["LR_PERCENT"] = chart_df[selected_ulr_column] * 100
+    chart_df["TOTAL_PREMIUM_M"] = chart_df[LR_PREMIUM_COLUMN]
 
     fig = px.choropleth(
         chart_df,
         locations=RISK_COUNTRY_COLUMN,
         locationmode="country names",
-        color="TOTAL_PREMIUM_M",
+        color="LR_PERCENT",
+        animation_frame=PERIOD_STR_COLUMN,
         hover_name=RISK_COUNTRY_COLUMN,
-        hover_data=hover_data,
-        color_continuous_scale="Blues",
-        title=f"Risk Country Map by Gross Written Premium - {period_label}",
+        hover_data={
+            "TOTAL_PREMIUM_M": ":.2f",
+            "LR_PERCENT": ":.2f",
+            POLICY_COUNT_COLUMN: True,
+            ROW_COUNT_COLUMN: True,
+            PERIOD_STR_COLUMN: True,
+            RISK_COUNTRY_COLUMN: False,
+        },
+        color_continuous_scale="RdYlGn_r",
+        title=f"Risk Country Map by {lr_label} and Written Premium Over Time",
     )
     fig.update_layout(
         template="plotly_white",
-        height=560,
+        height=800,
         font=dict(size=14, color="#111827"),
         paper_bgcolor="white",
         plot_bgcolor="#ffffff",
         title=dict(
-            text=f"Risk Country Map by Gross Written Premium - {period_label}",
+            text=f"Risk Country Map by {lr_label} and Written Premium Over Time",
             x=0.5,
             xanchor="center",
-            font=dict(size=20, color="#111827"),
+            font=dict(size=24, color="#111827"),
         ),
         geo=dict(
             showframe=False,
@@ -637,10 +644,11 @@ def plot_risk_country_map(risk_df, selected_period):
             countrycolor="#d1d5db",
         ),
         coloraxis_colorbar=dict(
-            title=dict(text="Premium ($m)", font=dict(size=14, color="#111827")),
+            title=dict(text=f"{lr_label} (%)", font=dict(size=14, color="#111827")),
+            ticksuffix="%",
             tickfont=dict(size=13, color="#111827"),
         ),
-        margin=dict(l=10, r=10, t=60, b=5),
+        margin=dict(l=20, r=20, t=80, b=20),
     )
     return fig
 
@@ -721,7 +729,7 @@ def plot_country_lr_faceted_bubble(
     )
     fig.update_layout(
         template="plotly_white",
-        height=740,
+        height=850,
         xaxis_title="Weighted ULR",
         yaxis_title="Country",
         coloraxis_colorbar_title="Premium",
@@ -808,6 +816,16 @@ def render_country_page():
         default=available_ulr_labels,
     )
 
+    available_risk_ulrs = [col for col in ULR_COLUMNS if col in risk_df.columns]
+    selected_risk_ulr = None
+    if available_risk_ulrs:
+        selected_risk_ulr = st.sidebar.selectbox(
+            "Risk country map ULR",
+            options=available_risk_ulrs,
+            index=0,
+            format_func=lambda col: RISK_ULR_LABELS.get(col, col),
+        )
+
     with st.container():
         st.subheader("Key Metrics")
         create_kpis(premium_df, lr_df, selected_period)
@@ -849,10 +867,10 @@ def render_country_page():
 
     with st.container():
         st.subheader("Risk Country Map")
-        risk_fig = plot_risk_country_map(risk_df, selected_period)
+        risk_fig = plot_risk_country_map(risk_df, selected_risk_ulr)
         if risk_fig:
             st.plotly_chart(risk_fig, use_container_width=True)
-        st.caption("Shows where risk-country premium is concentrated for the selected accounting period.")
+        st.caption("Shows risk-country loss ratio movement over accounting periods.")
 
 
 def format_premium(value):
