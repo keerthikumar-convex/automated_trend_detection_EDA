@@ -603,22 +603,25 @@ def plot_risk_country_map(risk_df, selected_ulr_column):
     lr_label = RISK_ULR_LABELS.get(selected_ulr_column, selected_ulr_column)
     chart_df["LR_PERCENT"] = chart_df[selected_ulr_column] * 100
     chart_df["TOTAL_PREMIUM_M"] = chart_df[LR_PREMIUM_COLUMN]
+    chart_df, period_order = _add_ordered_animation_period(chart_df)
 
     fig = px.choropleth(
         chart_df,
         locations=RISK_COUNTRY_COLUMN,
         locationmode="country names",
         color="LR_PERCENT",
-        animation_frame=PERIOD_STR_COLUMN,
+        animation_frame="ANIMATION_PERIOD",
         hover_name=RISK_COUNTRY_COLUMN,
         hover_data={
             "TOTAL_PREMIUM_M": ":.2f",
             "LR_PERCENT": ":.2f",
             POLICY_COUNT_COLUMN: True,
             ROW_COUNT_COLUMN: True,
-            PERIOD_STR_COLUMN: True,
+            PERIOD_LABEL_COLUMN: True,
             RISK_COUNTRY_COLUMN: False,
+            "ANIMATION_PERIOD": False,
         },
+        category_orders={"ANIMATION_PERIOD": period_order},
         color_continuous_scale="RdYlGn_r",
         title=f"Risk Country Map by {lr_label} and Written Premium Over Time",
     )
@@ -704,7 +707,8 @@ def plot_country_lr_faceted_bubble(
     long_df["ULR_DISPLAY"] = long_df["WEIGHTED_ULR"].map(format_ulr)
     long_df["PREMIUM_DISPLAY"] = long_df[LR_PREMIUM_COLUMN].map(format_premium)
 
-    animation_frame = None if selected_period else PERIOD_STR_COLUMN
+    long_df, period_order = _add_ordered_animation_period(long_df)
+    animation_frame = None if selected_period else "ANIMATION_PERIOD"
     fig = px.scatter(
         long_df,
         x="WEIGHTED_ULR",
@@ -724,7 +728,9 @@ def plot_country_lr_faceted_bubble(
             "PREMIUM_DISPLAY": True,
             "WEIGHTED_ULR": False,
             LR_PREMIUM_COLUMN: False,
+            "ANIMATION_PERIOD": False,
         },
+        category_orders={"ANIMATION_PERIOD": period_order},
         title="Country Premium Analysis by All Four Weighted Loss Ratios Over Time",
     )
     fig.update_layout(
@@ -1044,6 +1050,23 @@ def _period_lookup_frame(df):
         .drop_duplicates()
         .sort_values(PERIOD_DATE_COLUMN)
     )
+
+
+def _add_ordered_animation_period(df):
+    ordered_periods = (
+        df[[PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, PERIOD_LABEL_COLUMN]]
+        .drop_duplicates()
+        .sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN])
+    )
+    period_order = ordered_periods[PERIOD_LABEL_COLUMN].tolist()
+    cleaned = df.copy()
+    cleaned["ANIMATION_PERIOD"] = pd.Categorical(
+        cleaned[PERIOD_LABEL_COLUMN],
+        categories=period_order,
+        ordered=True,
+    )
+    cleaned = cleaned.sort_values(["ANIMATION_PERIOD", PERIOD_DATE_COLUMN])
+    return cleaned, period_order
 
 
 def _build_interpolated_bar_frames(
