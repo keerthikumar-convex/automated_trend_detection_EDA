@@ -3,6 +3,7 @@ import streamlit as st
 from country import render_country_page
 
 
+
 st.set_page_config(
     page_title="Insurance Trend Analysis",
     layout="wide",
