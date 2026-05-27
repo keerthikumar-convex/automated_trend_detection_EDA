@@ -41,7 +41,7 @@
     "main": {
       "items": [
         {
-          "ref": "INANCE_CURRENCY_WITH_LOSS_RATIOS",
+          "ref": "FINANCE_CURRENCY_WITH_LOSS_RATIOS",
           "appendMode": false
         }
       ]
