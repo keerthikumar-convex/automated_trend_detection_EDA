@@ -1,7 +1,13 @@
+import sys
+from pathlib import Path
+
 import streamlit as st
 
-from country import render_country_page
+PROJECT_LIB = Path("/home/dataiku/workspace/project-lib-versioned/python")
+if str(PROJECT_LIB) not in sys.path:
+    sys.path.insert(0, str(PROJECT_LIB))
 
+from country import render_country_page
 
 
 st.set_page_config(
