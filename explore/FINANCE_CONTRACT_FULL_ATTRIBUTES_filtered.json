@@ -215,6 +215,10 @@
         {
           "name": "SUM_ASSURED_CONVEX_SHARE",
           "d": true
+        },
+        {
+          "name": "YOA",
+          "d": true
         }
       ]
     },
@@ -254,13 +258,14 @@
       "LIMIT_CURRENCY": 120,
       "LIMIT_XS_AMOUNT": 134,
       "LINE_OF_BUSINESS": 135,
-      "LOCATION_OF_ASSURED_REASSURED_COUNTRY": 293,
+      "LOCATION_OF_ASSURED_REASSURED_COUNTRY": 396,
       "LOCATION_OF_RISK_COUNTRY": 246,
       "PLACING_TYPE": 105,
       "REASSURED_COUNTRY": 143,
       "REINSURANCE_SEGMENTATION": 218,
       "RESERVING_MAPPING": 300,
-      "SUM_ASSURED_CONVEX_SHARE": 195
+      "SUM_ASSURED_CONVEX_SHARE": 195,
+      "YOA": 100
     },
     "columnUseScientificNotationByName": {},
     "coloring": {
