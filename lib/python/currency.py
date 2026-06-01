@@ -33,14 +33,51 @@ ULR_LABELS = {
     "WEIGHTED_NE_ULR": "Net Earned ULR",
 }
 
+PREMIUM_DATASET_COLUMNS = [
+    PERIOD_COLUMN,
+    CURRENCY_COLUMN,
+    "GROSS_WRITTEN_PREMIUM_ITD_BC",
+    "GROSS_WRITTEN_PREMIUM",
+    "TOTAL_PREMIUM",
+    POLICY_COUNT_COLUMN,
+    ROW_COUNT_COLUMN,
+    POLICY_REF_COLUMN,
+]
 
-def load_dataiku_dataset(dataset_name):
+LR_DATASET_COLUMNS = [
+    PERIOD_COLUMN,
+    CURRENCY_COLUMN,
+    LR_PREMIUM_COLUMN,
+    "GROSS_WRITTEN_PREMIUM",
+    "GROSS_WRITTEN_PREMIUM_ITD_BC",
+    POLICY_COUNT_COLUMN,
+    ROW_COUNT_COLUMN,
+    POLICY_REF_COLUMN,
+] + ULR_COLUMNS
+
+
+def _cache_data_decorator(func):
+    cache_data = getattr(st, "cache_data", None)
+    if cache_data is None:
+        return func
+    return cache_data(show_spinner=False, ttl=3600)(func)
+
+
+@_cache_data_decorator
+def load_dataiku_dataset(dataset_name, columns=None):
     """Read a Dataiku dataset and standardise column names."""
     try:
         import dataiku
 
         ds = dataiku.Dataset(dataset_name)
-        df = ds.get_dataframe()
+        selected_columns = _available_dataset_columns(ds, columns)
+        if selected_columns:
+            try:
+                df = ds.get_dataframe(columns=selected_columns)
+            except TypeError:
+                df = ds.get_dataframe()
+        else:
+            df = ds.get_dataframe()
         df.columns = [str(col).upper().strip() for col in df.columns]
         return df
     except Exception as exc:
@@ -665,10 +702,19 @@ def render_currency_page():
         "Monitor currency-level premium movement and weighted loss ratio behaviour over accounting periods."
     )
 
-    premium_df = prepare_currency_premium_data(
-        load_dataiku_dataset(CURRENCY_PREMIUM_DATASET)
-    )
-    lr_df = prepare_currency_lr_data(load_dataiku_dataset(CURRENCY_LR_DATASET))
+    st.sidebar.header("Currency Filters")
+    top_n = st.sidebar.slider("Top N currencies", min_value=5, max_value=25, value=10)
+
+    with st.spinner("Loading currency datasets..."):
+        premium_df = prepare_currency_premium_data(
+            load_dataiku_dataset(
+                CURRENCY_PREMIUM_DATASET,
+                columns=tuple(PREMIUM_DATASET_COLUMNS),
+            )
+        )
+        lr_df = prepare_currency_lr_data(
+            load_dataiku_dataset(CURRENCY_LR_DATASET, columns=tuple(LR_DATASET_COLUMNS))
+        )
 
     if premium_df.empty and lr_df.empty:
         st.stop()
@@ -676,9 +722,6 @@ def render_currency_page():
     period_options = _period_options(premium_df, lr_df)
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
-
-    st.sidebar.header("Currency Filters")
-    top_n = st.sidebar.slider("Top N currencies", min_value=5, max_value=25, value=10)
 
     selected_period = latest_period
     if period_options:
@@ -861,6 +904,24 @@ def _uppercase_columns(df):
     if "UNNAMED: 0" in cleaned.columns:
         cleaned = cleaned.drop(columns=["UNNAMED: 0"])
     return cleaned
+
+
+def _available_dataset_columns(ds, requested_columns):
+    if not requested_columns:
+        return None
+
+    requested = [str(col).upper().strip() for col in requested_columns]
+    try:
+        schema_columns = {
+            str(col["name"]).upper().strip(): str(col["name"])
+            for col in ds.read_schema()
+            if "name" in col
+        }
+    except Exception:
+        return requested
+
+    selected = [schema_columns[col] for col in requested if col in schema_columns]
+    return selected or None
 
 
 def _get_lr_premium_column(df):
