@@ -878,6 +878,19 @@ def render_country_page():
             st.plotly_chart(risk_fig, use_container_width=True)
         st.caption("Shows risk-country loss ratio movement over accounting periods.")
 
+    with st.container():
+        st.subheader("Country Insights")
+        st.info(_country_insight_text(premium_df, lr_df, selected_period))
+        country_manual_notes = st.text_area(
+            "Add country notes",
+            value="",
+            placeholder="Add any manual notes, stakeholder comments, or investigation points here...",
+            height=120,
+            key="country_manual_notes",
+        )
+        if country_manual_notes.strip():
+            st.info(country_manual_notes)
+
 
 def format_premium(value):
     if pd.isna(value):
@@ -1319,3 +1332,82 @@ def _period_options(*dfs):
     periods = periods.drop_duplicates(subset=[PERIOD_STR_COLUMN])
     periods = periods.sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN])
     return list(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_LABEL_COLUMN]))
+
+
+def _country_insight_text(premium_df, lr_df, selected_period):
+    period = selected_period or _latest_period(premium_df)
+    period_premium_df = _filter_period(premium_df, period)
+    period_lr_df = _filter_period(lr_df, period)
+
+    if period_premium_df.empty:
+        return "Country insights are not available for the selected accounting period."
+
+    period_display = (
+        period_premium_df[PERIOD_LABEL_COLUMN].iloc[0]
+        if PERIOD_LABEL_COLUMN in period_premium_df.columns
+        else period
+    )
+    country_totals = (
+        period_premium_df.groupby(COUNTRY_COLUMN, as_index=False)[PREMIUM_COLUMN]
+        .sum()
+        .sort_values(PREMIUM_COLUMN, ascending=False)
+    )
+
+    top_row = country_totals.iloc[0]
+    top_country = top_row[COUNTRY_COLUMN]
+    top_premium = top_row[PREMIUM_COLUMN]
+
+    if len(country_totals) > 1:
+        second_row = country_totals.iloc[1]
+        second_country_text = (
+            f"{second_row[COUNTRY_COLUMN]} is the second-largest contributor "
+            f"with {format_premium(second_row[PREMIUM_COLUMN])}."
+        )
+    else:
+        second_country_text = "No second-largest country is available for this period."
+
+    highest_ulr_text = "No weighted GW ULR is available for the selected period."
+    if not period_lr_df.empty and "WEIGHTED_GW_ULR" in period_lr_df.columns:
+        ulr_rows = period_lr_df[
+            (period_lr_df[LR_PREMIUM_COLUMN] > 0)
+            & period_lr_df["WEIGHTED_GW_ULR"].notna()
+        ].copy()
+        if not ulr_rows.empty:
+            ulr_rows["WEIGHTED_GW_ULR_NORMALISED"] = _normalise_ulr_series(
+                ulr_rows["WEIGHTED_GW_ULR"]
+            )
+            highest = ulr_rows.sort_values(
+                "WEIGHTED_GW_ULR_NORMALISED", ascending=False
+            ).iloc[0]
+            highest_ulr_text = (
+                f"{highest[COUNTRY_COLUMN]} has the highest weighted GW ULR "
+                f"at {format_ulr(highest['WEIGHTED_GW_ULR_NORMALISED'])}."
+            )
+
+    total_premium = country_totals[PREMIUM_COLUMN].sum()
+    top_five_share = (
+        country_totals.head(5)[PREMIUM_COLUMN].sum() / total_premium
+        if total_premium > 0
+        else 0
+    )
+    if top_five_share >= 0.70:
+        concentration_interpretation = (
+            "premium is highly concentrated across the largest countries"
+        )
+    elif top_five_share >= 0.50:
+        concentration_interpretation = (
+            "premium is moderately concentrated across the largest countries"
+        )
+    else:
+        concentration_interpretation = (
+            "premium is relatively diversified across countries"
+        )
+
+    return (
+        f"For {period_display}, {top_country} is the largest country by premium "
+        f"with {format_premium(top_premium)}. {second_country_text} "
+        f"{highest_ulr_text} The top five countries account for "
+        f"{top_five_share:.1%} of premium, which suggests "
+        f"{concentration_interpretation}. Smaller premium countries can show more "
+        f"volatile ULRs, so high ULRs should be reviewed alongside premium size."
+    )

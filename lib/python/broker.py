@@ -873,6 +873,15 @@ def render_broker_page():
     with st.container():
         st.subheader("Broker Insights")
         st.info(_broker_insight_text(premium_df, lr_df, selected_period))
+        broker_manual_notes = st.text_area(
+            "Add broker notes",
+            value="",
+            placeholder="Add any manual notes, stakeholder comments, or investigation points here...",
+            height=120,
+            key="broker_manual_notes",
+        )
+        if broker_manual_notes.strip():
+            st.info(broker_manual_notes)
 
 
 def format_currency(value):
@@ -1394,9 +1403,9 @@ def _period_options(*dfs):
 
 
 def _broker_insight_text(premium_df, lr_df, selected_period):
-    period_label = selected_period or _latest_period(premium_df)
-    period_premium_df = _filter_period(premium_df, period_label)
-    period_lr_df = _filter_period(lr_df, period_label)
+    period = selected_period or _latest_period(premium_df)
+    period_premium_df = _filter_period(premium_df, period)
+    period_lr_df = _filter_period(lr_df, period)
 
     if period_premium_df.empty:
         return "Broker insights are not available for the selected accounting period."
@@ -1404,7 +1413,7 @@ def _broker_insight_text(premium_df, lr_df, selected_period):
     period_display = (
         period_premium_df[PERIOD_LABEL_COLUMN].iloc[0]
         if PERIOD_LABEL_COLUMN in period_premium_df.columns
-        else period_label
+        else period
     )
     broker_totals = (
         period_premium_df.groupby(BROKER_GROUP_COLUMN, as_index=False)[PREMIUM_COLUMN]
@@ -1439,16 +1448,23 @@ def _broker_insight_text(premium_df, lr_df, selected_period):
                 f"at {format_ulr(highest['WEIGHTED_GW_ULR_NORMALISED'])}."
             )
 
-    concentration_text = (
-        "Premium is concentrated among a small number of large broker groups."
-        if top_five_share >= 0.65
-        else "Premium is less concentrated across the largest broker groups."
-    )
+    if top_five_share >= 0.70:
+        concentration_interpretation = (
+            "premium is highly concentrated across the largest broker groups"
+        )
+    elif top_five_share >= 0.50:
+        concentration_interpretation = (
+            "premium is moderately concentrated across the largest broker groups"
+        )
+    else:
+        concentration_interpretation = (
+            "premium is less concentrated across the largest broker groups"
+        )
 
     return (
         f"For {period_display}, {top_broker} is the largest broker group by premium "
         f"with {format_currency(top_premium)}. {highest_ulr_text} "
         f"The top five broker groups account for {top_five_share:.1%} of premium, "
-        f"so {concentration_text.lower()} Smaller broker groups can show more volatile "
-        f"ULRs because individual movements have a larger proportional effect."
+        f"which suggests {concentration_interpretation}. Smaller broker groups may show "
+        f"more volatile ULRs because individual movements have a larger proportional effect."
     )
