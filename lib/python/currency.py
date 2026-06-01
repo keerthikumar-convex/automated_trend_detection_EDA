@@ -5,7 +5,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 
-CURRENCY_PREMIUM_DATASET = "FINANCE_CONTRACT_FULL_ATTRIBUTES_CURRENCY"
+CURRENCY_PREMIUM_DATASET = "CURRENCY_PREMIUM_BY_PERIOD"
 CURRENCY_LR_DATASET = "CURRENCY_PREMIUM_LR_ANALYSIS"
 
 CURRENCY_COLUMN = "CURRENCY"
@@ -36,6 +36,7 @@ ULR_LABELS = {
 PREMIUM_DATASET_COLUMNS = [
     PERIOD_COLUMN,
     CURRENCY_COLUMN,
+    PREMIUM_COLUMN,
     "GROSS_WRITTEN_PREMIUM_ITD_BC",
     "GROSS_WRITTEN_PREMIUM",
     "TOTAL_PREMIUM",
@@ -128,6 +129,7 @@ def clean_currency(value):
 def get_premium_column(df):
     """Return the best available premium column for currency premium analysis."""
     for col in [
+        "PREMIUM_USD",
         "GROSS_WRITTEN_PREMIUM_ITD_BC",
         "GROSS_WRITTEN_PREMIUM",
         "TOTAL_PREMIUM",
@@ -137,7 +139,8 @@ def get_premium_column(df):
 
     st.error(
         "Currency premium dataset is missing a premium column. Expected one of: "
-        "GROSS_WRITTEN_PREMIUM_ITD_BC, GROSS_WRITTEN_PREMIUM, TOTAL_PREMIUM."
+        "PREMIUM_USD, GROSS_WRITTEN_PREMIUM_ITD_BC, GROSS_WRITTEN_PREMIUM, "
+        "TOTAL_PREMIUM."
     )
     return None
 
