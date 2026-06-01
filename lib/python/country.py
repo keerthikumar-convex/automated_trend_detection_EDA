@@ -104,9 +104,8 @@ def prepare_country_premium_data(df):
         )
         return pd.DataFrame()
 
-    cleaned[COUNTRY_COLUMN] = cleaned[COUNTRY_COLUMN].fillna("MISSING")
     cleaned[COUNTRY_COLUMN] = cleaned[COUNTRY_COLUMN].astype("string").str.strip()
-    cleaned[COUNTRY_COLUMN] = cleaned[COUNTRY_COLUMN].replace("", "MISSING")
+    cleaned.loc[is_unknown_country(cleaned[COUNTRY_COLUMN]), COUNTRY_COLUMN] = "Unknown"
 
     if "CURRENCY" in cleaned.columns:
         cleaned["CURRENCY"] = cleaned["CURRENCY"].astype("string").str.strip().str.upper()
@@ -124,9 +123,7 @@ def prepare_country_premium_data(df):
     cleaned = cleaned.dropna(
         subset=[PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, PREMIUM_COLUMN]
     )
-    cleaned = cleaned[
-        (cleaned[COUNTRY_COLUMN] != "") & (cleaned[PREMIUM_COLUMN] > 0)
-    ].copy()
+    cleaned = cleaned[cleaned[PREMIUM_COLUMN] > 0].copy()
     return cleaned
 
 
@@ -158,6 +155,7 @@ def prepare_country_lr_data(df):
         return pd.DataFrame()
 
     cleaned[COUNTRY_COLUMN] = cleaned[COUNTRY_COLUMN].astype("string").str.strip()
+    cleaned.loc[is_unknown_country(cleaned[COUNTRY_COLUMN]), COUNTRY_COLUMN] = "Unknown"
     cleaned[LR_PREMIUM_COLUMN] = pd.to_numeric(cleaned[LR_PREMIUM_COLUMN], errors="coerce")
     if PREMIUM_COLUMN in cleaned.columns:
         cleaned[PREMIUM_COLUMN] = pd.to_numeric(cleaned[PREMIUM_COLUMN], errors="coerce")
@@ -165,11 +163,8 @@ def prepare_country_lr_data(df):
     for col in available_ulrs:
         cleaned[col] = pd.to_numeric(cleaned[col], errors="coerce")
 
-    cleaned = cleaned.dropna(subset=[COUNTRY_COLUMN, PERIOD_STR_COLUMN, LR_PREMIUM_COLUMN])
-    cleaned = cleaned[
-        (cleaned[COUNTRY_COLUMN] != "")
-        & (cleaned[LR_PREMIUM_COLUMN] > 0)
-    ].copy()
+    cleaned = cleaned.dropna(subset=[PERIOD_STR_COLUMN, LR_PREMIUM_COLUMN])
+    cleaned = cleaned[cleaned[LR_PREMIUM_COLUMN] > 0].copy()
     return cleaned
 
 
@@ -236,14 +231,18 @@ def create_kpis(premium_df, lr_df, selected_period=None):
     period = selected_period or _latest_period(premium_df)
     premium_period_df = _filter_period(premium_df, period)
     lr_period_df = _filter_period(lr_df, period)
+    known_premium_period_df = _known_country_df(premium_period_df)
+    known_lr_period_df = _known_country_df(lr_period_df)
 
     total_gwp = premium_period_df[PREMIUM_COLUMN].sum() if not premium_period_df.empty else 0
     country_count = (
-        premium_period_df[COUNTRY_COLUMN].nunique() if not premium_period_df.empty else 0
+        known_premium_period_df[COUNTRY_COLUMN].nunique()
+        if not known_premium_period_df.empty
+        else 0
     )
     top_country = "N/A"
-    if not premium_period_df.empty:
-        top_rows = premium_period_df.groupby(COUNTRY_COLUMN, as_index=False)[
+    if not known_premium_period_df.empty:
+        top_rows = known_premium_period_df.groupby(COUNTRY_COLUMN, as_index=False)[
             PREMIUM_COLUMN
         ].sum()
         top_country = top_rows.sort_values(PREMIUM_COLUMN, ascending=False).iloc[0][
@@ -253,13 +252,13 @@ def create_kpis(premium_df, lr_df, selected_period=None):
     highest_ulr_country = "N/A"
     highest_ulr_value = None
     if (
-        not lr_period_df.empty
-        and "WEIGHTED_GW_ULR" in lr_period_df.columns
-        and LR_PREMIUM_COLUMN in lr_period_df.columns
+        not known_lr_period_df.empty
+        and "WEIGHTED_GW_ULR" in known_lr_period_df.columns
+        and LR_PREMIUM_COLUMN in known_lr_period_df.columns
     ):
-        ulr_rows = lr_period_df[
-            (lr_period_df[LR_PREMIUM_COLUMN] > 0)
-            & lr_period_df["WEIGHTED_GW_ULR"].notna()
+        ulr_rows = known_lr_period_df[
+            (known_lr_period_df[LR_PREMIUM_COLUMN] > 0)
+            & known_lr_period_df["WEIGHTED_GW_ULR"].notna()
         ].copy()
         if not ulr_rows.empty:
             ulr_rows["WEIGHTED_GW_ULR_NORMALISED"] = _normalise_ulr_series(
@@ -793,6 +792,8 @@ def render_country_page():
     risk_df = prepare_risk_country_data(
         clean_accounting_period(load_dataiku_dataset(RISK_COUNTRY_DATASET))
     )
+    known_premium_df = _known_country_df(premium_df)
+    known_lr_df = _known_country_df(lr_df)
 
     if premium_df.empty and lr_df.empty and risk_df.empty:
         st.stop()
@@ -838,14 +839,14 @@ def render_country_page():
 
     with st.container():
         st.subheader("Premium Ranking Over Time")
-        ranking_fig = plot_country_ranking_bar_race(premium_df, top_n)
+        ranking_fig = plot_country_ranking_bar_race(known_premium_df, top_n)
         if ranking_fig:
             st.plotly_chart(ranking_fig, use_container_width=True)
         st.caption("Shows which countries dominate premium over time.")
 
     with st.container():
         st.subheader("Premium Trend Over Time")
-        trend_fig = plot_country_premium_trend(premium_df, top_n)
+        trend_fig = plot_country_premium_trend(known_premium_df, top_n)
         if trend_fig:
             st.plotly_chart(trend_fig, use_container_width=True)
         st.caption("Shows how premium changes across accounting periods for the selected Top N countries.")
@@ -860,7 +861,7 @@ def render_country_page():
             )
         lr_period = selected_period if use_single_period else None
         lr_fig = plot_country_lr_faceted_bubble(
-            lr_df,
+            known_lr_df,
             top_n,
             selected_ulr_types=selected_ulr_types,
             selected_period=lr_period,
@@ -1017,6 +1018,24 @@ def _standardise_country_column(df):
         st.error("Missing required country column: ASSURED_COUNTRY or COUNTRY")
         return pd.DataFrame()
     return cleaned
+
+
+def is_unknown_country(series):
+    return (
+        series.astype("string")
+        .fillna("")
+        .str.strip()
+        .str.upper()
+        .isin(
+            ["UNKNOWN", "UNK", "NONE", "NULL", "N/A", "NA", "", "NAN", "<NA>", "MISSING"]
+        )
+    )
+
+
+def _known_country_df(df):
+    if df.empty or COUNTRY_COLUMN not in df.columns:
+        return df.copy()
+    return df[~is_unknown_country(df[COUNTRY_COLUMN])].copy()
 
 
 def _missing_columns(df, required_columns):
@@ -1338,6 +1357,8 @@ def _country_insight_text(premium_df, lr_df, selected_period):
     period = selected_period or _latest_period(premium_df)
     period_premium_df = _filter_period(premium_df, period)
     period_lr_df = _filter_period(lr_df, period)
+    known_premium_df = _known_country_df(period_premium_df)
+    known_lr_df = _known_country_df(period_lr_df)
 
     if period_premium_df.empty:
         return "Country insights are not available for the selected accounting period."
@@ -1347,30 +1368,42 @@ def _country_insight_text(premium_df, lr_df, selected_period):
         if PERIOD_LABEL_COLUMN in period_premium_df.columns
         else period
     )
-    country_totals = (
-        period_premium_df.groupby(COUNTRY_COLUMN, as_index=False)[PREMIUM_COLUMN]
-        .sum()
-        .sort_values(PREMIUM_COLUMN, ascending=False)
+
+    total_premium = period_premium_df[PREMIUM_COLUMN].sum()
+    known_premium = (
+        known_premium_df[PREMIUM_COLUMN].sum() if not known_premium_df.empty else 0
     )
+    unknown_premium = total_premium - known_premium
+    unknown_share = unknown_premium / total_premium if total_premium > 0 else 0
 
-    top_row = country_totals.iloc[0]
-    top_country = top_row[COUNTRY_COLUMN]
-    top_premium = top_row[PREMIUM_COLUMN]
-
-    if len(country_totals) > 1:
-        second_row = country_totals.iloc[1]
-        second_country_text = (
-            f"{second_row[COUNTRY_COLUMN]} is the second-largest contributor "
-            f"with {format_premium(second_row[PREMIUM_COLUMN])}."
+    known_country_totals = pd.DataFrame(columns=[COUNTRY_COLUMN, PREMIUM_COLUMN])
+    if not known_premium_df.empty:
+        known_country_totals = (
+            known_premium_df.groupby(COUNTRY_COLUMN, as_index=False)[PREMIUM_COLUMN]
+            .sum()
+            .sort_values(PREMIUM_COLUMN, ascending=False)
         )
-    else:
-        second_country_text = "No second-largest country is available for this period."
 
-    highest_ulr_text = "No weighted GW ULR is available for the selected period."
-    if not period_lr_df.empty and "WEIGHTED_GW_ULR" in period_lr_df.columns:
-        ulr_rows = period_lr_df[
-            (period_lr_df[LR_PREMIUM_COLUMN] > 0)
-            & period_lr_df["WEIGHTED_GW_ULR"].notna()
+    if known_country_totals.empty:
+        top_known_country_text = "No known-country premium is available for this period."
+        top_five_share = 0
+    else:
+        top_row = known_country_totals.iloc[0]
+        top_known_country_text = (
+            f"The top known country by premium is {top_row[COUNTRY_COLUMN]} "
+            f"with {format_premium(top_row[PREMIUM_COLUMN])}."
+        )
+        top_five_share = (
+            known_country_totals.head(5)[PREMIUM_COLUMN].sum() / known_premium
+            if known_premium > 0
+            else 0
+        )
+
+    highest_ulr_text = "No known-country weighted GW ULR is available for the selected period."
+    if not known_lr_df.empty and "WEIGHTED_GW_ULR" in known_lr_df.columns:
+        ulr_rows = known_lr_df[
+            (known_lr_df[LR_PREMIUM_COLUMN] > 0)
+            & known_lr_df["WEIGHTED_GW_ULR"].notna()
         ].copy()
         if not ulr_rows.empty:
             ulr_rows["WEIGHTED_GW_ULR_NORMALISED"] = _normalise_ulr_series(
@@ -1380,16 +1413,11 @@ def _country_insight_text(premium_df, lr_df, selected_period):
                 "WEIGHTED_GW_ULR_NORMALISED", ascending=False
             ).iloc[0]
             highest_ulr_text = (
-                f"{highest[COUNTRY_COLUMN]} has the highest weighted GW ULR "
+                f"The highest known-country weighted GW ULR is "
+                f"{highest[COUNTRY_COLUMN]} "
                 f"at {format_ulr(highest['WEIGHTED_GW_ULR_NORMALISED'])}."
             )
 
-    total_premium = country_totals[PREMIUM_COLUMN].sum()
-    top_five_share = (
-        country_totals.head(5)[PREMIUM_COLUMN].sum() / total_premium
-        if total_premium > 0
-        else 0
-    )
     if top_five_share >= 0.70:
         concentration_interpretation = (
             "premium is highly concentrated across the largest countries"
@@ -1404,10 +1432,16 @@ def _country_insight_text(premium_df, lr_df, selected_period):
         )
 
     return (
-        f"For {period_display}, {top_country} is the largest country by premium "
-        f"with {format_premium(top_premium)}. {second_country_text} "
-        f"{highest_ulr_text} The top five countries account for "
-        f"{top_five_share:.1%} of premium, which suggests "
-        f"{concentration_interpretation}. Smaller premium countries can show more "
-        f"volatile ULRs, so high ULRs should be reviewed alongside premium size."
+        f"For {period_display}, total portfolio premium is "
+        f"{format_premium(total_premium)} including records where country is missing. "
+        f"Known-country premium is {format_premium(known_premium)}. "
+        f"Known-country analysis excludes Unknown from the charts so the country "
+        f"ranking remains interpretable. Unknown country premium is "
+        f"{format_premium(unknown_premium)}, {unknown_share:.1%} of total portfolio "
+        f"premium, which should be treated as a data completeness point rather than "
+        f"a real country. {top_known_country_text} {highest_ulr_text} The top five "
+        f"known countries account for {top_five_share:.1%} of known-country premium, "
+        f"which suggests {concentration_interpretation}. Smaller premium countries "
+        f"can show more volatile ULRs, so high ULRs should be reviewed alongside "
+        f"premium size."
     )
