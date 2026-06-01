@@ -10,11 +10,11 @@
     {
       "versionId": "v1",
       "versionTag": {
-        "versionNumber": 0,
+        "versionNumber": 1,
         "lastModifiedBy": {
           "login": "keerthi.kumar"
         },
-        "lastModifiedOn": 1780320030598
+        "lastModifiedOn": 1780320069474
       },
       "creationTag": {
         "versionNumber": 0,
@@ -64,6 +64,8 @@
       },
       "toolsUsingAgentSettings": {
         "tools": [],
+        "llmId": "azureopenai:OpenAI_Private:Dataiku-GPT-4",
+        "systemPromptAppend": "you know eveything about convex related data you answer all the question asked",
         "completionSettings": {
           "stopSequences": [],
           "outputTrajectory": true
