@@ -69,7 +69,6 @@
       {"name":"TOTAL_WEIGHTED_GWP","type":"double","originalType":"DOUBLE"},
       {"name":"POLICY_COUNT","type":"bigint","originalType":"NUMBER"},
       {"name":"ROW_COUNT","type":"bigint","originalType":"NUMBER"},
-      {"name":"AVG_PCT","type":"double","originalType":"DOUBLE"},
       {"name":"PREMIUM_SHARE","type":"double","originalType":"DOUBLE"},
       {"name":"PREMIUM_RANK","type":"bigint","originalType":"NUMBER"}
     ],
