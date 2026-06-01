@@ -1,12 +1,6 @@
-import sys
-from pathlib import Path
-
 import streamlit as st
 
-PROJECT_LIB = Path("/home/dataiku/workspace/project-lib-versioned/python")
-if str(PROJECT_LIB) not in sys.path:
-    sys.path.insert(0, str(PROJECT_LIB))
-
+from broker import render_broker_page
 from country import render_country_page
 
 
@@ -16,7 +10,12 @@ st.set_page_config(
 )
 
 st.sidebar.title("Insurance Trend Analysis")
-page = st.sidebar.radio("Select analysis", ["Country Analysis"])
+page = st.sidebar.radio(
+    "Select analysis",
+    ["Country Analysis", "Broker Analysis"]
+)
 
 if page == "Country Analysis":
     render_country_page()
+elif page == "Broker Analysis":
+    render_broker_page()
