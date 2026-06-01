@@ -496,6 +496,11 @@ def plot_currency_premium_trend(premium_df, top_n):
         2_000_000_000,
         5_000_000_000,
         10_000_000_000,
+        25_000_000_000,
+        50_000_000_000,
+        100_000_000_000,
+        250_000_000_000,
+        500_000_000_000,
     ]
     y_tick_vals = [
         value for value in y_tick_vals if min_y * 0.5 <= value <= max_y * 1.3
@@ -1022,21 +1027,16 @@ def _premium_line_trace(df, currency, currency_colors):
 
 
 def _premium_tick_values(max_x):
-    if max_x <= 10_000_000:
-        tick_step = 1_000_000
-    elif max_x <= 50_000_000:
-        tick_step = 5_000_000
-    elif max_x <= 100_000_000:
-        tick_step = 10_000_000
-    elif max_x <= 500_000_000:
-        tick_step = 50_000_000
-    elif max_x <= 1_000_000_000:
-        tick_step = 100_000_000
-    elif max_x <= 5_000_000_000:
-        tick_step = 250_000_000
-    else:
-        tick_step = 500_000_000
-    return np.arange(0, max_x + tick_step, tick_step)
+    if not np.isfinite(max_x) or max_x <= 0:
+        return np.array([0, 1])
+
+    target_tick_count = 7
+    raw_step = max_x / target_tick_count
+    magnitude = 10 ** np.floor(np.log10(raw_step))
+    step_options = np.array([1, 2, 2.5, 5, 10]) * magnitude
+    tick_step = step_options[step_options >= raw_step][0]
+    tick_max = np.ceil(max_x / tick_step) * tick_step
+    return np.arange(0, tick_max + tick_step, tick_step)
 
 
 def _normalise_ulr_value(value):
