@@ -506,65 +506,148 @@ def plot_broker_ranking_bar_race(premium_df, top_n):
     return fig
 
 
-def plot_broker_premium_trend(premium_df, selected_brokers):
-    """Create a broker premium line chart over accounting periods."""
+def plot_broker_premium_trend(premium_df, top_n):
+    """Create the animated Top N broker premium trend chart."""
     if premium_df.empty:
         return None
 
-    brokers = selected_brokers or _top_brokers(premium_df, PREMIUM_COLUMN, 5)
+    brokers = _top_brokers(premium_df, PREMIUM_COLUMN, top_n)
     df = premium_df[premium_df[BROKER_GROUP_COLUMN].isin(brokers)].copy()
     df_period = _aggregate_broker_premium_period_metrics(df)
     df_period = df_period.sort_values([PERIOD_DATE_COLUMN, BROKER_GROUP_COLUMN])
     if df_period.empty:
-        st.warning("No premium trend data is available for the selected brokers.")
+        st.warning("No premium trend data is available for the selected Top N brokers.")
         return None
 
+    periods = _period_lookup_frame(df_period)
+    period_list = periods[PERIOD_STR_COLUMN].tolist()
+    if not period_list:
+        return None
+
+    date_lookup = dict(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_DATE_COLUMN]))
     broker_colors = _broker_color_map(brokers)
-    fig = px.line(
-        df_period,
-        x=PERIOD_DATE_COLUMN,
-        y=PREMIUM_COLUMN,
-        color=BROKER_GROUP_COLUMN,
-        markers=True,
-        category_orders={BROKER_GROUP_COLUMN: brokers},
-        color_discrete_map=broker_colors,
-        hover_data={
-            PERIOD_LABEL_COLUMN: True,
-            PREMIUM_COLUMN: ":,.0f",
-            POLICY_COUNT_COLUMN: ":,.0f",
-            ROW_COUNT_COLUMN: ":,.0f",
-            PERIOD_DATE_COLUMN: False,
-        },
-        title="Broker Gross Written Premium Trend Over Time",
-    )
-    fig.update_traces(line=dict(width=3), marker=dict(size=8))
+    initial_period = period_list[0]
+    initial_date = date_lookup[initial_period]
+    initial_label = pd.to_datetime(initial_date).strftime("%b %Y")
+    initial_df = df_period[df_period[PERIOD_DATE_COLUMN] <= initial_date].copy()
+
+    fig = go.Figure()
+    for broker in brokers:
+        temp = initial_df[initial_df[BROKER_GROUP_COLUMN] == broker].copy()
+        fig.add_trace(_premium_line_trace(temp, broker, broker_colors))
+
+    frames = []
+    for period in period_list:
+        current_date = date_lookup[period]
+        period_label = pd.to_datetime(current_date).strftime("%b %Y")
+        frame_traces = []
+        for broker in brokers:
+            temp = df_period[
+                (df_period[BROKER_GROUP_COLUMN] == broker)
+                & (df_period[PERIOD_DATE_COLUMN] <= current_date)
+            ].copy()
+            frame_traces.append(_premium_line_trace(temp, broker, broker_colors))
+
+        frames.append(
+            go.Frame(
+                name=period,
+                data=frame_traces,
+                layout=go.Layout(
+                    title_text=(
+                        f"Top {len(brokers)} Broker Group Gross Written Premium Trend"
+                        f" - {period_label}"
+                    ),
+                    annotations=[_period_watermark(period_label, x=0.82, y=0.15, size=70)],
+                ),
+            )
+        )
+    fig.frames = frames
+
+    slider_steps = []
+    for period in period_list:
+        label = pd.to_datetime(date_lookup[period]).strftime("%b %Y")
+        slider_steps.append(
+            {
+                "label": label,
+                "method": "animate",
+                "args": [
+                    [period],
+                    {
+                        "frame": {"duration": 500, "redraw": True},
+                        "mode": "immediate",
+                        "transition": {"duration": 500},
+                    },
+                ],
+            }
+        )
+
+    min_y = df_period[PREMIUM_COLUMN].min()
+    max_y = df_period[PREMIUM_COLUMN].max()
+    y_tick_vals = [
+        1_000,
+        5_000,
+        10_000,
+        25_000,
+        50_000,
+        100_000,
+        250_000,
+        500_000,
+        1_000_000,
+        5_000_000,
+        10_000_000,
+        25_000_000,
+        50_000_000,
+        100_000_000,
+        250_000_000,
+        500_000_000,
+        1_000_000_000,
+        2_000_000_000,
+        3_000_000_000,
+        4_000_000_000,
+        5_000_000_000,
+    ]
+    y_tick_vals = [v for v in y_tick_vals if min_y * 0.5 <= v <= max_y * 1.3]
+    if not y_tick_vals:
+        y_tick_vals = _premium_tick_values(max_y * 1.25)[1:]
+    y_tick_text = [format_currency(v) for v in y_tick_vals]
+
     fig.update_layout(
+        title=f"Top {len(brokers)} Broker Group Gross Written Premium Trend - {initial_label}",
         template="plotly_white",
         autosize=True,
         height=600,
-        font=dict(size=14, color="#111827"),
+        font=dict(color="#111827"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
-        margin=dict(l=100, r=220, t=90, b=90),
+        margin=dict(l=110, r=220, t=95, b=130),
         xaxis=dict(
             title=dict(text="Accounting Period", font=dict(size=16, color="#111827")),
-            tickformat="%b %Y",
+            range=[df_period[PERIOD_DATE_COLUMN].min(), df_period[PERIOD_DATE_COLUMN].max()],
+            tickmode="array",
+            tickvals=periods[PERIOD_DATE_COLUMN],
+            ticktext=[
+                pd.to_datetime(date_value).strftime("%b %Y")
+                for date_value in periods[PERIOD_DATE_COLUMN]
+            ],
+            tickangle=0,
             showgrid=True,
             gridcolor="#e5e7eb",
+            gridwidth=1,
             tickfont=dict(size=13, color="#111827"),
         ),
         yaxis=dict(
             title=dict(text="Gross Written Premium USD", font=dict(size=16, color="#111827")),
+            type="log",
+            range=[np.log10(max(min_y * 0.8, 1)), np.log10(max_y * 1.25)],
             tickmode="array",
-            tickvals=_premium_tick_values(df_period[PREMIUM_COLUMN].max() * 1.25)[1:],
-            ticktext=[
-                format_currency(v)
-                for v in _premium_tick_values(df_period[PREMIUM_COLUMN].max() * 1.25)[1:]
-            ],
+            tickvals=y_tick_vals,
+            ticktext=y_tick_text,
             showgrid=True,
             gridcolor="#e5e7eb",
+            gridwidth=1,
             tickfont=dict(size=14, color="#111827"),
         ),
+        annotations=[_period_watermark(initial_label, x=0.82, y=0.15, size=70)],
         legend=dict(
             title=dict(text="Broker Group", font=dict(size=14, color="#111827")),
             x=1.02,
@@ -574,6 +657,8 @@ def plot_broker_premium_trend(premium_df, selected_brokers):
             bordercolor="#e5e7eb",
             borderwidth=1,
         ),
+        updatemenus=[_animation_buttons(period_list, y=-0.13, frame_duration=700)],
+        sliders=[_period_slider(slider_steps)],
     )
     return fig
 
@@ -747,14 +832,6 @@ def render_broker_page():
             format_func=lambda period: period_labels.get(period, period),
         )
 
-    broker_options = _top_brokers(premium_df, PREMIUM_COLUMN, 25)
-    default_brokers = broker_options[:5]
-    selected_brokers = st.sidebar.multiselect(
-        "Brokers for trend chart",
-        options=broker_options,
-        default=default_brokers,
-    )
-
     available_ulr_labels = [
         ULR_LABELS[col] for col in ULR_COLUMNS if col in lr_df.columns
     ]
@@ -769,18 +846,20 @@ def render_broker_page():
         create_broker_kpis(premium_df, lr_df, selected_period)
 
     with st.container():
-        st.subheader("Broker Premium Ranking Over Time")
+        st.subheader("Broker Gross Written Premium Ranking Over Time")
         ranking_fig = plot_broker_ranking_bar_race(premium_df, top_n)
         if ranking_fig:
             st.plotly_chart(ranking_fig, use_container_width=True)
         st.caption("Shows which broker groups dominate premium over time.")
 
     with st.container():
-        st.subheader("Broker Premium Trend Over Time")
-        trend_fig = plot_broker_premium_trend(premium_df, selected_brokers)
+        st.subheader("Broker Gross Written Premium Trend Over Time")
+        trend_fig = plot_broker_premium_trend(premium_df, top_n)
         if trend_fig:
             st.plotly_chart(trend_fig, use_container_width=True)
-        st.caption("Shows how broker premium changes across accounting periods.")
+        st.caption(
+            "Shows how gross written premium changes across the top broker groups over accounting periods."
+        )
 
     with st.container():
         st.subheader("Broker Loss Ratio Diagnostic")
@@ -840,6 +919,47 @@ def _apply_page_style():
         section[data-testid="stSidebar"] p {
             color: #111827 !important;
         }
+        section[data-testid="stSidebar"] div[data-baseweb="select"] > div,
+        section[data-testid="stSidebar"] div[data-baseweb="input"] > div {
+            background: #ffffff;
+            color: #111827;
+            border-color: #d1d5db;
+        }
+        section[data-testid="stSidebar"] div[data-baseweb="select"] span {
+            color: inherit;
+        }
+        div[data-baseweb="popover"],
+        div[data-baseweb="popover"] > div,
+        div[data-baseweb="menu"],
+        div[data-baseweb="menu"] > div,
+        ul[role="listbox"],
+        div[role="listbox"] {
+            background: #ffffff !important;
+            color: #111827 !important;
+            border: 1px solid #d1d5db !important;
+        }
+        div[data-baseweb="popover"] *,
+        div[data-baseweb="menu"] *,
+        ul[role="listbox"] * {
+            color: #111827 !important;
+        }
+        ul[role="listbox"] li,
+        div[role="option"],
+        li[role="option"] {
+            background: #ffffff !important;
+            color: #111827 !important;
+        }
+        ul[role="listbox"] li:hover,
+        div[role="option"]:hover,
+        li[role="option"]:hover {
+            background: #e5e7eb !important;
+            color: #111827 !important;
+        }
+        div[data-baseweb="select"] svg,
+        div[data-baseweb="popover"] svg {
+            fill: #111827 !important;
+            color: #111827 !important;
+        }
         div[data-testid="stMetric"] {
             background: #ffffff;
             border: 1px solid #e5e7eb;
@@ -852,6 +972,11 @@ def _apply_page_style():
         }
         div[data-testid="stCaptionContainer"] {
             color: #374151;
+        }
+        div[data-testid="stExpander"] {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
         }
         .stAlert {
             background: #eff6ff;
@@ -1129,6 +1254,33 @@ def _bar_race_trace(df, broker_colors):
             "Gross Written Premium USD: $%{x:,.0f}<br>"
             "Policy Count: %{customdata[1]:,.0f}<br>"
             "Row Count: %{customdata[2]:,.0f}"
+            "<extra></extra>"
+        ),
+    )
+
+
+def _premium_line_trace(df, broker, broker_colors):
+    return go.Scatter(
+        x=df[PERIOD_DATE_COLUMN],
+        y=df[PREMIUM_COLUMN],
+        mode="lines+markers",
+        name=broker,
+        line=dict(color=broker_colors[broker], width=3),
+        marker=dict(size=8, color=broker_colors[broker]),
+        customdata=df[
+            [
+                PERIOD_STR_COLUMN,
+                PREMIUM_COLUMN,
+                POLICY_COUNT_COLUMN,
+                ROW_COUNT_COLUMN,
+            ]
+        ],
+        hovertemplate=(
+            "<b>%{fullData.name}</b><br>"
+            "Accounting Period: %{customdata[0]}<br>"
+            "Gross Written Premium USD: $%{customdata[1]:,.0f}<br>"
+            "Policy Count: %{customdata[2]:,.0f}<br>"
+            "Row Count: %{customdata[3]:,.0f}"
             "<extra></extra>"
         ),
     )
