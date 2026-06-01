@@ -1353,6 +1353,11 @@ def _period_options(*dfs):
     return list(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_LABEL_COLUMN]))
 
 
+def _insight_bullets(items):
+    escaped_items = [item.replace("$", "\\$") for item in items]
+    return "\n\n".join(f"- {item}" for item in escaped_items)
+
+
 def _country_insight_text(premium_df, lr_df, selected_period):
     period = selected_period or _latest_period(premium_df)
     period_premium_df = _filter_period(premium_df, period)
@@ -1390,8 +1395,8 @@ def _country_insight_text(premium_df, lr_df, selected_period):
     else:
         top_row = known_country_totals.iloc[0]
         top_known_country_text = (
-            f"The top known country by premium is {top_row[COUNTRY_COLUMN]} "
-            f"with {format_premium(top_row[PREMIUM_COLUMN])}."
+            f"Top known country by premium: {top_row[COUNTRY_COLUMN]} "
+            f"with {format_premium(top_row[PREMIUM_COLUMN])}"
         )
         top_five_share = (
             known_country_totals.head(5)[PREMIUM_COLUMN].sum() / known_premium
@@ -1399,7 +1404,7 @@ def _country_insight_text(premium_df, lr_df, selected_period):
             else 0
         )
 
-    highest_ulr_text = "No known-country weighted GW ULR is available for the selected period."
+    highest_ulr_text = "Highest known-country weighted GW ULR: not available for the selected period"
     if not known_lr_df.empty and "WEIGHTED_GW_ULR" in known_lr_df.columns:
         ulr_rows = known_lr_df[
             (known_lr_df[LR_PREMIUM_COLUMN] > 0)
@@ -1413,9 +1418,8 @@ def _country_insight_text(premium_df, lr_df, selected_period):
                 "WEIGHTED_GW_ULR_NORMALISED", ascending=False
             ).iloc[0]
             highest_ulr_text = (
-                f"The highest known-country weighted GW ULR is "
-                f"{highest[COUNTRY_COLUMN]} "
-                f"at {format_ulr(highest['WEIGHTED_GW_ULR_NORMALISED'])}."
+                f"Highest known-country weighted GW ULR: {highest[COUNTRY_COLUMN]} "
+                f"at {format_ulr(highest['WEIGHTED_GW_ULR_NORMALISED'])}"
             )
 
     if top_five_share >= 0.70:
@@ -1431,17 +1435,25 @@ def _country_insight_text(premium_df, lr_df, selected_period):
             "premium is relatively diversified across countries"
         )
 
-    return (
-        f"For {period_display}, total portfolio premium is "
-        f"{format_premium(total_premium)} including records where country is missing. "
-        f"Known-country premium is {format_premium(known_premium)}. "
-        f"Known-country analysis excludes Unknown from the charts so the country "
-        f"ranking remains interpretable. Unknown country premium is "
-        f"{format_premium(unknown_premium)}, {unknown_share:.1%} of total portfolio "
-        f"premium, which should be treated as a data completeness point rather than "
-        f"a real country. {top_known_country_text} {highest_ulr_text} The top five "
-        f"known countries account for {top_five_share:.1%} of known-country premium, "
-        f"which suggests {concentration_interpretation}. Smaller premium countries "
-        f"can show more volatile ULRs, so high ULRs should be reviewed alongside "
-        f"premium size."
+    return _insight_bullets(
+        [
+            f"Period: {period_display}",
+            (
+                f"Total portfolio premium: {format_premium(total_premium)} "
+                "including records where country is missing"
+            ),
+            f"Known-country premium: {format_premium(known_premium)}",
+            (
+                f"Unknown country premium: {format_premium(unknown_premium)} "
+                f"({unknown_share:.1%} of total portfolio premium)"
+            ),
+            "Unknown is excluded from the charts so the country ranking remains interpretable",
+            top_known_country_text,
+            highest_ulr_text,
+            (
+                f"Top five known-country share: {top_five_share:.1%} of known-country "
+                f"premium, suggesting {concentration_interpretation}"
+            ),
+            "Review high ULRs alongside premium size because smaller countries can be more volatile",
+        ]
     )

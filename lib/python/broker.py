@@ -1402,6 +1402,11 @@ def _period_options(*dfs):
     return list(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_LABEL_COLUMN]))
 
 
+def _insight_bullets(items):
+    escaped_items = [item.replace("$", "\\$") for item in items]
+    return "\n\n".join(f"- {item}" for item in escaped_items)
+
+
 def _broker_insight_text(premium_df, lr_df, selected_period):
     period = selected_period or _latest_period(premium_df)
     period_premium_df = _filter_period(premium_df, period)
@@ -1430,7 +1435,7 @@ def _broker_insight_text(premium_df, lr_df, selected_period):
         else 0
     )
 
-    highest_ulr_text = "No weighted GW ULR is available for the selected period."
+    highest_ulr_text = "Highest weighted GW ULR: not available for the selected period"
     if not period_lr_df.empty and "WEIGHTED_GW_ULR" in period_lr_df.columns:
         ulr_rows = period_lr_df[
             (period_lr_df[LR_PREMIUM_COLUMN] > 0)
@@ -1444,8 +1449,8 @@ def _broker_insight_text(premium_df, lr_df, selected_period):
                 "WEIGHTED_GW_ULR_NORMALISED", ascending=False
             ).iloc[0]
             highest_ulr_text = (
-                f"{highest[BROKER_GROUP_COLUMN]} has the highest weighted GW ULR "
-                f"at {format_ulr(highest['WEIGHTED_GW_ULR_NORMALISED'])}."
+                f"Highest weighted GW ULR: {highest[BROKER_GROUP_COLUMN]} "
+                f"at {format_ulr(highest['WEIGHTED_GW_ULR_NORMALISED'])}"
             )
 
     if top_five_share >= 0.70:
@@ -1461,10 +1466,21 @@ def _broker_insight_text(premium_df, lr_df, selected_period):
             "premium is less concentrated across the largest broker groups"
         )
 
-    return (
-        f"For {period_display}, {top_broker} is the largest broker group by premium "
-        f"with {format_currency(top_premium)}. {highest_ulr_text} "
-        f"The top five broker groups account for {top_five_share:.1%} of premium, "
-        f"which suggests {concentration_interpretation}. Smaller broker groups may show "
-        f"more volatile ULRs because individual movements have a larger proportional effect."
+    return _insight_bullets(
+        [
+            f"Period: {period_display}",
+            (
+                f"Largest broker group by premium: {top_broker} "
+                f"with {format_currency(top_premium)}"
+            ),
+            highest_ulr_text,
+            (
+                f"Top five broker group share: {top_five_share:.1%} of premium, "
+                f"suggesting {concentration_interpretation}"
+            ),
+            (
+                "Smaller broker groups may show more volatile ULRs because individual "
+                "movements have a larger proportional effect"
+            ),
+        ]
     )

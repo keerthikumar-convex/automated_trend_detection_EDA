@@ -1327,6 +1327,11 @@ def _period_options(*dfs):
     return list(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_LABEL_COLUMN]))
 
 
+def _insight_bullets(items):
+    escaped_items = [item.replace("$", "\\$") for item in items]
+    return "\n\n".join(f"- {item}" for item in escaped_items)
+
+
 def _placing_basis_insight_text(premium_df, lr_df, selected_period):
     period = selected_period or _latest_period(premium_df)
     period_premium_df = _filter_period(premium_df, period)
@@ -1357,7 +1362,7 @@ def _placing_basis_insight_text(premium_df, lr_df, selected_period):
         else 0
     )
 
-    highest_ulr_text = "No weighted GW ULR is available for the selected period."
+    highest_ulr_text = "Highest weighted GW ULR: not available for the selected period"
     if not period_lr_df.empty and "WEIGHTED_GW_ULR" in period_lr_df.columns:
         ulr_rows = period_lr_df[
             (period_lr_df[LR_PREMIUM_COLUMN] > 0)
@@ -1371,8 +1376,8 @@ def _placing_basis_insight_text(premium_df, lr_df, selected_period):
                 "WEIGHTED_GW_ULR_NORMALISED", ascending=False
             ).iloc[0]
             highest_ulr_text = (
-                f"{highest[PLACING_BASIS_GROUP_COLUMN]} has the highest weighted GW ULR "
-                f"at {format_ulr(highest['WEIGHTED_GW_ULR_NORMALISED'])}."
+                f"Highest weighted GW ULR: {highest[PLACING_BASIS_GROUP_COLUMN]} "
+                f"at {format_ulr(highest['WEIGHTED_GW_ULR_NORMALISED'])}"
             )
 
     concentration_text = (
@@ -1381,10 +1386,19 @@ def _placing_basis_insight_text(premium_df, lr_df, selected_period):
         else "Premium is spread across a broader set of placing basis groups."
     )
 
-    return (
-        f"For {period_display}, {top_basis} is the largest placing basis group by premium "
-        f"with {format_currency(top_premium)}. {highest_ulr_text} "
-        f"The top three placing basis groups account for {top_three_share:.1%} of premium. "
-        f"{concentration_text} Lower-premium placing basis groups can show more volatile "
-        f"ULR behaviour because individual movements have a larger proportional effect."
+    return _insight_bullets(
+        [
+            f"Period: {period_display}",
+            (
+                f"Largest placing basis group by premium: {top_basis} "
+                f"with {format_currency(top_premium)}"
+            ),
+            highest_ulr_text,
+            f"Top three placing basis share: {top_three_share:.1%} of premium",
+            concentration_text,
+            (
+                "Lower-premium placing basis groups can show more volatile ULR behaviour "
+                "because individual movements have a larger proportional effect"
+            ),
+        ]
     )

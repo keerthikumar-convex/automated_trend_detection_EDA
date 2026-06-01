@@ -1083,6 +1083,11 @@ def _period_options(*dfs):
     return list(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_LABEL_COLUMN]))
 
 
+def _insight_bullets(items):
+    escaped_items = [item.replace("$", "\\$") for item in items]
+    return "\n\n".join(f"- {item}" for item in escaped_items)
+
+
 def _currency_insight_text(premium_df, lr_df, selected_period):
     period = selected_period or _latest_period(premium_df)
     period_premium_df = _filter_period(premium_df, period)
@@ -1109,13 +1114,13 @@ def _currency_insight_text(premium_df, lr_df, selected_period):
     if len(currency_totals) > 1:
         second_row = currency_totals.iloc[1]
         second_currency_text = (
-            f"{second_row[CURRENCY_COLUMN]} is the second-largest contributor "
-            f"with {format_currency(second_row[PREMIUM_COLUMN])}."
+            f"Second-largest currency: {second_row[CURRENCY_COLUMN]} "
+            f"with {format_currency(second_row[PREMIUM_COLUMN])}"
         )
     else:
-        second_currency_text = "No second-largest currency is available for this period."
+        second_currency_text = "Second-largest currency: not available for this period"
 
-    highest_ulr_text = "No weighted GW ULR is available for the selected period."
+    highest_ulr_text = "Highest weighted GW ULR: not available for the selected period"
     if not period_lr_df.empty and "WEIGHTED_GW_ULR" in period_lr_df.columns:
         ulr_rows = period_lr_df[
             (period_lr_df[LR_PREMIUM_COLUMN] > 0)
@@ -1129,8 +1134,8 @@ def _currency_insight_text(premium_df, lr_df, selected_period):
                 "WEIGHTED_GW_ULR_NORMALISED", ascending=False
             ).iloc[0]
             highest_ulr_text = (
-                f"{highest[CURRENCY_COLUMN]} has the highest weighted GW ULR "
-                f"at {format_ulr(highest['WEIGHTED_GW_ULR_NORMALISED'])}."
+                f"Highest weighted GW ULR: {highest[CURRENCY_COLUMN]} "
+                f"at {format_ulr(highest['WEIGHTED_GW_ULR_NORMALISED'])}"
             )
 
     total_premium = currency_totals[PREMIUM_COLUMN].sum()
@@ -1152,11 +1157,19 @@ def _currency_insight_text(premium_df, lr_df, selected_period):
             "premium is less concentrated across currencies"
         )
 
-    return (
-        f"For {period_display}, {top_currency} is the largest currency by premium "
-        f"with {format_currency(top_premium)}. {second_currency_text} "
-        f"{highest_ulr_text} The top five currencies account for "
-        f"{top_five_share:.1%} of premium, which suggests "
-        f"{concentration_interpretation}. Smaller premium currencies can show more "
-        f"volatile ULRs, so high ULRs should be reviewed alongside premium size."
+    return _insight_bullets(
+        [
+            f"Period: {period_display}",
+            (
+                f"Largest currency by premium: {top_currency} "
+                f"with {format_currency(top_premium)}"
+            ),
+            second_currency_text,
+            highest_ulr_text,
+            (
+                f"Top five currency share: {top_five_share:.1%} of premium, "
+                f"suggesting {concentration_interpretation}"
+            ),
+            "Review high ULRs alongside premium size because smaller currencies can be more volatile",
+        ]
     )
