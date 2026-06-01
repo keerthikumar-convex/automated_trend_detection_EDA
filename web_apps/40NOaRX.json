@@ -1,0 +1,68 @@
+{
+  "type": "CODE_STUDIO_AS_WEBAPP",
+  "hasLegacyBackendURL": false,
+  "params": {
+    "codeStudioId": "KDybATF",
+    "exposedPort": {
+      "label": "Streamlit",
+      "port": 8181,
+      "exposeHtml": true,
+      "exposition": {
+        "type": "port_forward",
+        "params": {
+          "useService": false,
+          "serviceAnnotations": []
+        }
+      },
+      "allowExpositionOverride": false
+    },
+    "autoStartBackend": false,
+    "backendAPIAccessEnabled": false,
+    "infra": {
+      "containerSelection": {
+        "containerMode": "EXPLICIT_CONTAINER",
+        "containerConf": "code-studio-default"
+      },
+      "overrideGlobalK8sExposition": false,
+      "exposition": {
+        "type": "local_process",
+        "params": {}
+      },
+      "scaling": {
+        "initialReplicas": 1,
+        "progressDeadlineSeconds": 600,
+        "hpa": false,
+        "hpaTargetCPUPercent": 0,
+        "hpaTargetMemoryPercent": 0,
+        "hpaMetrics": [],
+        "hpaMinPods": 0,
+        "hpaMaxPods": 0,
+        "hpaAnnotations": []
+      },
+      "podDisruptionBudget": {
+        "enable": false,
+        "isMaxUnavailable": false,
+        "minAvailable": "50%"
+      },
+      "deploymentModifier": {
+        "config": {}
+      }
+    },
+    "forceAuthentication": false
+  },
+  "config": {},
+  "name": "auto_trend",
+  "creationTag": {
+    "versionNumber": 0,
+    "lastModifiedBy": {
+      "login": "keerthi.kumar"
+    },
+    "lastModifiedOn": 1780307463814
+  },
+  "tags": [],
+  "checklists": {
+    "checklists": []
+  },
+  "customFields": {},
+  "isVirtual": false
+}
