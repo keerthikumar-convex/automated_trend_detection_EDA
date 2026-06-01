@@ -2,6 +2,7 @@ import streamlit as st
 
 from broker import render_broker_page
 from country import render_country_page
+from currency import render_currency_page
 from placing_basis import render_placing_basis_page
 
 
@@ -13,7 +14,12 @@ st.set_page_config(
 st.sidebar.title("Insurance Trend Analysis")
 page = st.sidebar.radio(
     "Select analysis",
-    ["Country Analysis", "Broker Analysis", "Placing Basis Analysis"]
+    [
+        "Country Analysis",
+        "Broker Analysis",
+        "Placing Basis Analysis",
+        "Currency Analysis",
+    ],
 )
 
 if page == "Country Analysis":
@@ -22,3 +28,5 @@ elif page == "Broker Analysis":
     render_broker_page()
 elif page == "Placing Basis Analysis":
     render_placing_basis_page()
+elif page == "Currency Analysis":
+    render_currency_page()
