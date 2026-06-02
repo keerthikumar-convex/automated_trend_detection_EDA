@@ -64,7 +64,20 @@
     "numPartitions": -1
   },
   "schema": {
-    "columns": [],
+    "columns": [
+      {"name":"ACCOUNTING_PERIOD","type":"bigint","originalType":"NUMBER"},
+      {"name":"FINAL_RISK_CODE","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"WEIGHTED_GWP","type":"double","originalType":"DOUBLE"},
+      {"name":"GW_ULR_WEIGHTED","type":"double","originalType":"DOUBLE"},
+      {"name":"GE_ULR_WEIGHTED","type":"double","originalType":"DOUBLE"},
+      {"name":"NW_ULR_WEIGHTED","type":"double","originalType":"DOUBLE"},
+      {"name":"NE_ULR_WEIGHTED","type":"double","originalType":"DOUBLE"},
+      {"name":"ROW_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"POLICY_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"ENTITY_NAME","type":"string","originalType":"VARCHAR","maxLength":16777216},
+      {"name":"RESERVING_SEGMENT","type":"string","originalType":"VARCHAR","maxLength":16777216},
+      {"name":"CLASS_DESCRIPTION","type":"string","originalType":"VARCHAR","maxLength":16777216}
+    ],
     "userModified": true
   },
   "typeSystemVersion": "V2",
