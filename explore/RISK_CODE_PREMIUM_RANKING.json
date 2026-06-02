@@ -22,10 +22,6 @@
           "d": true
         },
         {
-          "name": "AVG_PCT",
-          "d": true
-        },
-        {
           "name": "PREMIUM_SHARE",
           "d": true
         },
@@ -55,7 +51,7 @@
     },
     "sorting": [
       {
-        "column": "PREMIUM_RANK",
+        "column": "POLICY_COUNT",
         "ascending": true
       }
     ],
