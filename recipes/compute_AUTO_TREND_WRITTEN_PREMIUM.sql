@@ -1,2 +1,0 @@
-SELECT *
-FROM ${Connection_Catalog}.${ODS_PROD_Schema}.RECON_WRITTEN_PREMIUM_BY_AP_VERSIONED;
