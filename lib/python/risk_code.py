@@ -63,7 +63,9 @@ def render_risk_code_page():
         "broker drivers, and reserving segment mix over accounting periods."
     )
 
-    risk_df = prepare_risk_code_data(load_dataiku_dataset(RISK_CODE_DATASET))
+    risk_raw_df = load_dataiku_dataset(RISK_CODE_DATASET)
+    risk_total_df = prepare_risk_code_total_data(risk_raw_df)
+    risk_df = prepare_risk_code_data(risk_raw_df)
     broker_df = prepare_broker_risk_code_data(
         load_dataiku_dataset(BROKER_RISK_CODE_DATASET)
     )
@@ -71,11 +73,11 @@ def render_risk_code_page():
         load_dataiku_dataset(RESERVING_SEGMENT_RISK_CODE_DATASET)
     )
 
-    if risk_df.empty and broker_df.empty and reserving_df.empty:
+    if risk_total_df.empty and risk_df.empty and broker_df.empty and reserving_df.empty:
         st.error("No Risk Code Analysis datasets are available.")
         st.stop()
 
-    period_options = _period_options(risk_df, broker_df, reserving_df)
+    period_options = _period_options(risk_total_df, risk_df, broker_df, reserving_df)
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
 
@@ -111,6 +113,7 @@ def render_risk_code_page():
     with st.container():
         st.subheader("Key Metrics")
         create_risk_code_kpis(
+            risk_total_df,
             risk_df,
             broker_df,
             reserving_df,
@@ -166,7 +169,11 @@ def render_risk_code_page():
 
     with st.container():
         st.subheader("Risk Code Insights")
-        st.info(_risk_code_insight_text(risk_df, broker_df, reserving_df, selected_period))
+        st.info(
+            _risk_code_insight_text(
+                risk_total_df, risk_df, broker_df, reserving_df, selected_period
+            )
+        )
         risk_code_manual_notes = st.text_area(
             "Risk Code Notes",
             value="",
@@ -203,6 +210,20 @@ def prepare_risk_code_data(df):
         PERIOD_DATE_COLUMN,
         PERIOD_LABEL_COLUMN,
         RISK_CODE_COLUMN,
+    ]
+    return _aggregate_weighted_metrics(cleaned, group_columns)
+
+
+def prepare_risk_code_total_data(df):
+    """Clean selected-period total premium rows without dropping unmapped risk codes."""
+    cleaned = _prepare_common_risk_code_data(df, require_risk_code=False)
+    if cleaned.empty:
+        return cleaned
+
+    group_columns = [
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
     ]
     return _aggregate_weighted_metrics(cleaned, group_columns)
 
@@ -291,12 +312,21 @@ def prepare_reserving_segment_risk_code_data(df):
     return _aggregate_weighted_metrics(cleaned, group_columns)
 
 
-def create_risk_code_kpis(risk_df, broker_df, reserving_df, selected_period=None):
+def create_risk_code_kpis(
+    risk_total_df, risk_df, broker_df, reserving_df, selected_period=None
+):
     """Render selected-period KPI cards without summing cumulative periods."""
-    period = selected_period or _latest_period(risk_df)
+    period = selected_period or _latest_period(risk_df) or _latest_period(risk_total_df)
+    total_period_df = _filter_period(risk_total_df, period)
     period_df = _filter_period(risk_df, period)
 
-    total_gwp = period_df[PREMIUM_COLUMN].sum() if not period_df.empty else 0
+    total_gwp = (
+        total_period_df[PREMIUM_COLUMN].sum()
+        if not total_period_df.empty
+        else period_df[PREMIUM_COLUMN].sum()
+        if not period_df.empty
+        else 0
+    )
     risk_code_count = (
         period_df[RISK_CODE_COLUMN].nunique()
         if not period_df.empty and RISK_CODE_COLUMN in period_df.columns
@@ -1440,8 +1470,11 @@ def _insight_bullets(items):
     return "\n\n".join(f"- {item}" for item in escaped_items)
 
 
-def _risk_code_insight_text(risk_df, broker_df, reserving_df, selected_period):
-    period = selected_period or _latest_period(risk_df)
+def _risk_code_insight_text(
+    risk_total_df, risk_df, broker_df, reserving_df, selected_period
+):
+    period = selected_period or _latest_period(risk_df) or _latest_period(risk_total_df)
+    period_total_df = _filter_period(risk_total_df, period)
     period_risk_df = _filter_period(risk_df, period)
     if period_risk_df.empty:
         return "Risk code insights are not available for the selected accounting period."
@@ -1456,11 +1489,17 @@ def _risk_code_insight_text(risk_df, broker_df, reserving_df, selected_period):
         .sum()
         .sort_values(PREMIUM_COLUMN, ascending=False)
     )
-    total_gwp = risk_totals[PREMIUM_COLUMN].sum()
+    valid_risk_gwp = risk_totals[PREMIUM_COLUMN].sum()
+    total_gwp = (
+        period_total_df[PREMIUM_COLUMN].sum()
+        if not period_total_df.empty
+        else valid_risk_gwp
+    )
     top_row = risk_totals.iloc[0]
     top_five_share = (
         risk_totals.head(5)[PREMIUM_COLUMN].sum() / total_gwp if total_gwp > 0 else 0
     )
+    excluded_gwp = max(total_gwp - valid_risk_gwp, 0)
     material_df = _material_risk_code_df(period_risk_df, total_gwp)
 
     bullets = [
@@ -1476,6 +1515,10 @@ def _risk_code_insight_text(risk_df, broker_df, reserving_df, selected_period):
         else "Premium is more distributed across the selected-period risk code base."
     )
     bullets.append(concentration_text)
+    if excluded_gwp > 0:
+        bullets.append(
+            f"{format_currency(excluded_gwp)} of selected-period weighted GWP is blank, unknown, or unmapped risk-code premium; it is included in the total but excluded from charts and non-total risk-code metrics."
+        )
 
     for ulr_col in ULR_COLUMNS:
         if ulr_col not in material_df.columns:
