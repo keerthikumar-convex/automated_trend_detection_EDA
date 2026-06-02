@@ -1,7 +1,23 @@
 {
   "connection": "ActuarialODS",
   "name": "keerthi.kumar\u0027s notebook on ActuarialODS",
-  "cells": [],
+  "cells": [
+    {
+      "id": "auv6nkgq1f4",
+      "type": "QUERY",
+      "name": "Query 1",
+      "code": "SELECT\n    ACCOUNTING_PERIOD,\n    SUM(GROSS_WRITTEN_PREMIUM) AS TOTAL_PORTFOLIO_GWP\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTO_TREND_BROKER_PREMIUM_BY_PERIOD\"\nGROUP BY\n    ACCOUNTING_PERIOD\nORDER BY\n    ACCOUNTING_PERIOD;",
+      "querySettings": {
+        "addLimitToStatement": true,
+        "statementsOutOfTransaction": false,
+        "inheritConf": "default",
+        "extraConf": [],
+        "addDkuUdf": false,
+        "statementsParseMode": "SPLIT",
+        "statementsExecutionMode": "PREPARED"
+      }
+    }
+  ],
   "automationLocal": false,
   "creationTag": {
     "versionNumber": 0,
