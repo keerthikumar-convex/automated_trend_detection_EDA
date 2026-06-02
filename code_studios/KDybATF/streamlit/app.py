@@ -4,6 +4,7 @@ from broker import render_broker_page
 from country import render_country_page
 from currency import render_currency_page
 from placing_basis import render_placing_basis_page
+from risk_code import render_risk_code_page
 
 
 st.set_page_config(
@@ -19,6 +20,7 @@ page = st.sidebar.radio(
         "Broker Analysis",
         "Placing Basis Analysis",
         "Currency Analysis",
+        "Risk Code Analysis",
     ],
 )
 
@@ -30,3 +32,5 @@ elif page == "Placing Basis Analysis":
     render_placing_basis_page()
 elif page == "Currency Analysis":
     render_currency_page()
+elif page == "Risk Code Analysis":
+    render_risk_code_page()
