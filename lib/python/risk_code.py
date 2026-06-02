@@ -8,6 +8,7 @@ from broker import standardise_broker_name
 
 
 RISK_CODE_DATASET = "RISK_CODE_ULR_DIAGNOSTIC_SUMMARY"
+PORTFOLIO_BASELINE_DATASET = "AUTO_TREND_BROKER_PREMIUM_BY_PERIOD"
 BROKER_RISK_CODE_DATASET = "BROKER_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY"
 RESERVING_SEGMENT_RISK_CODE_DATASET = (
     "RESERVING_SEGMENT_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY"
@@ -23,6 +24,8 @@ PERIOD_DATE_COLUMN = "ACCOUNTING_PERIOD_DATE"
 PERIOD_LABEL_COLUMN = "ACCOUNTING_PERIOD_LABEL"
 PREMIUM_COLUMN = "WEIGHTED_GWP"
 PREMIUM_BN_COLUMN = "WEIGHTED_GWP_BN"
+PORTFOLIO_PREMIUM_COLUMN = "TOTAL_PORTFOLIO_GWP"
+BROKER_BASELINE_PREMIUM_COLUMN = "GROSS_WRITTEN_PREMIUM"
 POLICY_COUNT_COLUMN = "POLICY_COUNT"
 ROW_COUNT_COLUMN = "ROW_COUNT"
 
@@ -63,8 +66,10 @@ def render_risk_code_page():
         "broker drivers, and reserving segment mix over accounting periods."
     )
 
+    portfolio_baseline_df = prepare_portfolio_baseline_data(
+        load_dataiku_dataset(PORTFOLIO_BASELINE_DATASET)
+    )
     risk_raw_df = load_dataiku_dataset(RISK_CODE_DATASET)
-    risk_total_df = prepare_risk_code_total_data(risk_raw_df)
     risk_df = prepare_risk_code_data(risk_raw_df)
     broker_df = prepare_broker_risk_code_data(
         load_dataiku_dataset(BROKER_RISK_CODE_DATASET)
@@ -73,11 +78,18 @@ def render_risk_code_page():
         load_dataiku_dataset(RESERVING_SEGMENT_RISK_CODE_DATASET)
     )
 
-    if risk_total_df.empty and risk_df.empty and broker_df.empty and reserving_df.empty:
+    if (
+        portfolio_baseline_df.empty
+        and risk_df.empty
+        and broker_df.empty
+        and reserving_df.empty
+    ):
         st.error("No Risk Code Analysis datasets are available.")
         st.stop()
 
-    period_options = _period_options(risk_total_df, risk_df, broker_df, reserving_df)
+    period_options = _period_options(
+        portfolio_baseline_df, risk_df, broker_df, reserving_df
+    )
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
 
@@ -113,7 +125,7 @@ def render_risk_code_page():
     with st.container():
         st.subheader("Key Metrics")
         create_risk_code_kpis(
-            risk_total_df,
+            portfolio_baseline_df,
             risk_df,
             broker_df,
             reserving_df,
@@ -171,7 +183,11 @@ def render_risk_code_page():
         st.subheader("Risk Code Insights")
         st.info(
             _risk_code_insight_text(
-                risk_total_df, risk_df, broker_df, reserving_df, selected_period
+                portfolio_baseline_df,
+                risk_df,
+                broker_df,
+                reserving_df,
+                selected_period,
             )
         )
         risk_code_manual_notes = st.text_area(
@@ -214,9 +230,47 @@ def prepare_risk_code_data(df):
     return _aggregate_weighted_metrics(cleaned, group_columns)
 
 
-def prepare_risk_code_total_data(df):
-    """Clean selected-period total premium rows without dropping unmapped risk codes."""
-    cleaned = _prepare_common_risk_code_data(df, require_risk_code=False)
+def prepare_portfolio_baseline_data(df):
+    """Clean broker premium data for the full selected-period portfolio baseline."""
+    if df.empty:
+        return df.copy()
+
+    cleaned = clean_accounting_period(_uppercase_columns(df))
+    if BROKER_BASELINE_PREMIUM_COLUMN not in cleaned.columns:
+        st.warning(
+            "Full portfolio premium baseline is unavailable. "
+            f"{PORTFOLIO_BASELINE_DATASET} is missing {BROKER_BASELINE_PREMIUM_COLUMN}."
+        )
+        return pd.DataFrame()
+
+    missing = [
+        col
+        for col in [
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            PERIOD_LABEL_COLUMN,
+            BROKER_BASELINE_PREMIUM_COLUMN,
+        ]
+        if col not in cleaned.columns
+    ]
+    if missing:
+        st.warning(
+            "Full portfolio premium baseline is unavailable. Missing column(s): "
+            + ", ".join(missing)
+        )
+        return pd.DataFrame()
+
+    cleaned[BROKER_BASELINE_PREMIUM_COLUMN] = pd.to_numeric(
+        cleaned[BROKER_BASELINE_PREMIUM_COLUMN], errors="coerce"
+    )
+    cleaned = cleaned.dropna(
+        subset=[
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            BROKER_BASELINE_PREMIUM_COLUMN,
+        ]
+    )
+    cleaned = cleaned[cleaned[BROKER_BASELINE_PREMIUM_COLUMN] > 0].copy()
     if cleaned.empty:
         return cleaned
 
@@ -225,7 +279,18 @@ def prepare_risk_code_total_data(df):
         PERIOD_DATE_COLUMN,
         PERIOD_LABEL_COLUMN,
     ]
-    return _aggregate_weighted_metrics(cleaned, group_columns)
+    return (
+        cleaned.groupby(group_columns, dropna=False, as_index=False)
+        .agg(
+            **{
+                PORTFOLIO_PREMIUM_COLUMN: (
+                    BROKER_BASELINE_PREMIUM_COLUMN,
+                    "sum",
+                )
+            }
+        )
+        .sort_values([PERIOD_DATE_COLUMN, PORTFOLIO_PREMIUM_COLUMN])
+    )
 
 
 def prepare_broker_risk_code_data(df):
@@ -313,33 +378,41 @@ def prepare_reserving_segment_risk_code_data(df):
 
 
 def create_risk_code_kpis(
-    risk_total_df, risk_df, broker_df, reserving_df, selected_period=None
+    portfolio_baseline_df, risk_df, broker_df, reserving_df, selected_period=None
 ):
     """Render selected-period KPI cards without summing cumulative periods."""
-    period = selected_period or _latest_period(risk_df) or _latest_period(risk_total_df)
-    total_period_df = _filter_period(risk_total_df, period)
+    period = (
+        selected_period
+        or _latest_period(risk_df)
+        or _latest_period(portfolio_baseline_df)
+    )
+    reconciliation = _selected_period_reconciliation(
+        portfolio_baseline_df, risk_df, period
+    )
     period_df = _filter_period(risk_df, period)
 
-    total_gwp = (
-        total_period_df[PREMIUM_COLUMN].sum()
-        if not total_period_df.empty
-        else period_df[PREMIUM_COLUMN].sum()
-        if not period_df.empty
-        else 0
-    )
+    total_portfolio_gwp = reconciliation["total_portfolio_gwp"]
+    mapped_gwp = reconciliation["mapped_gwp"]
+    excluded_gwp = reconciliation["excluded_gwp"]
+    mapping_coverage = reconciliation["mapping_coverage"]
+    baseline_available = reconciliation["baseline_available"]
+    reconciliation_mismatch = reconciliation["reconciliation_mismatch"]
+
+    if not baseline_available:
+        st.warning(
+            "Full portfolio premium baseline is unavailable. "
+            "Mapping coverage cannot be calculated."
+        )
+    elif reconciliation_mismatch:
+        st.warning(
+            "Mapped risk-code weighted GWP is higher than the broker premium baseline "
+            "for the selected period. Review source dataset alignment before using "
+            "the reconciliation gap."
+        )
+
     risk_code_count = (
         period_df[RISK_CODE_COLUMN].nunique()
         if not period_df.empty and RISK_CODE_COLUMN in period_df.columns
-        else 0
-    )
-    broker_count = (
-        _filter_period(broker_df, period)[BROKER_GROUP_COLUMN].nunique()
-        if not broker_df.empty and BROKER_GROUP_COLUMN in broker_df.columns
-        else 0
-    )
-    reserving_count = (
-        _filter_period(reserving_df, period)[RESERVING_SEGMENT_COLUMN].nunique()
-        if not reserving_df.empty and RESERVING_SEGMENT_COLUMN in reserving_df.columns
         else 0
     )
 
@@ -354,7 +427,7 @@ def create_risk_code_kpis(
 
     highest_ulr_risk_code = "N/A"
     highest_ulr_value = None
-    material_df = _material_risk_code_df(period_df, total_gwp)
+    material_df = _material_risk_code_df(period_df, mapped_gwp)
     if not material_df.empty and "GW_ULR_WEIGHTED" in material_df.columns:
         ulr_rows = material_df[material_df["GW_ULR_WEIGHTED"].notna()].copy()
         if not ulr_rows.empty:
@@ -366,18 +439,19 @@ def create_risk_code_kpis(
             highest_ulr_value = highest["NORMALISED_ULR"]
 
     col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Total Weighted GWP", format_currency(total_gwp))
-    col2.metric("Number of Risk Codes", f"{risk_code_count:,}")
-    col3.metric("Top Risk Code by Weighted GWP", top_risk_code)
-    col4.metric(
+    col1.metric("Total Portfolio GWP", format_currency(total_portfolio_gwp))
+    col2.metric("Mapped Risk-Code Weighted GWP", format_currency(mapped_gwp))
+    col3.metric("Unmapped / Excluded GWP", format_currency(excluded_gwp))
+    col4.metric("Mapping Coverage", format_percent(mapping_coverage))
+
+    col5, col6, col7 = st.columns(3)
+    col5.metric("Top Risk Code by Weighted GWP", top_risk_code)
+    col6.metric(
         "Highest Material Weighted GW ULR Risk Code",
         highest_ulr_risk_code,
         delta=format_ulr(highest_ulr_value) if highest_ulr_value is not None else None,
     )
-
-    col5, col6 = st.columns(2)
-    col5.metric("Number of Broker Groups", f"{broker_count:,}")
-    col6.metric("Number of Reserving Segments", f"{reserving_count:,}")
+    col7.metric("Number of Mapped Risk Codes", f"{risk_code_count:,}")
 
 
 def plot_risk_code_ranking_bar_race(risk_df, top_n, selected_period=None):
@@ -865,6 +939,12 @@ def format_ulr(value):
         return "N/A"
     value = _normalise_ulr_value(value)
     return f"{value * 100:.1f}%"
+
+
+def format_percent(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    return f"{float(value) * 100:.1f}%"
 
 
 def _apply_page_style():
@@ -1465,18 +1545,72 @@ def _material_risk_code_df(period_df, total_gwp):
     return period_df[period_df[PREMIUM_COLUMN] >= total_gwp * 0.01].copy()
 
 
+def _selected_period_reconciliation(portfolio_baseline_df, risk_df, period):
+    period_baseline_df = _filter_period(portfolio_baseline_df, period)
+    period_risk_df = _filter_period(risk_df, period)
+
+    baseline_available = (
+        not period_baseline_df.empty
+        and PORTFOLIO_PREMIUM_COLUMN in period_baseline_df.columns
+    )
+    total_portfolio_gwp = (
+        period_baseline_df[PORTFOLIO_PREMIUM_COLUMN].sum()
+        if baseline_available
+        else np.nan
+    )
+    mapped_gwp = (
+        period_risk_df[PREMIUM_COLUMN].sum()
+        if not period_risk_df.empty and PREMIUM_COLUMN in period_risk_df.columns
+        else 0
+    )
+
+    if baseline_available and total_portfolio_gwp > 0:
+        raw_gap = total_portfolio_gwp - mapped_gwp
+        excluded_gwp = max(raw_gap, 0)
+        mapping_coverage = mapped_gwp / total_portfolio_gwp
+        reconciliation_mismatch = raw_gap < 0
+    else:
+        excluded_gwp = np.nan
+        mapping_coverage = np.nan
+        reconciliation_mismatch = False
+
+    return {
+        "baseline_available": baseline_available,
+        "total_portfolio_gwp": total_portfolio_gwp,
+        "mapped_gwp": mapped_gwp,
+        "excluded_gwp": excluded_gwp,
+        "mapping_coverage": mapping_coverage,
+        "reconciliation_mismatch": reconciliation_mismatch,
+    }
+
+
 def _insight_bullets(items):
     escaped_items = [item.replace("$", "\\$") for item in items]
     return "\n\n".join(f"- {item}" for item in escaped_items)
 
 
 def _risk_code_insight_text(
-    risk_total_df, risk_df, broker_df, reserving_df, selected_period
+    portfolio_baseline_df, risk_df, broker_df, reserving_df, selected_period
 ):
-    period = selected_period or _latest_period(risk_df) or _latest_period(risk_total_df)
-    period_total_df = _filter_period(risk_total_df, period)
+    period = (
+        selected_period
+        or _latest_period(risk_df)
+        or _latest_period(portfolio_baseline_df)
+    )
+    reconciliation = _selected_period_reconciliation(
+        portfolio_baseline_df, risk_df, period
+    )
     period_risk_df = _filter_period(risk_df, period)
     if period_risk_df.empty:
+        if reconciliation["baseline_available"]:
+            return _insight_bullets(
+                [
+                    f"Period: {period}",
+                    f"Total portfolio GWP is {format_currency(reconciliation['total_portfolio_gwp'])}.",
+                    "Mapped risk-code weighted GWP is not available for the selected accounting period.",
+                    "Risk-code charts use mapped weighted premium only, so they cannot be populated until mapped risk-code data is available.",
+                ]
+            )
         return "Risk code insights are not available for the selected accounting period."
 
     period_display = (
@@ -1489,69 +1623,89 @@ def _risk_code_insight_text(
         .sum()
         .sort_values(PREMIUM_COLUMN, ascending=False)
     )
-    valid_risk_gwp = risk_totals[PREMIUM_COLUMN].sum()
-    total_gwp = (
-        period_total_df[PREMIUM_COLUMN].sum()
-        if not period_total_df.empty
-        else valid_risk_gwp
-    )
+    mapped_gwp = reconciliation["mapped_gwp"]
+    total_portfolio_gwp = reconciliation["total_portfolio_gwp"]
+    excluded_gwp = reconciliation["excluded_gwp"]
+    mapping_coverage = reconciliation["mapping_coverage"]
     top_row = risk_totals.iloc[0]
     top_five_share = (
-        risk_totals.head(5)[PREMIUM_COLUMN].sum() / total_gwp if total_gwp > 0 else 0
+        risk_totals.head(5)[PREMIUM_COLUMN].sum() / mapped_gwp
+        if mapped_gwp > 0
+        else 0
     )
-    excluded_gwp = max(total_gwp - valid_risk_gwp, 0)
-    material_df = _material_risk_code_df(period_risk_df, total_gwp)
+    excluded_share = (
+        excluded_gwp / total_portfolio_gwp
+        if reconciliation["baseline_available"] and total_portfolio_gwp > 0
+        else np.nan
+    )
+    material_df = _material_risk_code_df(period_risk_df, mapped_gwp)
 
     bullets = [
         f"Period: {period_display}",
-        f"Total weighted GWP is {format_currency(total_gwp)} across {risk_totals[RISK_CODE_COLUMN].nunique():,} risk codes.",
-        f"Largest risk code by weighted GWP is {top_row[RISK_CODE_COLUMN]} with {format_currency(top_row[PREMIUM_COLUMN])}.",
-        f"Top five risk codes account for {top_five_share:.1%} of selected-period weighted GWP.",
+        f"Total portfolio GWP is {format_currency(total_portfolio_gwp)}.",
+        f"Mapped risk-code weighted GWP is {format_currency(mapped_gwp)}.",
+        f"Unmapped / excluded premium is {format_currency(excluded_gwp)}, representing {format_percent(excluded_share)} of portfolio premium.",
+        f"Mapping coverage is {format_percent(mapping_coverage)}.",
+        "Risk-code charts use mapped weighted premium only, so they exclude unmapped or missing-PCT premium.",
+        f"Top risk code is {top_row[RISK_CODE_COLUMN]} with {format_currency(top_row[PREMIUM_COLUMN])}.",
+        f"Top five risk codes account for {top_five_share:.1%} of mapped weighted GWP.",
     ]
-
-    concentration_text = (
-        "Premium is concentrated in a small number of risk codes."
-        if top_five_share >= 0.65
-        else "Premium is more distributed across the selected-period risk code base."
-    )
-    bullets.append(concentration_text)
-    if excluded_gwp > 0:
+    if not reconciliation["baseline_available"]:
         bullets.append(
-            f"{format_currency(excluded_gwp)} of selected-period weighted GWP is blank, unknown, or unmapped risk-code premium; it is included in the total but excluded from charts and non-total risk-code metrics."
+            "Full portfolio premium baseline is unavailable. Mapping coverage cannot be calculated."
+        )
+    elif reconciliation["reconciliation_mismatch"]:
+        bullets.append(
+            "Mapped weighted GWP is higher than the broker premium baseline for this period, indicating a source alignment or mapping duplication issue."
         )
 
-    for ulr_col in ULR_COLUMNS:
-        if ulr_col not in material_df.columns:
-            continue
-        ulr_rows = material_df[material_df[ulr_col].notna()].copy()
-        if ulr_rows.empty:
-            continue
-        ulr_rows["NORMALISED_ULR"] = _normalise_ulr_series(ulr_rows[ulr_col])
-        highest = ulr_rows.sort_values("NORMALISED_ULR", ascending=False).iloc[0]
+    highest_ulr_added = False
+    if "GW_ULR_WEIGHTED" in material_df.columns:
+        ulr_rows = material_df[material_df["GW_ULR_WEIGHTED"].notna()].copy()
+        if not ulr_rows.empty:
+            ulr_rows["NORMALISED_ULR"] = _normalise_ulr_series(
+                ulr_rows["GW_ULR_WEIGHTED"]
+            )
+            highest = ulr_rows.sort_values("NORMALISED_ULR", ascending=False).iloc[0]
+            bullets.append(
+                f"Highest material weighted GW ULR risk code is "
+                f"{highest[RISK_CODE_COLUMN]} at {format_ulr(highest['NORMALISED_ULR'])}."
+            )
+            highest_ulr_added = True
+    if not highest_ulr_added:
         bullets.append(
-            f"Highest material weighted {ULR_LABELS[ulr_col]} risk code is "
-            f"{highest[RISK_CODE_COLUMN]} at {format_ulr(highest['NORMALISED_ULR'])}."
+            "Highest material weighted GW ULR risk code is not available for the selected period."
         )
 
-    high_priority = _high_premium_high_ulr_codes(period_risk_df, total_gwp)
+    high_priority = _high_premium_high_ulr_codes(period_risk_df, mapped_gwp)
     if high_priority:
         bullets.append(
-            f"Risk codes {', '.join(high_priority)} combine high weighted GWP with elevated GW ULR and should be prioritised for review."
+            f"Risk codes {', '.join(high_priority)} combine high mapped weighted GWP with elevated GW ULR and should be prioritised for review."
         )
     else:
         bullets.append(
-            "No material risk code is simultaneously in the highest premium group and elevated GW ULR group for the selected period."
+            "No material risk code is simultaneously in the highest mapped premium group and elevated GW ULR group for the selected period."
         )
+
+    concentration_text = (
+        "Mapped premium is concentrated in a small number of risk codes."
+        if top_five_share >= 0.65
+        else "Mapped premium is more distributed across the selected-period risk code base."
+    )
+    bullets.append(concentration_text)
 
     broker_bullets = _broker_insight_bullets(broker_df, period)
     reserving_bullets = _reserving_insight_bullets(reserving_df, period)
     bullets.extend(broker_bullets)
     bullets.extend(reserving_bullets)
     bullets.append(
-        "WEIGHTED_GWP is cumulative by accounting period, so totals, rankings, and insight metrics use the selected period only."
+        "Broker and reserving segment visuals should be interpreted as mapped risk-code views, not full portfolio totals."
     )
     bullets.append(
-        "Treat small-premium, high-ULR risk codes as watchlist items rather than immediate priority unless their weighted GWP is material."
+        "WEIGHTED_GWP is cumulative by accounting period, so reconciliation, rankings, and insight metrics use the selected period only."
+    )
+    bullets.append(
+        "Treat small-premium, high-ULR risk codes as watchlist items rather than immediate priority unless their mapped weighted GWP is material."
     )
     return _insight_bullets(bullets)
 
