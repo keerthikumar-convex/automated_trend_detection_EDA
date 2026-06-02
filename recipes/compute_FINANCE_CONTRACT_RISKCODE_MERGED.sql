@@ -1,9 +1,5 @@
 SELECT
     f.*,
-
-    /* Force YOA to be present in output */
-    f.YOA AS YOA,
-
     r."Final_risk_code",
     r.PCT,
 
