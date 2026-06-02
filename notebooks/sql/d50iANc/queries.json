@@ -22,6 +22,28 @@
         },
         "sql": "SELECT\n    ACCOUNTING_PERIOD,\n    SUM(GROSS_WRITTEN_PREMIUM) AS TOTAL_PORTFOLIO_GWP\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTO_TREND_BROKER_PREMIUM_BY_PERIOD\"\nGROUP BY\n    ACCOUNTING_PERIOD\nORDER BY\n    ACCOUNTING_PERIOD;",
         "expandedSql": "SELECT\n    ACCOUNTING_PERIOD,\n    SUM(GROSS_WRITTEN_PREMIUM) AS TOTAL_PORTFOLIO_GWP\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTO_TREND_BROKER_PREMIUM_BY_PERIOD\"\nGROUP BY\n    ACCOUNTING_PERIOD\nORDER BY\n    ACCOUNTING_PERIOD;"
+      },
+      {
+        "mode": "SQL",
+        "id": "AJwL8bvwY3Pf",
+        "runOn": 1780415096566,
+        "runIn": 315,
+        "runBy": "keerthi.kumar",
+        "connection": "ActuarialODS",
+        "state": "RUNNING",
+        "futureId": "TNHE9Tbh",
+        "hash": "6ec503120297837bd38983c773971d27",
+        "querySettings": {
+          "addLimitToStatement": true,
+          "statementsOutOfTransaction": false,
+          "inheritConf": "default",
+          "extraConf": [],
+          "addDkuUdf": false,
+          "statementsParseMode": "SPLIT",
+          "statementsExecutionMode": "PREPARED"
+        },
+        "sql": "SELECT\n    ACCOUNTING_PERIOD,\n    SUM(GROSS_WRITTEN_PREMIUM) AS TOTAL_PORTFOLIO_GWP\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_AUTO_TREND_PLACING_BASIS_PREMIUM_BY_PERIOD\"\nGROUP BY\n    ACCOUNTING_PERIOD\nORDER BY\n    ACCOUNTING_PERIOD;",
+        "expandedSql": "SELECT\n    ACCOUNTING_PERIOD,\n    SUM(GROSS_WRITTEN_PREMIUM) AS TOTAL_PORTFOLIO_GWP\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_AUTO_TREND_PLACING_BASIS_PREMIUM_BY_PERIOD\"\nGROUP BY\n    ACCOUNTING_PERIOD\nORDER BY\n    ACCOUNTING_PERIOD;"
       }
     ]
   }
