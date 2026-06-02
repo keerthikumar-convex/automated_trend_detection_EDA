@@ -1,0 +1,28 @@
+{
+  "queries": {
+    "auv6nkgq1f4": [
+      {
+        "mode": "SQL",
+        "id": "FV3P4WP7Igqq",
+        "runOn": 1780415025860,
+        "runIn": -1,
+        "runBy": "keerthi.kumar",
+        "connection": "ActuarialODS",
+        "state": "RUNNING",
+        "futureId": "igZ7ZUbJ",
+        "hash": "19abf516eb5e9df044910ccec32b09e3",
+        "querySettings": {
+          "addLimitToStatement": true,
+          "statementsOutOfTransaction": false,
+          "inheritConf": "default",
+          "extraConf": [],
+          "addDkuUdf": false,
+          "statementsParseMode": "SPLIT",
+          "statementsExecutionMode": "PREPARED"
+        },
+        "sql": "SELECT\n    ACCOUNTING_PERIOD,\n    SUM(GROSS_WRITTEN_PREMIUM) AS TOTAL_PORTFOLIO_GWP\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTO_TREND_BROKER_PREMIUM_BY_PERIOD\"\nGROUP BY\n    ACCOUNTING_PERIOD\nORDER BY\n    ACCOUNTING_PERIOD;",
+        "expandedSql": "SELECT\n    ACCOUNTING_PERIOD,\n    SUM(GROSS_WRITTEN_PREMIUM) AS TOTAL_PORTFOLIO_GWP\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTO_TREND_BROKER_PREMIUM_BY_PERIOD\"\nGROUP BY\n    ACCOUNTING_PERIOD\nORDER BY\n    ACCOUNTING_PERIOD;"
+      }
+    ]
+  }
+}
