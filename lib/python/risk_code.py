@@ -500,13 +500,14 @@ def plot_risk_code_ranking_bar_race(risk_df, top_n, selected_period=None):
         title=f"Risk Code Weighted GWP Ranking Over Time - {initial_label}",
         template="plotly_white",
         autosize=True,
-        height=680,
-        font=dict(color="#111827"),
+        height=820,
+        title_font=dict(size=20, color="#000000"),
+        font=dict(size=15, color="#000000"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
-        margin=dict(l=80, r=80, t=95, b=125),
+        margin=dict(l=110, r=110, t=105, b=135),
         xaxis=dict(
-            title=dict(text="Weighted GWP USD", font=dict(size=16, color="#111827")),
+            title=dict(text="Weighted GWP USD", font=dict(size=18, color="#000000")),
             range=[0, max_x],
             tickvals=tick_vals,
             ticktext=tick_text,
@@ -514,7 +515,7 @@ def plot_risk_code_ranking_bar_race(risk_df, top_n, selected_period=None):
             gridcolor="#e5e7eb",
             zeroline=False,
             domain=[0.04, 0.98],
-            tickfont=dict(size=14, color="#111827"),
+            tickfont=dict(size=15, color="#000000"),
         ),
         yaxis=dict(
             title="",
@@ -734,15 +735,21 @@ def plot_broker_risk_code_matrix(
         title=f"Broker Group x Risk Code Diagnostic Matrix by {ulr_label} Over Time",
     )
     fig.update_layout(
-        height=max(760, len(risk_code_order) * 42),
+        height=max(820, len(risk_code_order) * 46),
         template="plotly_white",
+        title_font=dict(size=18, color="#000000"),
         xaxis_title="Broker Group",
         yaxis_title="Final Risk Code",
-        coloraxis_colorbar_title=f"{ulr_label} (%)",
-        font=dict(size=12, color="#111827"),
+        font=dict(size=14, color="#000000"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
-        margin=dict(l=170, r=100, t=95, b=230),
+        margin=dict(l=190, r=130, t=105, b=250),
+    )
+    fig.update_coloraxes(
+        colorbar=dict(
+            title=dict(text=f"{ulr_label} (%)", font=dict(size=14, color="#000000")),
+            tickfont=dict(size=13, color="#000000"),
+        )
     )
     fig.update_xaxes(
         categoryorder="array",
@@ -751,6 +758,8 @@ def plot_broker_risk_code_matrix(
         automargin=True,
         showgrid=True,
         gridcolor="#e5e7eb",
+        title_font=dict(size=15, color="#000000"),
+        tickfont=dict(size=13, color="#000000"),
     )
     fig.update_yaxes(
         categoryorder="array",
@@ -758,6 +767,8 @@ def plot_broker_risk_code_matrix(
         automargin=True,
         showgrid=True,
         gridcolor="#e5e7eb",
+        title_font=dict(size=15, color="#000000"),
+        tickfont=dict(size=13, color="#000000"),
     )
     if fig.layout.updatemenus:
         fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = 900
@@ -765,8 +776,9 @@ def plot_broker_risk_code_matrix(
     if fig.layout.sliders:
         fig.layout.sliders[0].currentvalue = {
             "prefix": "Accounting Period: ",
-            "font": {"size": 15, "color": "#1f2937"},
+            "font": {"size": 15, "color": "#000000"},
         }
+        fig.layout.sliders[0].font = {"size": 12, "color": "#000000"}
         fig.layout.sliders[0].pad = {"t": 60}
     return fig
 
@@ -1178,13 +1190,13 @@ def _bar_race_trace(df, risk_code_colors):
             color=[risk_code_colors[risk_code] for risk_code in df[RISK_CODE_COLUMN]],
             line=dict(color="rgba(255,255,255,0.9)", width=1),
         ),
-        width=0.78,
+        width=0.84,
         text=[
             f"<b>{risk_code}</b>  {format_currency(value)}"
             for risk_code, value in zip(df[RISK_CODE_COLUMN], df[PREMIUM_COLUMN])
         ],
         textposition="outside",
-        textfont=dict(size=13, color="#12304f"),
+        textfont=dict(size=16, color="#000000"),
         cliponaxis=False,
         customdata=np.stack(
             [
@@ -1214,24 +1226,30 @@ def _style_faceted_ulr_fig(
         height=height,
         xaxis_title="Weighted ULR",
         yaxis_title=y_title,
-        coloraxis_colorbar_title=colorbar_title,
-        font=dict(size=13, color="#111827"),
+        title_font=dict(size=18, color="#000000"),
+        font=dict(size=14, color="#000000"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
         margin=dict(l=220, r=90, t=95, b=90),
     )
+    fig.update_coloraxes(
+        colorbar=dict(
+            title=dict(text=colorbar_title, font=dict(size=14, color="#000000")),
+            tickfont=dict(size=13, color="#000000"),
+        )
+    )
     fig.for_each_xaxis(
         lambda axis: axis.update(
             tickformat=".0%",
-            title_font=dict(size=15, color="#111827"),
-            tickfont=dict(size=12, color="#111827"),
+            title_font=dict(size=15, color="#000000"),
+            tickfont=dict(size=13, color="#000000"),
             gridcolor="#e5e7eb",
             zerolinecolor="#d1d5db",
         )
     )
     y_axis_updates = dict(
-        title_font=dict(size=15, color="#111827"),
-        tickfont=dict(size=12, color="#111827"),
+        title_font=dict(size=15, color="#000000"),
+        tickfont=dict(size=13, color="#000000"),
         gridcolor="#e5e7eb",
         zerolinecolor="#d1d5db",
         automargin=True,
@@ -1250,14 +1268,15 @@ def _style_faceted_ulr_fig(
     fig.for_each_annotation(
         lambda annotation: annotation.update(
             text=annotation.text.split("=")[-1],
-            font=dict(size=14, color="#111827"),
+            font=dict(size=14, color="#000000"),
         )
     )
     if fig.layout.sliders:
         fig.layout.sliders[0].currentvalue = {
             "prefix": "Accounting Period: ",
-            "font": {"size": 15, "color": "#1f2937"},
+            "font": {"size": 15, "color": "#000000"},
         }
+        fig.layout.sliders[0].font = {"size": 12, "color": "#000000"}
         fig.layout.sliders[0].pad = {"t": 60}
     if fig.layout.updatemenus:
         fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = 900
@@ -1345,12 +1364,12 @@ def _period_slider(slider_steps):
         "active": 0,
         "currentvalue": {
             "prefix": "Accounting Period: ",
-            "font": {"size": 15, "color": "#1f2937"},
+            "font": {"size": 15, "color": "#000000"},
         },
         "pad": {"t": 60},
         "x": 0.08,
         "len": 0.86,
-        "font": {"size": 12, "color": "#111827"},
+        "font": {"size": 12, "color": "#000000"},
         "steps": slider_steps,
     }
 
