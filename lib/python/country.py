@@ -56,6 +56,13 @@ INSIGHT_VERY_HIGH_ULR = 1.00
 INSIGHT_NEAR_HIGH_ULR = 0.70
 INSIGHT_STABLE_TREND = 0.02
 
+NULL_ULR_COUNT_COLUMNS = [
+    "NULL_GW_ULR_ROW_COUNT",
+    "NULL_GE_ULR_ROW_COUNT",
+    "NULL_NW_ULR_ROW_COUNT",
+    "NULL_NE_ULR_ROW_COUNT",
+]
+
 
 def load_dataiku_dataset(dataset_name):
     """Read a Dataiku dataset and standardise column names."""
@@ -1638,6 +1645,9 @@ def _country_lr_summary(period_lr_df, premium_totals):
         return pd.DataFrame()
 
     available_ulrs = [col for col in ULR_COLUMNS if col in known_lr.columns]
+    available_null_counts = [
+        col for col in NULL_ULR_COUNT_COLUMNS if col in known_lr.columns
+    ]
     rows = []
     for country, group in known_lr.groupby(COUNTRY_COLUMN, dropna=False):
         row = {COUNTRY_COLUMN: country}
@@ -1646,6 +1656,8 @@ def _country_lr_summary(period_lr_df, premium_totals):
         ).fillna(0).sum()
         for col in available_ulrs:
             row[col] = _weighted_average(group, col, LR_PREMIUM_COLUMN)
+        for col in available_null_counts:
+            row[col] = pd.to_numeric(group[col], errors="coerce").fillna(0).sum()
         rows.append(row)
 
     summary = pd.DataFrame(rows)
@@ -1675,6 +1687,10 @@ def _country_lr_summary(period_lr_df, premium_totals):
         lambda row: row.dropna().le(INSIGHT_LOW_ULR).all() and row.notna().any(),
         axis=1,
     )
+    if available_null_counts:
+        summary["NULL_ULR_ROW_COUNT_TOTAL"] = summary[available_null_counts].sum(axis=1)
+    else:
+        summary["NULL_ULR_ROW_COUNT_TOTAL"] = 0
     return summary
 
 
@@ -1808,6 +1824,33 @@ def _trend_watchlist(lr_df, selected_period, country_summary, limit=2):
     trends = pd.DataFrame(rows)
     trends = trends[trends["DISPLAY_SHARE"] < INSIGHT_MATERIALITY_SHARE].copy()
     return trends.sort_values(["CHANGE", "AVERAGE_ULR"], ascending=[False, False]).head(limit)
+
+
+def _missing_ulr_watchlist(country_summary, limit=10):
+    if country_summary.empty or "NULL_ULR_ROW_COUNT_TOTAL" not in country_summary.columns:
+        return pd.DataFrame()
+    missing = country_summary[country_summary["NULL_ULR_ROW_COUNT_TOTAL"] > 0].copy()
+    return missing.sort_values(
+        ["NULL_ULR_ROW_COUNT_TOTAL", "DISPLAY_PREMIUM"],
+        ascending=[False, False],
+    ).head(limit)
+
+
+def _missing_ulr_lines(country_summary):
+    missing = _missing_ulr_watchlist(country_summary)
+    if missing.empty:
+        return ["- No country has missing ULR rows for the selected period."]
+
+    country_names = ", ".join(missing[COUNTRY_COLUMN].head(5).tolist())
+    extra_count = max(len(missing) - 5, 0)
+    if extra_count:
+        country_names = f"{country_names} and {extra_count} more"
+
+    total_missing = missing["NULL_ULR_ROW_COUNT_TOTAL"].sum()
+    return [
+        f"- Countries affected by missing ULR data: {country_names}.",
+        f"- These rows should be treated as data-quality review items before final underwriting conclusions; visible missing ULR row count in this list is {total_missing:,.0f}.",
+    ]
 
 
 def _segment_driver_summary(segment_lr_df, selected_period, watchlist_countries, limit=3):
@@ -2006,6 +2049,8 @@ def _country_insight_text(
     else:
         trend_lines = ["- No small-country worsening trend stands out for this period."]
 
+    missing_ulr_lines = _missing_ulr_lines(country_summary)
+
     sections = [
         "### Country Insights - Clean Business Takeaways",
         f"**Period:** {period_display}  \n**Reserving segment:** {segment_text}",
@@ -2030,5 +2075,7 @@ def _country_insight_text(
         *segment_lines,
         "**8. Trend watchlist countries are mostly small**",
         *trend_lines,
+        "**9. Countries affected by missing ULR data**",
+        *missing_ulr_lines,
     ]
     return _insight_markdown("\n\n".join(sections))
