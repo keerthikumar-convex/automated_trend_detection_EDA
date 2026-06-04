@@ -373,88 +373,153 @@ def create_currency_kpis(premium_df, lr_df, selected_period=None):
 
 
 def plot_currency_ranking_bar(premium_df, top_n):
-    """Create the static horizontal premium ranking chart from the currency notebook."""
+    """Create an animated horizontal premium ranking chart by accounting period."""
     if premium_df.empty:
         return None
 
-    ranking_df = (
-        premium_df.groupby(CURRENCY_COLUMN, as_index=False)
-        .agg(
-            **{
-                PREMIUM_COLUMN: (PREMIUM_COLUMN, "sum"),
-                POLICY_COUNT_COLUMN: (POLICY_COUNT_COLUMN, "sum"),
-                ROW_COUNT_COLUMN: (ROW_COUNT_COLUMN, "sum"),
-            }
-        )
-        .sort_values(PREMIUM_COLUMN, ascending=False)
-        .head(top_n)
-    )
-    if ranking_df.empty:
+    currencies = _top_currencies(premium_df, PREMIUM_COLUMN, top_n)
+    if not currencies:
         st.warning("No currency premium ranking data is available.")
         return None
 
-    ranking_df = ranking_df.sort_values(PREMIUM_COLUMN, ascending=True)
-    ranking_df["PREMIUM_DISPLAY"] = ranking_df[PREMIUM_COLUMN].map(format_currency)
-    max_x = max(ranking_df[PREMIUM_COLUMN].max() * 1.25, 1)
-    tick_vals = _premium_tick_values(max_x)
+    df = premium_df[premium_df[CURRENCY_COLUMN].isin(currencies)].copy()
+    df_period = _aggregate_currency_period_metrics(df)
+    if df_period.empty:
+        st.warning("No currency premium ranking data is available.")
+        return None
 
-    fig = go.Figure()
-    fig.add_trace(
-        go.Bar(
-            x=ranking_df[PREMIUM_COLUMN],
-            y=ranking_df[CURRENCY_COLUMN],
-            orientation="h",
-            text=ranking_df["PREMIUM_DISPLAY"],
-            textposition="outside",
-            textfont=dict(size=13, color="#12304f"),
-            cliponaxis=False,
-            marker=dict(
-                color="#2563eb",
-                line=dict(color="rgba(255,255,255,0.9)", width=1),
-            ),
-            customdata=np.stack(
-                [
-                    ranking_df[CURRENCY_COLUMN],
-                    ranking_df[POLICY_COUNT_COLUMN],
-                    ranking_df[ROW_COUNT_COLUMN],
-                ],
-                axis=-1,
-            ),
-            hovertemplate=(
-                "Currency: %{customdata[0]}<br>"
-                "Premium USD: $%{x:,.0f}<br>"
-                "Policy Count: %{customdata[1]:,.0f}<br>"
-                "Row Count: %{customdata[2]:,.0f}"
-                "<extra></extra>"
-            ),
-        )
+    periods = _period_lookup_frame(df_period)
+    display_n = len(currencies)
+    full_grid = (
+        periods.assign(KEY=1)
+        .merge(pd.DataFrame({CURRENCY_COLUMN: currencies, "KEY": 1}), on="KEY")
+        .drop(columns="KEY")
     )
+
+    df_full = full_grid.merge(
+        df_period,
+        on=[
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            PERIOD_LABEL_COLUMN,
+            CURRENCY_COLUMN,
+        ],
+        how="left",
+    )
+    for col in [PREMIUM_COLUMN, POLICY_COUNT_COLUMN, ROW_COUNT_COLUMN]:
+        df_full[col] = df_full[col].fillna(0)
+
+    df_full["RANK"] = df_full.groupby(PERIOD_STR_COLUMN)[PREMIUM_COLUMN].rank(
+        method="first", ascending=False
+    )
+    df_full["Y_POS"] = display_n + 1 - df_full["RANK"]
+    df_full = df_full[df_full["RANK"] <= display_n].copy()
+
+    period_list = periods[PERIOD_STR_COLUMN].tolist()
+    if not period_list:
+        return None
+
+    date_lookup = dict(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_DATE_COLUMN]))
+    frames_data = _build_interpolated_currency_bar_frames(
+        df_full,
+        period_list,
+        date_lookup,
+        currencies,
+        steps_between_periods=12,
+    )
+    race_df = pd.concat(frames_data, ignore_index=True)
+    race_df = race_df[
+        (race_df["Y_POS"] > 0) & (race_df[PREMIUM_COLUMN] > 0)
+    ].copy()
+    if race_df.empty:
+        st.warning("No currency premium ranking data is available.")
+        return None
+
+    currency_colors = _currency_color_map(currencies)
+    max_x = max(race_df[PREMIUM_COLUMN].max() * 1.35, 1)
+    tick_vals = _premium_tick_values(max_x)
+    tick_text = ["0" if value == 0 else format_currency(value) for value in tick_vals]
+    frame_ids = race_df["FRAME_ID"].drop_duplicates().tolist()
+    period_frame_map = {period: f"{period}_00" for period in period_list}
+
+    initial_frame = frame_ids[0]
+    initial_df = race_df[race_df["FRAME_ID"] == initial_frame].sort_values("Y_POS")
+    fig = go.Figure()
+    fig.add_trace(_currency_bar_race_trace(initial_df, currency_colors))
+
+    frames = []
+    for frame_id in frame_ids:
+        temp = race_df[race_df["FRAME_ID"] == frame_id].sort_values("Y_POS")
+        period_label = temp[PERIOD_LABEL_COLUMN].iloc[0]
+        frames.append(
+            go.Frame(
+                name=frame_id,
+                data=[_currency_bar_race_trace(temp, currency_colors)],
+                layout=go.Layout(
+                    annotations=[_period_watermark(period_label, x=0.84, y=0.13, size=72)],
+                    title_text=(
+                        "Currency Premium Ranking Over Time"
+                        f" - {period_label}"
+                    ),
+                ),
+            )
+        )
+    fig.frames = frames
+
+    slider_steps = []
+    for period in period_list:
+        label = pd.to_datetime(date_lookup[period]).strftime("%b %Y")
+        slider_steps.append(
+            {
+                "label": label,
+                "method": "animate",
+                "args": [
+                    [period_frame_map[period]],
+                    {
+                        "frame": {"duration": 0, "redraw": True},
+                        "mode": "immediate",
+                        "transition": {"duration": 0},
+                    },
+                ],
+            }
+        )
+
+    initial_period_label = initial_df[PERIOD_LABEL_COLUMN].iloc[0]
     fig.update_layout(
-        title="Currency Premium Ranking",
+        title=f"Currency Premium Ranking Over Time - {initial_period_label}",
         template="plotly_white",
         autosize=True,
         height=650,
         font=dict(color="#111827"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
-        margin=dict(l=110, r=150, t=90, b=80),
+        margin=dict(l=80, r=80, t=95, b=125),
         xaxis=dict(
             title=dict(text="Premium USD", font=dict(size=16, color="#111827")),
             range=[0, max_x],
             tickvals=tick_vals,
-            ticktext=["0" if value == 0 else format_currency(value) for value in tick_vals],
+            ticktext=tick_text,
             showgrid=True,
             gridcolor="#e5e7eb",
             gridwidth=1,
             zeroline=False,
+            domain=[0.04, 0.98],
             tickfont=dict(size=14, color="#111827"),
+            ticks="outside",
+            ticklen=8,
+            tickwidth=1,
+            tickcolor="#6b7280",
         ),
         yaxis=dict(
-            title=dict(text="Currency", font=dict(size=16, color="#111827")),
-            tickfont=dict(size=14, color="#111827"),
+            title="",
+            range=[0.3, display_n + 0.8],
+            showticklabels=False,
             showgrid=False,
             zeroline=False,
         ),
+        annotations=[_period_watermark(initial_period_label, x=0.84, y=0.13, size=72)],
+        updatemenus=[_animation_buttons(frame_ids, y=-0.13, frame_duration=150)],
+        sliders=[_period_slider(slider_steps)],
         showlegend=False,
     )
     return fig
@@ -754,11 +819,11 @@ def render_currency_page():
         create_currency_kpis(premium_df, lr_df, selected_period)
 
     with st.container():
-        st.subheader("Currency Premium Ranking")
+        st.subheader("Currency Premium Ranking Over Time")
         ranking_fig = plot_currency_ranking_bar(premium_df, top_n)
         if ranking_fig:
             st.plotly_chart(ranking_fig, use_container_width=True)
-        st.caption("Shows which currencies dominate premium.")
+        st.caption("Shows which currencies dominate premium by accounting period.")
 
     with st.container():
         st.subheader("Currency Premium Trend Over Time")
@@ -989,6 +1054,94 @@ def _add_ordered_animation_period(df):
     return cleaned, period_order
 
 
+def _aggregate_currency_period_metrics(df):
+    if df.empty:
+        return df.copy()
+
+    group_columns = [
+        CURRENCY_COLUMN,
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+    ]
+    agg_spec = {
+        PREMIUM_COLUMN: (PREMIUM_COLUMN, "sum"),
+        POLICY_COUNT_COLUMN: (POLICY_COUNT_COLUMN, "sum"),
+        ROW_COUNT_COLUMN: (ROW_COUNT_COLUMN, "sum"),
+    }
+    return (
+        df.groupby(group_columns, dropna=False, as_index=False)
+        .agg(**agg_spec)
+        .sort_values([PERIOD_DATE_COLUMN, PREMIUM_COLUMN], ascending=[True, False])
+    )
+
+
+def _build_interpolated_currency_bar_frames(
+    df_full, period_list, date_lookup, currencies, steps_between_periods
+):
+    frames_data = []
+
+    for i in range(len(period_list) - 1):
+        p1 = period_list[i]
+        p2 = period_list[i + 1]
+
+        d1 = df_full[df_full[PERIOD_STR_COLUMN] == p1].set_index(CURRENCY_COLUMN)
+        d2 = df_full[df_full[PERIOD_STR_COLUMN] == p2].set_index(CURRENCY_COLUMN)
+        d1 = d1.reindex(currencies).fillna(0)
+        d2 = d2.reindex(currencies).fillna(0)
+
+        for step in range(steps_between_periods):
+            t = step / steps_between_periods
+            temp = pd.DataFrame(
+                {
+                    CURRENCY_COLUMN: currencies,
+                    PREMIUM_COLUMN: (
+                        d1[PREMIUM_COLUMN].values * (1 - t)
+                        + d2[PREMIUM_COLUMN].values * t
+                    ),
+                    "Y_POS": d1["Y_POS"].values * (1 - t) + d2["Y_POS"].values * t,
+                    POLICY_COUNT_COLUMN: (
+                        d1[POLICY_COUNT_COLUMN].values * (1 - t)
+                        + d2[POLICY_COUNT_COLUMN].values * t
+                    ),
+                    ROW_COUNT_COLUMN: (
+                        d1[ROW_COUNT_COLUMN].values * (1 - t)
+                        + d2[ROW_COUNT_COLUMN].values * t
+                    ),
+                }
+            )
+            temp["FRAME_ID"] = f"{p1}_{step:02d}"
+            temp[PERIOD_LABEL_COLUMN] = pd.to_datetime(date_lookup[p1]).strftime("%b %Y")
+            frames_data.append(temp)
+
+    last_period = period_list[-1]
+    last_temp = df_full[df_full[PERIOD_STR_COLUMN] == last_period].copy()
+    last_temp = (
+        last_temp.set_index(CURRENCY_COLUMN)
+        .reindex(currencies)
+        .fillna(0)
+        .reset_index()
+    )
+    last_temp["FRAME_ID"] = f"{last_period}_00"
+    last_temp[PERIOD_LABEL_COLUMN] = pd.to_datetime(date_lookup[last_period]).strftime(
+        "%b %Y"
+    )
+    frames_data.append(
+        last_temp[
+            [
+                CURRENCY_COLUMN,
+                PREMIUM_COLUMN,
+                "Y_POS",
+                POLICY_COUNT_COLUMN,
+                ROW_COUNT_COLUMN,
+                "FRAME_ID",
+                PERIOD_LABEL_COLUMN,
+            ]
+        ]
+    )
+    return frames_data
+
+
 def _currency_color_map(currencies):
     palette = (
         px.colors.qualitative.Bold
@@ -997,6 +1150,43 @@ def _currency_color_map(currencies):
         + px.colors.qualitative.Safe
     )
     return {currency: palette[i % len(palette)] for i, currency in enumerate(currencies)}
+
+
+def _currency_bar_race_trace(df, currency_colors):
+    return go.Bar(
+        x=df[PREMIUM_COLUMN],
+        y=df["Y_POS"],
+        orientation="h",
+        marker=dict(
+            color=[currency_colors[currency] for currency in df[CURRENCY_COLUMN]],
+            line=dict(color="rgba(255,255,255,0.9)", width=1),
+        ),
+        width=0.78,
+        text=[
+            f"<b>{currency}</b>  {format_currency(value)}"
+            for currency, value in zip(df[CURRENCY_COLUMN], df[PREMIUM_COLUMN])
+        ],
+        textposition="outside",
+        textfont=dict(size=13, color="#12304f"),
+        cliponaxis=False,
+        customdata=np.stack(
+            [
+                df[CURRENCY_COLUMN],
+                df[POLICY_COUNT_COLUMN],
+                df[ROW_COUNT_COLUMN],
+                df[PERIOD_LABEL_COLUMN],
+            ],
+            axis=-1,
+        ),
+        hovertemplate=(
+            "Currency: %{customdata[0]}<br>"
+            "Period: %{customdata[3]}<br>"
+            "Premium USD: $%{x:,.0f}<br>"
+            "Policy Count: %{customdata[1]:,.0f}<br>"
+            "Row Count: %{customdata[2]:,.0f}"
+            "<extra></extra>"
+        ),
+    )
 
 
 def _premium_line_trace(df, currency, currency_colors):
@@ -1024,6 +1214,69 @@ def _premium_line_trace(df, currency, currency_colors):
             "<extra></extra>"
         ),
     )
+
+
+def _period_watermark(label, x, y, size):
+    return dict(
+        text=label,
+        x=x,
+        y=y,
+        xref="paper",
+        yref="paper",
+        showarrow=False,
+        font=dict(size=size, color="rgba(120,120,120,0.20)"),
+    )
+
+
+def _animation_buttons(frame_ids, y, frame_duration):
+    return {
+        "type": "buttons",
+        "showactive": False,
+        "x": 0.02,
+        "y": y,
+        "buttons": [
+            {
+                "label": "Play",
+                "method": "animate",
+                "args": [
+                    frame_ids,
+                    {
+                        "frame": {"duration": frame_duration, "redraw": True},
+                        "transition": {"duration": frame_duration, "easing": "linear"},
+                        "fromcurrent": True,
+                        "mode": "immediate",
+                    },
+                ],
+            },
+            {
+                "label": "Pause",
+                "method": "animate",
+                "args": [
+                    [None],
+                    {
+                        "frame": {"duration": 0, "redraw": False},
+                        "mode": "immediate",
+                        "transition": {"duration": 0},
+                    },
+                ],
+            },
+        ],
+    }
+
+
+def _period_slider(slider_steps):
+    return {
+        "active": 0,
+        "currentvalue": {
+            "prefix": "Accounting Period: ",
+            "font": {"size": 15, "color": "#1f2937"},
+        },
+        "pad": {"t": 60},
+        "x": 0.08,
+        "len": 0.86,
+        "font": {"size": 12, "color": "#111827"},
+        "steps": slider_steps,
+    }
 
 
 def _premium_tick_values(max_x):
