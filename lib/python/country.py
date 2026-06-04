@@ -698,6 +698,7 @@ def plot_country_lr_faceted_bubble(
         return None
 
     top_countries = _top_countries(lr_df, LR_PREMIUM_COLUMN, top_n)
+    y_axis_country_order = list(reversed(top_countries))
     chart_df = lr_df[lr_df[COUNTRY_COLUMN].isin(top_countries)].copy()
     if selected_period:
         chart_df = chart_df[chart_df[PERIOD_STR_COLUMN] == selected_period].copy()
@@ -749,7 +750,10 @@ def plot_country_lr_faceted_bubble(
             LR_PREMIUM_COLUMN: False,
             "ANIMATION_PERIOD": False,
         },
-        category_orders={"ANIMATION_PERIOD": period_order},
+        category_orders={
+            "ANIMATION_PERIOD": period_order,
+            COUNTRY_COLUMN: y_axis_country_order,
+        },
         range_x=x_axis_range,
         title="Country Premium Analysis by All Four Weighted Loss Ratios Over Time",
     )
@@ -779,6 +783,8 @@ def plot_country_lr_faceted_bubble(
             tickfont=dict(size=13, color="#111827"),
             gridcolor="#e5e7eb",
             zerolinecolor="#d1d5db",
+            categoryorder="array",
+            categoryarray=y_axis_country_order,
         )
     )
     fig.for_each_annotation(
