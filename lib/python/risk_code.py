@@ -635,6 +635,8 @@ def plot_risk_code_ulr_faceted_bubble(
             .index
             .tolist()
         )
+    facet_rows = int(np.ceil(len(selected_ulr_columns) / 2))
+    chart_height = _risk_code_ulr_chart_height(len(risk_code_order), facet_rows)
 
     x_min = max(0, long_df["WEIGHTED_ULR"].min() - 0.05)
     x_max = long_df["WEIGHTED_ULR"].max() + 0.05
@@ -675,9 +677,10 @@ def plot_risk_code_ulr_faceted_bubble(
     )
     _style_faceted_ulr_fig(
         fig,
-        height=max(760, len(risk_code_order) * 42),
+        height=chart_height,
         y_title="Final Risk Code",
         colorbar_title="Weighted GWP ($bn)",
+        y_category_order=risk_code_order,
     )
     return fig
 
@@ -1241,6 +1244,11 @@ def _top_risk_codes_for_period(df, top_n, selected_period=None):
     )
 
 
+def _risk_code_ulr_chart_height(risk_code_count, facet_rows):
+    row_height = max(360, risk_code_count * 34 + 130)
+    return min(max(facet_rows * row_height + 160, 760), 2200)
+
+
 def _period_lookup_frame(df):
     if df.empty:
         return pd.DataFrame(columns=[PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, PERIOD_LABEL_COLUMN])
@@ -1352,7 +1360,9 @@ def _bar_race_trace(df, risk_code_colors):
     )
 
 
-def _style_faceted_ulr_fig(fig, height, y_title, colorbar_title):
+def _style_faceted_ulr_fig(
+    fig, height, y_title, colorbar_title, y_category_order=None
+):
     fig.update_layout(
         template="plotly_white",
         height=height,
@@ -1373,15 +1383,24 @@ def _style_faceted_ulr_fig(fig, height, y_title, colorbar_title):
             zerolinecolor="#d1d5db",
         )
     )
-    fig.for_each_yaxis(
-        lambda axis: axis.update(
-            title_font=dict(size=15, color="#111827"),
-            tickfont=dict(size=12, color="#111827"),
-            gridcolor="#e5e7eb",
-            zerolinecolor="#d1d5db",
-            automargin=True,
-        )
+    y_axis_updates = dict(
+        title_font=dict(size=15, color="#111827"),
+        tickfont=dict(size=12, color="#111827"),
+        gridcolor="#e5e7eb",
+        zerolinecolor="#d1d5db",
+        automargin=True,
     )
+    if y_category_order:
+        y_axis_updates.update(
+            categoryorder="array",
+            categoryarray=y_category_order,
+            tickmode="array",
+            tickvals=y_category_order,
+            ticktext=y_category_order,
+            range=[-0.5, len(y_category_order) - 0.5],
+        )
+
+    fig.for_each_yaxis(lambda axis: axis.update(**y_axis_updates))
     fig.for_each_annotation(
         lambda annotation: annotation.update(
             text=annotation.text.split("=")[-1],
