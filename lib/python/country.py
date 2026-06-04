@@ -166,6 +166,15 @@ def prepare_country_lr_data(df):
 
     cleaned[COUNTRY_COLUMN] = cleaned[COUNTRY_COLUMN].astype("string").str.strip()
     cleaned.loc[is_unknown_country(cleaned[COUNTRY_COLUMN]), COUNTRY_COLUMN] = "Unknown"
+    if RESERVING_SEGMENT_COLUMN in cleaned.columns:
+        cleaned[RESERVING_SEGMENT_COLUMN] = (
+            cleaned[RESERVING_SEGMENT_COLUMN].astype("string").str.strip()
+        )
+        cleaned.loc[
+            is_unknown_value(cleaned[RESERVING_SEGMENT_COLUMN]),
+            RESERVING_SEGMENT_COLUMN,
+        ] = "Unknown"
+
     cleaned[LR_PREMIUM_COLUMN] = pd.to_numeric(cleaned[LR_PREMIUM_COLUMN], errors="coerce")
     if PREMIUM_COLUMN in cleaned.columns:
         cleaned[PREMIUM_COLUMN] = pd.to_numeric(cleaned[PREMIUM_COLUMN], errors="coerce")
@@ -822,13 +831,15 @@ def render_country_page():
     filtered_premium_df = _filter_reserving_segment(
         premium_df, selected_reserving_segment
     )
+    filtered_lr_df = _filter_reserving_segment(lr_df, selected_reserving_segment)
+    aggregated_lr_df = _aggregate_country_lr_period_metrics(filtered_lr_df)
     known_premium_df = _known_country_df(filtered_premium_df)
-    known_lr_df = _known_country_df(lr_df)
+    known_lr_df = _known_country_df(aggregated_lr_df)
 
     if selected_reserving_segment:
-        period_options = _period_options(filtered_premium_df)
+        period_options = _period_options(filtered_premium_df, aggregated_lr_df)
     else:
-        period_options = _period_options(filtered_premium_df, lr_df, risk_df)
+        period_options = _period_options(filtered_premium_df, aggregated_lr_df, risk_df)
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
 
@@ -864,7 +875,7 @@ def render_country_page():
 
     with st.container():
         st.subheader("Key Metrics")
-        create_kpis(filtered_premium_df, lr_df, selected_period)
+        create_kpis(filtered_premium_df, aggregated_lr_df, selected_period)
 
     with st.container():
         st.subheader("Premium Ranking Over Time")
@@ -913,7 +924,7 @@ def render_country_page():
         st.info(
             _country_insight_text(
                 filtered_premium_df,
-                lr_df,
+                aggregated_lr_df,
                 selected_period,
                 selected_reserving_segment,
             )
@@ -1140,6 +1151,61 @@ def _aggregate_country_period_metrics(df):
         .agg(**agg_spec)
         .copy()
     )
+
+
+def _aggregate_country_lr_period_metrics(df):
+    if df.empty:
+        return df.copy()
+
+    group_columns = [
+        COUNTRY_COLUMN,
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+    ]
+    if PERIOD_COLUMN in df.columns:
+        group_columns.insert(1, PERIOD_COLUMN)
+
+    available_ulrs = [col for col in ULR_COLUMNS if col in df.columns]
+    if not available_ulrs or LR_PREMIUM_COLUMN not in df.columns:
+        return df.copy()
+
+    rows = []
+    for group_key, group in df.groupby(group_columns, dropna=False):
+        if not isinstance(group_key, tuple):
+            group_key = (group_key,)
+
+        row = dict(zip(group_columns, group_key))
+        premium = pd.to_numeric(group[LR_PREMIUM_COLUMN], errors="coerce").fillna(0)
+        row[LR_PREMIUM_COLUMN] = premium.sum()
+
+        if ROW_COUNT_COLUMN in group.columns:
+            row[ROW_COUNT_COLUMN] = pd.to_numeric(
+                group[ROW_COUNT_COLUMN], errors="coerce"
+            ).fillna(0).sum()
+
+        for col in available_ulrs:
+            ulr = pd.to_numeric(group[col], errors="coerce")
+            weights = premium.where(ulr.notna(), 0)
+            denominator = weights.sum()
+            row[col] = (
+                (ulr.fillna(0) * weights).sum() / denominator
+                if denominator
+                else np.nan
+            )
+
+        for col in [
+            "NULL_GW_ULR_ROW_COUNT",
+            "NULL_GE_ULR_ROW_COUNT",
+            "NULL_NW_ULR_ROW_COUNT",
+            "NULL_NE_ULR_ROW_COUNT",
+        ]:
+            if col in group.columns:
+                row[col] = pd.to_numeric(group[col], errors="coerce").fillna(0).sum()
+
+        rows.append(row)
+
+    return pd.DataFrame(rows)
 
 
 def _period_lookup_frame(df):
