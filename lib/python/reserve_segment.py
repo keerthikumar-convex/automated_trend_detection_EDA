@@ -649,7 +649,7 @@ def plot_segment_risk_code_matrix(
         )
     )
     if fig.layout.updatemenus:
-        fig.layout.updatemenus[0].y = -0.16
+        fig.layout.updatemenus[0].y = -0.115
         fig.layout.updatemenus[0].x = 0.03
         fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = 900
         fig.layout.updatemenus[0].buttons[0].args[1]["transition"]["duration"] = 400
@@ -661,8 +661,8 @@ def plot_segment_risk_code_matrix(
         fig.layout.sliders[0].font = {"size": 12, "color": "#000000"}
         fig.layout.sliders[0].x = 0.12
         fig.layout.sliders[0].len = 0.82
-        fig.layout.sliders[0].y = -0.18
-        fig.layout.sliders[0].pad = {"t": 48, "b": 6}
+        fig.layout.sliders[0].y = -0.125
+        fig.layout.sliders[0].pad = {"t": 24, "b": 4}
     return fig
 
 
