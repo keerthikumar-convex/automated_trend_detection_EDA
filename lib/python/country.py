@@ -35,12 +35,26 @@ ULR_LABELS = {
     "WEIGHTED_NE_ULR": "Net Earned ULR",
 }
 
+ULR_SHORT_LABELS = {
+    "WEIGHTED_GW_ULR": "GW",
+    "WEIGHTED_GE_ULR": "GE",
+    "WEIGHTED_NW_ULR": "NW",
+    "WEIGHTED_NE_ULR": "NE",
+}
+
 RISK_ULR_LABELS = {
     "WEIGHTED_GW_ULR": "Weighted Gross Written ULR",
     "WEIGHTED_GE_ULR": "Weighted Gross Earned ULR",
     "WEIGHTED_NW_ULR": "Weighted Net Written ULR",
     "WEIGHTED_NE_ULR": "Weighted Net Earned ULR",
 }
+
+INSIGHT_MATERIALITY_SHARE = 0.01
+INSIGHT_HIGH_ULR = 0.75
+INSIGHT_LOW_ULR = 0.55
+INSIGHT_VERY_HIGH_ULR = 1.00
+INSIGHT_NEAR_HIGH_ULR = 0.70
+INSIGHT_STABLE_TREND = 0.02
 
 
 def load_dataiku_dataset(dataset_name):
@@ -948,6 +962,7 @@ def render_country_page():
                 aggregated_lr_df,
                 selected_period,
                 selected_reserving_segment,
+                segment_lr_df=filtered_lr_df,
             )
         )
         country_manual_notes = st.text_area(
@@ -1561,14 +1576,304 @@ def _insight_bullets(items):
     return "\n\n".join(f"- {item}" for item in escaped_items)
 
 
+def _insight_markdown(text):
+    return text.replace("$", "\\$")
+
+
+def _format_share(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    return f"{value:.1%}"
+
+
+def _format_average_ulr(row):
+    available = [
+        row[col]
+        for col in ULR_COLUMNS
+        if col in row.index and pd.notna(row[col])
+    ]
+    if not available:
+        return "N/A"
+    return format_ulr(np.mean(available))
+
+
+def _normalised_ulr_frame(df):
+    output = df.copy()
+    for col in ULR_COLUMNS:
+        if col in output.columns:
+            output[col] = _normalise_ulr_series(output[col])
+    return output
+
+
+def _weighted_average(group, value_column, weight_column):
+    values = pd.to_numeric(group[value_column], errors="coerce")
+    weights = pd.to_numeric(group[weight_column], errors="coerce")
+    valid = values.notna() & weights.notna() & (weights > 0)
+    denominator = weights[valid].sum()
+    if denominator == 0:
+        return np.nan
+    return (values[valid] * weights[valid]).sum() / denominator
+
+
+def _known_country_premium_totals(period_premium_df):
+    known = _known_country_df(period_premium_df)
+    if known.empty:
+        return pd.DataFrame(columns=[COUNTRY_COLUMN, PREMIUM_COLUMN, "PREMIUM_SHARE"])
+
+    totals = (
+        known.groupby(COUNTRY_COLUMN, as_index=False)[PREMIUM_COLUMN]
+        .sum()
+        .sort_values(PREMIUM_COLUMN, ascending=False)
+    )
+    known_premium = totals[PREMIUM_COLUMN].sum()
+    totals["PREMIUM_SHARE"] = (
+        totals[PREMIUM_COLUMN] / known_premium if known_premium > 0 else np.nan
+    )
+    return totals
+
+
+def _country_lr_summary(period_lr_df, premium_totals):
+    known_lr = _normalised_ulr_frame(_known_country_df(period_lr_df))
+    if known_lr.empty or LR_PREMIUM_COLUMN not in known_lr.columns:
+        return pd.DataFrame()
+
+    available_ulrs = [col for col in ULR_COLUMNS if col in known_lr.columns]
+    rows = []
+    for country, group in known_lr.groupby(COUNTRY_COLUMN, dropna=False):
+        row = {COUNTRY_COLUMN: country}
+        row[LR_PREMIUM_COLUMN] = pd.to_numeric(
+            group[LR_PREMIUM_COLUMN], errors="coerce"
+        ).fillna(0).sum()
+        for col in available_ulrs:
+            row[col] = _weighted_average(group, col, LR_PREMIUM_COLUMN)
+        rows.append(row)
+
+    summary = pd.DataFrame(rows)
+    if summary.empty:
+        return summary
+
+    if not premium_totals.empty:
+        summary = summary.merge(
+            premium_totals[[COUNTRY_COLUMN, PREMIUM_COLUMN, "PREMIUM_SHARE"]],
+            on=COUNTRY_COLUMN,
+            how="left",
+        )
+    else:
+        summary[PREMIUM_COLUMN] = np.nan
+        summary["PREMIUM_SHARE"] = np.nan
+
+    known_lr_premium = summary[LR_PREMIUM_COLUMN].sum()
+    summary["DISPLAY_PREMIUM"] = summary[PREMIUM_COLUMN].fillna(summary[LR_PREMIUM_COLUMN])
+    fallback_share = (
+        summary["DISPLAY_PREMIUM"] / known_lr_premium if known_lr_premium > 0 else np.nan
+    )
+    summary["DISPLAY_SHARE"] = summary["PREMIUM_SHARE"].fillna(fallback_share)
+    summary["AVERAGE_ULR"] = summary[available_ulrs].mean(axis=1, skipna=True)
+    summary["MAX_ULR"] = summary[available_ulrs].max(axis=1, skipna=True)
+    summary["HIGH_ULR_COUNT"] = (summary[available_ulrs] >= INSIGHT_HIGH_ULR).sum(axis=1)
+    summary["ALL_LOW_ULR"] = summary[available_ulrs].apply(
+        lambda row: row.dropna().le(INSIGHT_LOW_ULR).all() and row.notna().any(),
+        axis=1,
+    )
+    return summary
+
+
+def _ulr_text(row):
+    parts = []
+    for col in ULR_COLUMNS:
+        if col in row.index:
+            parts.append(f"{ULR_SHORT_LABELS[col]}: {format_ulr(row[col])}")
+    return ", ".join(parts) if parts else "ULRs not available"
+
+
+def _country_detail(country, country_summary):
+    rows = country_summary[country_summary[COUNTRY_COLUMN] == country]
+    if rows.empty:
+        return f"**{country}**: ULR detail not available."
+
+    row = rows.iloc[0]
+    return (
+        f"**{country}**: premium {format_premium(row['DISPLAY_PREMIUM'])} "
+        f"({_format_share(row['DISPLAY_SHARE'])} share); {_ulr_text(row)}."
+    )
+
+
+def _high_ulr_concern(row):
+    high_labels = [
+        ULR_SHORT_LABELS[col]
+        for col in ULR_COLUMNS
+        if col in row.index and pd.notna(row[col]) and row[col] >= INSIGHT_HIGH_ULR
+    ]
+    near_labels = [
+        ULR_SHORT_LABELS[col]
+        for col in ULR_COLUMNS
+        if (
+            col in row.index
+            and pd.notna(row[col])
+            and INSIGHT_NEAR_HIGH_ULR <= row[col] < INSIGHT_HIGH_ULR
+        )
+    ]
+    if high_labels:
+        return f"Concern: high ULR in {', '.join(high_labels)}."
+    if near_labels:
+        return f"Concern: {', '.join(near_labels)} close to the high threshold."
+    return "Concern: monitor, but no ULR is above the high threshold."
+
+
+def _material_watchlist(country_summary, limit=4):
+    if country_summary.empty:
+        return pd.DataFrame()
+    watchlist = country_summary[
+        (country_summary["DISPLAY_SHARE"] >= INSIGHT_MATERIALITY_SHARE)
+        & (country_summary["MAX_ULR"] >= INSIGHT_HIGH_ULR)
+    ].copy()
+    return watchlist.sort_values(
+        ["HIGH_ULR_COUNT", "MAX_ULR", "DISPLAY_PREMIUM"],
+        ascending=[False, False, False],
+    ).head(limit)
+
+
+def _good_performers(country_summary):
+    if country_summary.empty:
+        return pd.DataFrame()
+    good = country_summary[
+        (country_summary["DISPLAY_SHARE"] >= INSIGHT_MATERIALITY_SHARE)
+        & (
+            country_summary["ALL_LOW_ULR"]
+            | (
+                (country_summary["AVERAGE_ULR"] <= 0.60)
+                & (country_summary["MAX_ULR"] < INSIGHT_HIGH_ULR)
+            )
+        )
+    ].copy()
+    return good.sort_values(["AVERAGE_ULR", "DISPLAY_PREMIUM"], ascending=[True, False])
+
+
+def _low_premium_outliers(country_summary, limit=4):
+    if country_summary.empty:
+        return pd.DataFrame()
+    outliers = country_summary[
+        (country_summary["DISPLAY_SHARE"] < INSIGHT_MATERIALITY_SHARE)
+        & (country_summary["MAX_ULR"] >= INSIGHT_VERY_HIGH_ULR)
+    ].copy()
+    return outliers.sort_values("MAX_ULR", ascending=False).head(limit)
+
+
+def _trend_watchlist(lr_df, selected_period, country_summary, limit=2):
+    trend_source = _normalised_ulr_frame(_known_country_df(lr_df))
+    available_ulrs = [col for col in ULR_COLUMNS if col in trend_source.columns]
+    if trend_source.empty or not available_ulrs or PERIOD_DATE_COLUMN not in trend_source.columns:
+        return pd.DataFrame()
+
+    selected_date = None
+    if selected_period and PERIOD_STR_COLUMN in trend_source.columns:
+        selected_dates = trend_source.loc[
+            trend_source[PERIOD_STR_COLUMN] == selected_period, PERIOD_DATE_COLUMN
+        ].dropna()
+        if not selected_dates.empty:
+            selected_date = selected_dates.max()
+    if selected_date is not None:
+        trend_source = trend_source[trend_source[PERIOD_DATE_COLUMN] <= selected_date].copy()
+
+    trend_source["AVERAGE_ULR"] = trend_source[available_ulrs].mean(axis=1, skipna=True)
+    rows = []
+    for country, group in trend_source.groupby(COUNTRY_COLUMN, dropna=False):
+        ordered = group.sort_values(PERIOD_DATE_COLUMN)
+        valid = ordered[ordered["AVERAGE_ULR"].notna()]
+        if len(valid) < 2:
+            continue
+        first = valid.iloc[0]
+        latest = valid.iloc[-1]
+        change = latest["AVERAGE_ULR"] - first["AVERAGE_ULR"]
+        if change <= INSIGHT_STABLE_TREND:
+            continue
+        summary_rows = country_summary[country_summary[COUNTRY_COLUMN] == country]
+        if summary_rows.empty:
+            continue
+        summary = summary_rows.iloc[0]
+        rows.append(
+            {
+                COUNTRY_COLUMN: country,
+                "CHANGE": change,
+                "DISPLAY_PREMIUM": summary["DISPLAY_PREMIUM"],
+                "DISPLAY_SHARE": summary["DISPLAY_SHARE"],
+                "AVERAGE_ULR": summary["AVERAGE_ULR"],
+                **{col: summary[col] for col in available_ulrs if col in summary.index},
+            }
+        )
+
+    if not rows:
+        return pd.DataFrame()
+
+    trends = pd.DataFrame(rows)
+    trends = trends[trends["DISPLAY_SHARE"] < INSIGHT_MATERIALITY_SHARE].copy()
+    return trends.sort_values(["CHANGE", "AVERAGE_ULR"], ascending=[False, False]).head(limit)
+
+
+def _segment_driver_summary(segment_lr_df, selected_period, watchlist_countries, limit=3):
+    if (
+        segment_lr_df is None
+        or segment_lr_df.empty
+        or RESERVING_SEGMENT_COLUMN not in segment_lr_df.columns
+        or LR_PREMIUM_COLUMN not in segment_lr_df.columns
+    ):
+        return pd.DataFrame()
+
+    segment_period = _filter_period(segment_lr_df, selected_period)
+    segment_period = _normalised_ulr_frame(_known_country_df(segment_period))
+    if segment_period.empty:
+        return pd.DataFrame()
+    if watchlist_countries:
+        segment_period = segment_period[
+            segment_period[COUNTRY_COLUMN].isin(watchlist_countries)
+        ].copy()
+
+    available_ulrs = [col for col in ULR_COLUMNS if col in segment_period.columns]
+    if not available_ulrs:
+        return pd.DataFrame()
+
+    rows = []
+    group_cols = [COUNTRY_COLUMN, RESERVING_SEGMENT_COLUMN]
+    for keys, group in segment_period.groupby(group_cols, dropna=False):
+        country, segment = keys
+        premium = pd.to_numeric(group[LR_PREMIUM_COLUMN], errors="coerce").fillna(0).sum()
+        row = {
+            COUNTRY_COLUMN: country,
+            RESERVING_SEGMENT_COLUMN: segment,
+            LR_PREMIUM_COLUMN: premium,
+        }
+        for col in available_ulrs:
+            row[col] = _weighted_average(group, col, LR_PREMIUM_COLUMN)
+        rows.append(row)
+
+    segments = pd.DataFrame(rows)
+    if segments.empty:
+        return segments
+    segments["COUNTRY_PREMIUM"] = segments.groupby(COUNTRY_COLUMN)[LR_PREMIUM_COLUMN].transform("sum")
+    segments["SEGMENT_SHARE"] = np.where(
+        segments["COUNTRY_PREMIUM"] > 0,
+        segments[LR_PREMIUM_COLUMN] / segments["COUNTRY_PREMIUM"],
+        np.nan,
+    )
+    segments["MAX_ULR"] = segments[available_ulrs].max(axis=1, skipna=True)
+    segments["DRIVER_SCORE"] = segments["SEGMENT_SHARE"].fillna(0) * segments["MAX_ULR"].fillna(0)
+    segments = segments.sort_values(
+        [COUNTRY_COLUMN, "DRIVER_SCORE", "MAX_ULR"],
+        ascending=[True, False, False],
+    )
+    return segments.groupby(COUNTRY_COLUMN, as_index=False).head(1).head(limit)
+
+
 def _country_insight_text(
-    premium_df, lr_df, selected_period, selected_reserving_segment=None
+    premium_df,
+    lr_df,
+    selected_period,
+    selected_reserving_segment=None,
+    segment_lr_df=None,
 ):
     period = selected_period or _latest_period(premium_df)
     period_premium_df = _filter_period(premium_df, period)
     period_lr_df = _filter_period(lr_df, period)
-    known_premium_df = _known_country_df(period_premium_df)
-    known_lr_df = _known_country_df(period_lr_df)
 
     if period_premium_df.empty:
         return "Country insights are not available for the selected accounting period."
@@ -1580,90 +1885,150 @@ def _country_insight_text(
     )
 
     total_premium = period_premium_df[PREMIUM_COLUMN].sum()
-    known_premium = (
-        known_premium_df[PREMIUM_COLUMN].sum() if not known_premium_df.empty else 0
-    )
+    premium_totals = _known_country_premium_totals(period_premium_df)
+    known_premium = premium_totals[PREMIUM_COLUMN].sum() if not premium_totals.empty else 0
     unknown_premium = total_premium - known_premium
     unknown_share = unknown_premium / total_premium if total_premium > 0 else 0
+    country_summary = _country_lr_summary(period_lr_df, premium_totals)
 
-    known_country_totals = pd.DataFrame(columns=[COUNTRY_COLUMN, PREMIUM_COLUMN])
-    if not known_premium_df.empty:
-        known_country_totals = (
-            known_premium_df.groupby(COUNTRY_COLUMN, as_index=False)[PREMIUM_COLUMN]
-            .sum()
-            .sort_values(PREMIUM_COLUMN, ascending=False)
-        )
+    top_two = premium_totals.head(2)
+    top_two_share = top_two["PREMIUM_SHARE"].sum() if not top_two.empty else 0
+    top_five_share = premium_totals.head(5)["PREMIUM_SHARE"].sum() if not premium_totals.empty else 0
+    segment_text = selected_reserving_segment or "All reserving segments"
 
-    if known_country_totals.empty:
-        top_known_country_text = "No known-country premium is available for this period."
-        top_five_share = 0
-    else:
-        top_row = known_country_totals.iloc[0]
-        top_known_country_text = (
-            f"Top known country by premium: {top_row[COUNTRY_COLUMN]} "
-            f"with {format_premium(top_row[PREMIUM_COLUMN])}"
-        )
-        top_five_share = (
-            known_country_totals.head(5)[PREMIUM_COLUMN].sum() / known_premium
-            if known_premium > 0
-            else 0
-        )
-
-    highest_ulr_text = "Highest known-country weighted GW ULR: not available for the selected period"
-    if not known_lr_df.empty and "WEIGHTED_GW_ULR" in known_lr_df.columns:
-        ulr_rows = known_lr_df[
-            (known_lr_df[LR_PREMIUM_COLUMN] > 0)
-            & known_lr_df["WEIGHTED_GW_ULR"].notna()
-        ].copy()
-        if not ulr_rows.empty:
-            ulr_rows["WEIGHTED_GW_ULR_NORMALISED"] = _normalise_ulr_series(
-                ulr_rows["WEIGHTED_GW_ULR"]
-            )
-            highest = ulr_rows.sort_values(
-                "WEIGHTED_GW_ULR_NORMALISED", ascending=False
-            ).iloc[0]
-            highest_ulr_text = (
-                f"Highest known-country weighted GW ULR: {highest[COUNTRY_COLUMN]} "
-                f"at {format_ulr(highest['WEIGHTED_GW_ULR_NORMALISED'])}"
-            )
-
-    if top_five_share >= 0.70:
-        concentration_interpretation = (
-            "premium is highly concentrated across the largest countries"
-        )
-    elif top_five_share >= 0.50:
-        concentration_interpretation = (
-            "premium is moderately concentrated across the largest countries"
-        )
-    else:
-        concentration_interpretation = (
-            "premium is relatively diversified across countries"
-        )
-
-    return _insight_bullets(
-        [
-            f"Period: {period_display}",
-            (
-                f"Reserving segment: {selected_reserving_segment}"
-                if selected_reserving_segment
-                else "Reserving segment: All reserving segments"
-            ),
-            (
-                f"Total portfolio premium: {format_premium(total_premium)} "
-                "including records where country is missing"
-            ),
-            f"Known-country premium: {format_premium(known_premium)}",
-            (
-                f"Unknown country premium: {format_premium(unknown_premium)} "
-                f"({unknown_share:.1%} of total portfolio premium)"
-            ),
-            "Unknown is excluded from the charts so the country ranking remains interpretable",
-            top_known_country_text,
-            highest_ulr_text,
-            (
-                f"Top five known-country share: {top_five_share:.1%} of known-country "
-                f"premium, suggesting {concentration_interpretation}"
-            ),
-            "Review high ULRs alongside premium size because smaller countries can be more volatile",
+    if len(top_two) >= 2:
+        first = top_two.iloc[0]
+        second = top_two.iloc[1]
+        concentration_lines = [
+            f"- Known-country premium for {period_display}: {format_premium(known_premium)}.",
+            f"- {first[COUNTRY_COLUMN]} is largest: {format_premium(first[PREMIUM_COLUMN])}, {_format_share(first['PREMIUM_SHARE'])} of known-country premium.",
+            f"- {second[COUNTRY_COLUMN]} is second: {format_premium(second[PREMIUM_COLUMN])}, {_format_share(second['PREMIUM_SHARE'])}.",
+            f"- Together, {first[COUNTRY_COLUMN]} + {second[COUNTRY_COLUMN]} make up {_format_share(top_two_share)} of known-country premium.",
+            "- This means the portfolio is highly influenced by the largest countries.",
         ]
+    else:
+        concentration_lines = [
+            f"- Known-country premium for {period_display}: {format_premium(known_premium)}.",
+            "- Country concentration cannot be calculated for this period.",
+        ]
+
+    largest_country_lines = []
+    for country in top_two[COUNTRY_COLUMN].tolist():
+        largest_country_lines.append(f"- {_country_detail(country, country_summary)}")
+    if largest_country_lines:
+        largest_country_lines.append(
+            "- These are important because of size, but the main review list is driven by material premium plus elevated ULR."
+        )
+    else:
+        largest_country_lines.append("- Largest-country ULR detail is not available.")
+
+    watchlist = _material_watchlist(country_summary)
+    if not watchlist.empty:
+        watchlist_lines = [
+            "- These countries have enough premium to matter and at least one high ULR measure."
+        ]
+        for _, row in watchlist.iterrows():
+            watchlist_lines.append(
+                f"- **{row[COUNTRY_COLUMN]}**: premium {format_premium(row['DISPLAY_PREMIUM'])} "
+                f"({_format_share(row['DISPLAY_SHARE'])} share); {_ulr_text(row)}. "
+                f"{_high_ulr_concern(row)}"
+            )
+        watchlist_names = ", ".join(watchlist[COUNTRY_COLUMN].tolist())
+        watchlist_lines.append(
+            f"- Conclusion: {watchlist_names} are the most useful country-level review list."
+        )
+    else:
+        watchlist_lines = ["- No material country has a high ULR for this period."]
+
+    good = _good_performers(country_summary)
+    if not good.empty:
+        strongest = good.iloc[0]
+        strongest_lines = [
+            f"- **{strongest[COUNTRY_COLUMN]}** is the clearest high-premium + low-ULR country: "
+            f"premium {format_premium(strongest['DISPLAY_PREMIUM'])}, "
+            f"{_format_share(strongest['DISPLAY_SHARE'])} share; {_ulr_text(strongest)}. "
+            f"Average ULR: {_format_average_ulr(strongest)}."
+        ]
+        other_good = good.iloc[1:3]
+        other_good_lines = [
+            f"- **{row[COUNTRY_COLUMN]}**: premium {format_premium(row['DISPLAY_PREMIUM'])} "
+            f"({_format_share(row['DISPLAY_SHARE'])} share); {_ulr_text(row)}."
+            for _, row in other_good.iterrows()
+        ]
+        if not other_good_lines:
+            other_good_lines = ["- No other material good-performing countries are available."]
+    else:
+        strongest_lines = ["- No material country is clearly low across the available ULR views."]
+        other_good_lines = ["- No other material good-performing countries are available."]
+
+    outliers = _low_premium_outliers(country_summary)
+    if not outliers.empty:
+        outlier_lines = [
+            "- These countries show very high ULR, but premium is tiny, so monitor rather than prioritise above material countries."
+        ]
+        for _, row in outliers.iterrows():
+            outlier_lines.append(
+                f"- **{row[COUNTRY_COLUMN]}**: premium {format_premium(row['DISPLAY_PREMIUM'])} "
+                f"({_format_share(row['DISPLAY_SHARE'])} share); {_ulr_text(row)}."
+            )
+    else:
+        outlier_lines = ["- No low-premium country has very high ULR for this period."]
+
+    watchlist_countries = watchlist[COUNTRY_COLUMN].tolist() if not watchlist.empty else []
+    segment_drivers = _segment_driver_summary(
+        segment_lr_df, period, watchlist_countries
     )
+    if not segment_drivers.empty:
+        segment_lines = [
+            "- The issue is not always the whole country; the driver is often a specific reserving segment."
+        ]
+        for _, row in segment_drivers.iterrows():
+            segment_lines.append(
+                f"- **{row[COUNTRY_COLUMN]} - {row[RESERVING_SEGMENT_COLUMN]}**: "
+                f"segment premium {format_premium(row[LR_PREMIUM_COLUMN])}, "
+                f"{_format_share(row['SEGMENT_SHARE'])} of country premium; "
+                f"{_ulr_text(row)}."
+            )
+    else:
+        segment_lines = ["- Segment driver detail is not available for the current filters."]
+
+    trends = _trend_watchlist(lr_df, period, country_summary)
+    if not trends.empty:
+        trend_lines = [
+            "- These countries are worsening, but current premium share is still small."
+        ]
+        for _, row in trends.iterrows():
+            trend_lines.append(
+                f"- **{row[COUNTRY_COLUMN]}**: premium {format_premium(row['DISPLAY_PREMIUM'])} "
+                f"({_format_share(row['DISPLAY_SHARE'])} share); {_ulr_text(row)}. "
+                f"Average ULR: {_format_average_ulr(row)}."
+            )
+    else:
+        trend_lines = ["- No small-country worsening trend stands out for this period."]
+
+    sections = [
+        "### Country Insights - Clean Business Takeaways",
+        f"**Period:** {period_display}  \n**Reserving segment:** {segment_text}",
+        "**1. Premium is concentrated in the largest countries**",
+        *concentration_lines,
+        (
+            f"- Total portfolio premium is {format_premium(total_premium)} including missing-country records; "
+            f"unknown-country premium is {format_premium(unknown_premium)} ({_format_share(unknown_share)} of total)."
+        ),
+        f"- Top five known-country share is {_format_share(top_five_share)}.",
+        "**2. Largest countries are large, but not necessarily the main ULR concern**",
+        *largest_country_lines,
+        "**3. Main material watchlist countries**",
+        *watchlist_lines,
+        "**4. Strongest performer**",
+        *strongest_lines,
+        "**5. Other good-performing material countries**",
+        *other_good_lines,
+        "**6. High ULR outliers are mostly low-premium countries**",
+        *outlier_lines,
+        "**7. Segment drilldown shows where action is needed**",
+        *segment_lines,
+        "**8. Trend watchlist countries are mostly small**",
+        *trend_lines,
+    ]
+    return _insight_markdown("\n\n".join(sections))
