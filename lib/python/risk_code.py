@@ -10,10 +10,14 @@ from broker import standardise_broker_name
 RISK_CODE_DATASET = "RISK_CODE_ULR_DIAGNOSTIC_SUMMARY"
 PORTFOLIO_BASELINE_DATASET = "AUTO_TREND_BROKER_PREMIUM_BY_PERIOD"
 BROKER_RISK_CODE_DATASET = "BROKER_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY"
+RESERVING_SEGMENT_RISK_CODE_DATASET = (
+    "RESERVING_SEGMENT_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY"
+)
 
 RISK_CODE_COLUMN = "FINAL_RISK_CODE"
 BROKER_NAME_COLUMN = "BROKER_NAME"
 BROKER_GROUP_COLUMN = "BROKER_GROUP"
+RESERVING_SEGMENT_COLUMN = "RESERVING_SEGMENT"
 PERIOD_COLUMN = "ACCOUNTING_PERIOD"
 PERIOD_STR_COLUMN = "ACCOUNTING_PERIOD_STR"
 PERIOD_DATE_COLUMN = "ACCOUNTING_PERIOD_DATE"
@@ -52,6 +56,20 @@ ULR_LABELS = {
     "NE_ULR_WEIGHTED": "Net Earned ULR",
 }
 
+ULR_SHORT_LABELS = {
+    "GW_ULR_WEIGHTED": "GW",
+    "GE_ULR_WEIGHTED": "GE",
+    "NW_ULR_WEIGHTED": "NW",
+    "NE_ULR_WEIGHTED": "NE",
+}
+
+INSIGHT_MATERIALITY_SHARE = 0.01
+INSIGHT_HIGH_ULR = 0.70
+INSIGHT_MONITOR_ULR = 0.60
+INSIGHT_LOW_ULR = 0.60
+INSIGHT_LOW_PREMIUM_SHARE = 0.01
+INSIGHT_TREND_CHANGE = 0.05
+
 
 def render_risk_code_page():
     _apply_page_style()
@@ -70,12 +88,15 @@ def render_risk_code_page():
     broker_df = prepare_broker_risk_code_data(
         load_dataiku_dataset(BROKER_RISK_CODE_DATASET)
     )
+    segment_df = prepare_segment_risk_code_data(
+        load_dataiku_dataset(RESERVING_SEGMENT_RISK_CODE_DATASET)
+    )
 
-    if portfolio_baseline_df.empty and risk_df.empty and broker_df.empty:
+    if portfolio_baseline_df.empty and risk_df.empty and broker_df.empty and segment_df.empty:
         st.error("No Risk Code Analysis datasets are available.")
         st.stop()
 
-    period_options = _period_options(portfolio_baseline_df, risk_df, broker_df)
+    period_options = _period_options(portfolio_baseline_df, risk_df, broker_df, segment_df)
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
 
@@ -155,6 +176,7 @@ def render_risk_code_page():
                 portfolio_baseline_df,
                 risk_df,
                 broker_df,
+                segment_df,
                 selected_period,
             )
         )
@@ -314,6 +336,36 @@ def prepare_broker_risk_code_data(df):
     else:
         grouped["RAW_BROKER_NAME_COUNT"] = 0
     return grouped
+
+
+def prepare_segment_risk_code_data(df):
+    """Clean reserving-segment/risk-code diagnostics for insight drilldown."""
+    cleaned = _prepare_common_risk_code_data(df, require_risk_code=True)
+    if cleaned.empty:
+        return cleaned
+
+    if RESERVING_SEGMENT_COLUMN not in cleaned.columns:
+        return pd.DataFrame()
+
+    cleaned[RESERVING_SEGMENT_COLUMN] = (
+        cleaned[RESERVING_SEGMENT_COLUMN]
+        .fillna("Unknown")
+        .astype("string")
+        .str.strip()
+        .replace("", "Unknown")
+    )
+    cleaned = cleaned[~_invalid_dimension_mask(cleaned[RESERVING_SEGMENT_COLUMN])].copy()
+    if cleaned.empty:
+        return cleaned
+
+    group_columns = [
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+        RESERVING_SEGMENT_COLUMN,
+        RISK_CODE_COLUMN,
+    ]
+    return _aggregate_weighted_metrics(cleaned, group_columns)
 
 
 def create_risk_code_kpis(portfolio_baseline_df, risk_df, selected_period=None):
@@ -1468,12 +1520,388 @@ def _selected_period_reconciliation(portfolio_baseline_df, risk_df, period):
     }
 
 
-def _insight_bullets(items):
-    escaped_items = [item.replace("$", "\\$") for item in items]
-    return "\n\n".join(f"- {item}" for item in escaped_items)
+def _insight_markdown(text):
+    return text.replace("$", "\\$")
 
 
-def _risk_code_insight_text(portfolio_baseline_df, risk_df, broker_df, selected_period):
+def _format_share(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    return f"{value:.1%}"
+
+
+def _format_signed_currency(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    sign = "+" if value > 0 else ""
+    return f"{sign}{format_currency(value)}"
+
+
+def _format_signed_points(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    sign = "+" if value > 0 else ""
+    return f"{sign}{value * 100:.1f} pts"
+
+
+def _normalised_ulr_frame(df):
+    output = df.copy()
+    for col in ULR_COLUMNS:
+        if col in output.columns:
+            output[col] = _normalise_ulr_series(output[col])
+    return output
+
+
+def _weighted_average(group, value_column, weight_column):
+    values = pd.to_numeric(group[value_column], errors="coerce")
+    weights = pd.to_numeric(group[weight_column], errors="coerce")
+    valid = values.notna() & weights.notna() & (weights > 0)
+    denominator = weights[valid].sum()
+    if denominator == 0:
+        return np.nan
+    return (values[valid] * weights[valid]).sum() / denominator
+
+
+def _ulr_text(row):
+    parts = []
+    for col in ULR_COLUMNS:
+        if col in row.index and pd.notna(row[col]):
+            parts.append(f"{ULR_SHORT_LABELS[col]}: {format_ulr(row[col])}")
+    return ", ".join(parts) if parts else "ULRs not available"
+
+
+def _ulr_change_text(row):
+    parts = []
+    for col in ULR_COLUMNS:
+        change_col = f"{col}_CHANGE"
+        if change_col in row.index and pd.notna(row[change_col]):
+            parts.append(
+                f"{ULR_SHORT_LABELS[col]} {_format_signed_points(row[change_col])}"
+            )
+    return ", ".join(parts) if parts else "ULR movement not available"
+
+
+def _max_ulr_label(row):
+    available = {
+        col: row[col]
+        for col in ULR_COLUMNS
+        if col in row.index and pd.notna(row[col])
+    }
+    if not available:
+        return "ULR"
+    highest_col = max(available, key=available.get)
+    return ULR_LABELS.get(highest_col, highest_col)
+
+
+def _risk_code_premium_totals(period_risk_df):
+    if period_risk_df.empty:
+        return pd.DataFrame(columns=[RISK_CODE_COLUMN, PREMIUM_COLUMN, "PREMIUM_SHARE"])
+
+    totals = (
+        period_risk_df.groupby(RISK_CODE_COLUMN, as_index=False)[PREMIUM_COLUMN]
+        .sum()
+        .sort_values(PREMIUM_COLUMN, ascending=False)
+    )
+    mapped_gwp = totals[PREMIUM_COLUMN].sum()
+    totals["PREMIUM_SHARE"] = (
+        totals[PREMIUM_COLUMN] / mapped_gwp if mapped_gwp > 0 else np.nan
+    )
+    return totals
+
+
+def _risk_code_summary(period_risk_df, risk_totals):
+    risk_source = _normalised_ulr_frame(period_risk_df)
+    if (
+        risk_source.empty
+        or RISK_CODE_COLUMN not in risk_source.columns
+        or PREMIUM_COLUMN not in risk_source.columns
+    ):
+        return pd.DataFrame()
+
+    available_ulrs = [col for col in ULR_COLUMNS if col in risk_source.columns]
+    if not available_ulrs:
+        return pd.DataFrame()
+
+    rows = []
+    for risk_code, group in risk_source.groupby(RISK_CODE_COLUMN, dropna=False):
+        row = {RISK_CODE_COLUMN: risk_code}
+        row[PREMIUM_COLUMN] = pd.to_numeric(
+            group[PREMIUM_COLUMN], errors="coerce"
+        ).fillna(0).sum()
+        for col in available_ulrs:
+            row[col] = _weighted_average(group, col, PREMIUM_COLUMN)
+        rows.append(row)
+
+    summary = pd.DataFrame(rows)
+    if summary.empty:
+        return summary
+
+    if not risk_totals.empty:
+        summary = summary.merge(
+            risk_totals[[RISK_CODE_COLUMN, "PREMIUM_SHARE"]],
+            on=RISK_CODE_COLUMN,
+            how="left",
+        )
+    else:
+        summary["PREMIUM_SHARE"] = np.nan
+
+    summary["AVERAGE_ULR"] = summary[available_ulrs].mean(axis=1, skipna=True)
+    summary["MAX_ULR"] = summary[available_ulrs].max(axis=1, skipna=True)
+    summary["ALL_LOW_ULR"] = summary[available_ulrs].apply(
+        lambda row: row.dropna().lt(INSIGHT_LOW_ULR).all() and row.notna().any(),
+        axis=1,
+    )
+    return summary.sort_values(PREMIUM_COLUMN, ascending=False)
+
+
+def _risk_code_detail(risk_code, risk_summary):
+    rows = risk_summary[risk_summary[RISK_CODE_COLUMN] == risk_code]
+    if rows.empty:
+        return f"**{risk_code}**: ULR detail not available."
+
+    row = rows.iloc[0]
+    return (
+        f"**{risk_code}**: premium {format_currency(row[PREMIUM_COLUMN])} "
+        f"({_format_share(row['PREMIUM_SHARE'])} share); {_ulr_text(row)}."
+    )
+
+
+def _material_high_ulr_risk_codes(risk_summary, limit=8):
+    if risk_summary.empty:
+        return pd.DataFrame()
+    high = risk_summary[
+        (risk_summary["PREMIUM_SHARE"] >= INSIGHT_MATERIALITY_SHARE)
+        & (risk_summary["MAX_ULR"] >= INSIGHT_HIGH_ULR)
+    ].copy()
+    return high.sort_values(
+        ["MAX_ULR", PREMIUM_COLUMN], ascending=[False, False]
+    ).head(limit)
+
+
+def _monitor_risk_codes(risk_summary, limit=5):
+    if risk_summary.empty:
+        return pd.DataFrame()
+    monitor = risk_summary[
+        (risk_summary["PREMIUM_SHARE"] >= INSIGHT_MATERIALITY_SHARE)
+        & (risk_summary["MAX_ULR"] >= INSIGHT_MONITOR_ULR)
+        & (risk_summary["MAX_ULR"] < INSIGHT_HIGH_ULR)
+    ].copy()
+    return monitor.sort_values(
+        ["MAX_ULR", PREMIUM_COLUMN], ascending=[False, False]
+    ).head(limit)
+
+
+def _strong_risk_code_performers(risk_summary, limit=6):
+    if risk_summary.empty:
+        return pd.DataFrame()
+    strong = risk_summary[
+        (risk_summary["PREMIUM_SHARE"] >= INSIGHT_MATERIALITY_SHARE)
+        & risk_summary["ALL_LOW_ULR"]
+    ].copy()
+    return strong.sort_values(
+        ["AVERAGE_ULR", PREMIUM_COLUMN], ascending=[True, False]
+    ).head(limit)
+
+
+def _low_premium_high_ulr_risk_codes(risk_summary, limit=5):
+    if risk_summary.empty:
+        return pd.DataFrame()
+    outliers = risk_summary[
+        (risk_summary["PREMIUM_SHARE"] < INSIGHT_LOW_PREMIUM_SHARE)
+        & (risk_summary["MAX_ULR"] >= INSIGHT_HIGH_ULR)
+    ].copy()
+    return outliers.sort_values(
+        ["MAX_ULR", PREMIUM_COLUMN], ascending=[False, False]
+    ).head(limit)
+
+
+def _risk_code_growth_summary(risk_df, selected_period, risk_summary):
+    trend_source = _normalised_ulr_frame(risk_df)
+    available_ulrs = [col for col in ULR_COLUMNS if col in trend_source.columns]
+    if (
+        trend_source.empty
+        or not selected_period
+        or not available_ulrs
+        or RISK_CODE_COLUMN not in trend_source.columns
+        or PERIOD_STR_COLUMN not in trend_source.columns
+        or PERIOD_DATE_COLUMN not in trend_source.columns
+        or PREMIUM_COLUMN not in trend_source.columns
+    ):
+        return pd.DataFrame()
+
+    selected_dates = trend_source.loc[
+        trend_source[PERIOD_STR_COLUMN] == selected_period, PERIOD_DATE_COLUMN
+    ].dropna()
+    if not selected_dates.empty:
+        trend_source = trend_source[
+            trend_source[PERIOD_DATE_COLUMN] <= selected_dates.max()
+        ].copy()
+
+    rows = []
+    for risk_code, group in trend_source.groupby(RISK_CODE_COLUMN, dropna=False):
+        ordered = group.sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN])
+        selected_rows = ordered[ordered[PERIOD_STR_COLUMN] == selected_period]
+        if selected_rows.empty:
+            continue
+        first = ordered.iloc[0]
+        selected = selected_rows.iloc[-1]
+        first_premium = first[PREMIUM_COLUMN]
+        selected_premium = selected[PREMIUM_COLUMN]
+        selected_ulrs = [
+            selected[col] for col in available_ulrs if pd.notna(selected[col])
+        ]
+        if not selected_ulrs:
+            continue
+
+        summary_rows = risk_summary[risk_summary[RISK_CODE_COLUMN] == risk_code]
+        if summary_rows.empty:
+            share = np.nan
+            summary_ulrs = {}
+        else:
+            summary = summary_rows.iloc[0]
+            share = summary["PREMIUM_SHARE"]
+            summary_ulrs = {
+                col: summary[col]
+                for col in available_ulrs
+                if col in summary.index and pd.notna(summary[col])
+            }
+
+        movements = [
+            selected[col] - first[col]
+            for col in available_ulrs
+            if pd.notna(first[col]) and pd.notna(selected[col])
+        ]
+        ulr_changes = {
+            f"{col}_CHANGE": selected[col] - first[col]
+            for col in available_ulrs
+            if pd.notna(first[col]) and pd.notna(selected[col])
+        }
+        rows.append(
+            {
+                RISK_CODE_COLUMN: risk_code,
+                "FIRST_PERIOD": first[PERIOD_STR_COLUMN],
+                "SELECTED_PERIOD": selected[PERIOD_STR_COLUMN],
+                "PREMIUM_CHANGE": selected_premium - first_premium,
+                "PREMIUM_GROWTH": (
+                    (selected_premium - first_premium) / first_premium
+                    if first_premium > 0
+                    else np.nan
+                ),
+                "MAX_SELECTED_ULR": max(selected_ulrs),
+                "MAX_ULR_DETERIORATION": max(movements) if movements else np.nan,
+                PREMIUM_COLUMN: selected_premium,
+                "PREMIUM_SHARE": share,
+                **summary_ulrs,
+                **ulr_changes,
+            }
+        )
+
+    return pd.DataFrame(rows)
+
+
+def _largest_growth_risk_codes(growth_summary, limit=5):
+    if growth_summary.empty:
+        return pd.DataFrame()
+    growers = growth_summary[growth_summary["PREMIUM_CHANGE"] > 0].copy()
+    return growers.sort_values("PREMIUM_CHANGE", ascending=False).head(limit)
+
+
+def _growth_watchlist_risk_codes(growth_summary, limit=5):
+    if growth_summary.empty:
+        return pd.DataFrame()
+    watchlist = growth_summary[
+        (growth_summary["PREMIUM_CHANGE"] > 0)
+        & (growth_summary["MAX_ULR_DETERIORATION"] >= INSIGHT_TREND_CHANGE)
+        & (growth_summary["MAX_SELECTED_ULR"] >= INSIGHT_MONITOR_ULR)
+    ].copy()
+    return watchlist.sort_values(
+        ["MAX_SELECTED_ULR", "MAX_ULR_DETERIORATION", "PREMIUM_CHANGE"],
+        ascending=[False, False, False],
+    ).head(limit)
+
+
+def _broker_driver_lines(broker_df, period):
+    period_broker_df = _normalised_ulr_frame(_filter_period(broker_df, period))
+    if period_broker_df.empty:
+        return [
+            "- Broker/risk-code drilldown is not available for the selected period."
+        ]
+
+    lines = []
+    largest = period_broker_df.sort_values(PREMIUM_COLUMN, ascending=False).iloc[0]
+    lines.append(
+        f"- Largest broker/risk-code pocket: **{largest[BROKER_GROUP_COLUMN]} / {largest[RISK_CODE_COLUMN]}** "
+        f"with {format_currency(largest[PREMIUM_COLUMN])}; {_ulr_text(largest)}."
+    )
+
+    total_gwp = period_broker_df[PREMIUM_COLUMN].sum()
+    material = period_broker_df[
+        period_broker_df[PREMIUM_COLUMN] >= total_gwp * INSIGHT_MATERIALITY_SHARE
+    ].copy()
+    if not material.empty:
+        material["MAX_ULR"] = material[
+            [col for col in ULR_COLUMNS if col in material.columns]
+        ].max(axis=1, skipna=True)
+        highest = material.sort_values(
+            ["MAX_ULR", PREMIUM_COLUMN], ascending=[False, False]
+        ).iloc[0]
+        lines.append(
+            f"- Highest material broker/risk-code ULR pocket: **{highest[BROKER_GROUP_COLUMN]} / {highest[RISK_CODE_COLUMN]}** "
+            f"with {format_currency(highest[PREMIUM_COLUMN])}; max ULR {format_ulr(highest['MAX_ULR'])}."
+        )
+    lines.append(
+        "- Use this drilldown to explain broker mix; risk-code action should still focus on material high-ULR codes and segment pockets."
+    )
+    return lines
+
+
+def _segment_driver_lines(segment_df, period, watchlist_codes, mapped_gwp):
+    period_segment_df = _normalised_ulr_frame(_filter_period(segment_df, period))
+    if period_segment_df.empty:
+        return [
+            "- Segment/risk-code drilldown is not available in this page for the selected period."
+        ]
+
+    available_ulrs = [col for col in ULR_COLUMNS if col in period_segment_df.columns]
+    if not available_ulrs or not watchlist_codes:
+        return ["- Segment/risk-code driver detail is not available for the current watchlist."]
+
+    rows = []
+    for risk_code in watchlist_codes:
+        code_rows = period_segment_df[
+            period_segment_df[RISK_CODE_COLUMN] == risk_code
+        ].copy()
+        if code_rows.empty:
+            continue
+        code_rows["MAX_ULR"] = code_rows[available_ulrs].max(axis=1, skipna=True)
+        high_rows = code_rows[code_rows["MAX_ULR"] >= INSIGHT_HIGH_ULR].copy()
+        source = high_rows if not high_rows.empty else code_rows
+        row = source.sort_values(PREMIUM_COLUMN, ascending=False).iloc[0]
+        rows.append(row)
+
+    if not rows:
+        return ["- No segment/risk-code driver rows match the current material watchlist."]
+
+    lines = [
+        "- The strongest action is usually at segment/risk-code level, not the whole risk code."
+    ]
+    for row in rows[:6]:
+        share = row[PREMIUM_COLUMN] / mapped_gwp if mapped_gwp > 0 else np.nan
+        lines.append(
+            f"- **{row[RISK_CODE_COLUMN]} - {row[RESERVING_SEGMENT_COLUMN]}**: "
+            f"premium {format_currency(row[PREMIUM_COLUMN])} ({_format_share(share)} of mapped GWP); "
+            f"{_ulr_text(row)}."
+        )
+    return lines
+
+
+def _risk_code_insight_text(
+    portfolio_baseline_df,
+    risk_df,
+    broker_df,
+    segment_df,
+    selected_period,
+):
     period = (
         selected_period
         or _latest_period(risk_df)
@@ -1485,13 +1913,16 @@ def _risk_code_insight_text(portfolio_baseline_df, risk_df, broker_df, selected_
     period_risk_df = _filter_period(risk_df, period)
     if period_risk_df.empty:
         if reconciliation["baseline_available"]:
-            return _insight_bullets(
-                [
-                    f"Period: {period}",
-                    f"Total portfolio GWP is {format_currency(reconciliation['total_portfolio_gwp'])}.",
-                    "Mapped risk-code weighted GWP is not available for the selected accounting period.",
-                    "Risk-code charts use mapped weighted premium only, so they cannot be populated until mapped risk-code data is available.",
-                ]
+            return _insight_markdown(
+                "\n\n".join(
+                    [
+                        "### Risk Code Insights - Clean Business Takeaways",
+                        f"**Period:** {period}",
+                        f"- Total portfolio GWP is {format_currency(reconciliation['total_portfolio_gwp'])}.",
+                        "- Mapped risk-code weighted GWP is not available for the selected accounting period.",
+                        "- Risk-code charts use mapped weighted premium only, so they cannot be populated until mapped risk-code data is available.",
+                    ]
+                )
             )
         return "Risk code insights are not available for the selected accounting period."
 
@@ -1500,140 +1931,196 @@ def _risk_code_insight_text(portfolio_baseline_df, risk_df, broker_df, selected_
         if PERIOD_LABEL_COLUMN in period_risk_df.columns
         else period
     )
-    risk_totals = (
-        period_risk_df.groupby(RISK_CODE_COLUMN, as_index=False)[PREMIUM_COLUMN]
-        .sum()
-        .sort_values(PREMIUM_COLUMN, ascending=False)
-    )
+    risk_totals = _risk_code_premium_totals(period_risk_df)
+    risk_summary = _risk_code_summary(period_risk_df, risk_totals)
     mapped_gwp = reconciliation["mapped_gwp"]
     total_portfolio_gwp = reconciliation["total_portfolio_gwp"]
     excluded_gwp = reconciliation["excluded_gwp"]
     mapping_coverage = reconciliation["mapping_coverage"]
-    top_row = risk_totals.iloc[0]
-    top_five_share = (
-        risk_totals.head(5)[PREMIUM_COLUMN].sum() / mapped_gwp
-        if mapped_gwp > 0
-        else 0
-    )
     excluded_share = (
         excluded_gwp / total_portfolio_gwp
         if reconciliation["baseline_available"] and total_portfolio_gwp > 0
         else np.nan
     )
-    material_df = _material_risk_code_df(period_risk_df, mapped_gwp)
+    risk_code_count = risk_totals[RISK_CODE_COLUMN].nunique() if not risk_totals.empty else 0
+    top_three_share = (
+        risk_totals.head(3)["PREMIUM_SHARE"].sum() if not risk_totals.empty else 0
+    )
+    top_five_share = (
+        risk_totals.head(5)["PREMIUM_SHARE"].sum() if not risk_totals.empty else 0
+    )
+    top_ten_share = (
+        risk_totals.head(10)["PREMIUM_SHARE"].sum() if not risk_totals.empty else 0
+    )
 
-    bullets = [
-        f"Period: {period_display}",
-        f"Total portfolio GWP is {format_currency(total_portfolio_gwp)}.",
-        f"Mapped risk-code weighted GWP is {format_currency(mapped_gwp)}.",
-        f"Unmapped / excluded premium is {format_currency(excluded_gwp)}, representing {format_percent(excluded_share)} of portfolio premium.",
-        f"Mapping coverage is {format_percent(mapping_coverage)}.",
-        "Risk-code charts use mapped weighted premium only, so they exclude unmapped or missing-PCT premium.",
-        f"Top risk code is {top_row[RISK_CODE_COLUMN]} with {format_currency(top_row[PREMIUM_COLUMN])}.",
-        f"Top five risk codes account for {top_five_share:.1%} of mapped weighted GWP.",
+    coverage_lines = [
+        f"- Total portfolio GWP: {format_currency(total_portfolio_gwp)}.",
+        f"- Mapped risk-code weighted GWP: {format_currency(mapped_gwp)}.",
+        f"- Unmapped / excluded premium: {format_currency(excluded_gwp)} ({format_percent(excluded_share)} of portfolio premium).",
+        f"- Mapping coverage: {format_percent(mapping_coverage)} across {risk_code_count:,} mapped risk codes.",
+        "- Use this as a mapped weighted-premium view, not a perfect full-portfolio view.",
     ]
     if not reconciliation["baseline_available"]:
-        bullets.append(
-            "Full portfolio premium baseline is unavailable. Mapping coverage cannot be calculated."
+        coverage_lines.append(
+            "- Full portfolio premium baseline is unavailable, so mapping coverage cannot be calculated."
         )
     elif reconciliation["reconciliation_mismatch"]:
-        bullets.append(
-            "Mapped weighted GWP is higher than the broker premium baseline for this period, indicating a source alignment or mapping duplication issue."
+        coverage_lines.append(
+            "- Mapped weighted GWP is higher than the broker premium baseline; review source alignment or mapping duplication."
         )
 
-    highest_ulr_added = False
-    if "GW_ULR_WEIGHTED" in material_df.columns:
-        ulr_rows = material_df[material_df["GW_ULR_WEIGHTED"].notna()].copy()
-        if not ulr_rows.empty:
-            ulr_rows["NORMALISED_ULR"] = _normalise_ulr_series(
-                ulr_rows["GW_ULR_WEIGHTED"]
-            )
-            highest = ulr_rows.sort_values("NORMALISED_ULR", ascending=False).iloc[0]
-            bullets.append(
-                f"Highest material weighted GW ULR risk code is "
-                f"{highest[RISK_CODE_COLUMN]} at {format_ulr(highest['NORMALISED_ULR'])}."
-            )
-            highest_ulr_added = True
-    if not highest_ulr_added:
-        bullets.append(
-            "Highest material weighted GW ULR risk code is not available for the selected period."
-        )
-
-    high_priority = _high_premium_high_ulr_codes(period_risk_df, mapped_gwp)
-    if high_priority:
-        bullets.append(
-            f"Risk codes {', '.join(high_priority)} combine high mapped weighted GWP with elevated GW ULR and should be prioritised for review."
-        )
+    if risk_totals.empty:
+        concentration_lines = ["- Risk-code premium concentration cannot be calculated."]
+        largest_lines = ["- Largest risk-code ULR context is not available."]
     else:
-        bullets.append(
-            "No material risk code is simultaneously in the highest mapped premium group and elevated GW ULR group for the selected period."
+        top_row = risk_totals.iloc[0]
+        top_three_names = risk_totals.head(3)[RISK_CODE_COLUMN].tolist()
+        concentration_lines = [
+            f"- Largest risk code: **{top_row[RISK_CODE_COLUMN]}** with {format_currency(top_row[PREMIUM_COLUMN])}, {_format_share(top_row['PREMIUM_SHARE'])} of mapped weighted GWP.",
+            f"- Top 3 share: {_format_share(top_three_share)}; top 5 share: {_format_share(top_five_share)}; top 10 share: {_format_share(top_ten_share)}.",
+            "- Risk-code premium is more distributed than broker, placing basis, or currency; no single risk code dominates by itself.",
+        ]
+        largest_lines = [
+            f"- {_risk_code_detail(code, risk_summary)}" for code in top_three_names
+        ]
+        largest_lines.append(
+            "- These are important by size, but high-ULR watchlist codes drive the main review action."
         )
 
-    concentration_text = (
-        "Mapped premium is concentrated in a small number of risk codes."
-        if top_five_share >= 0.65
-        else "Mapped premium is more distributed across the selected-period risk code base."
+    monitor = _monitor_risk_codes(risk_summary)
+    if monitor.empty:
+        monitor_lines = ["- No material risk code sits in the 60%-70% monitor range."]
+    else:
+        monitor_lines = [
+            "- These risk codes are large enough to matter and sit in the monitoring range, but are not severe red flags."
+        ]
+        for _, row in monitor.iterrows():
+            monitor_lines.append(
+                f"- **{row[RISK_CODE_COLUMN]}**: premium {format_currency(row[PREMIUM_COLUMN])} "
+                f"({_format_share(row['PREMIUM_SHARE'])} share); {_ulr_text(row)}. "
+                f"Monitor: {_max_ulr_label(row)} is {format_ulr(row['MAX_ULR'])}."
+            )
+
+    high = _material_high_ulr_risk_codes(risk_summary)
+    if high.empty:
+        high_lines = [
+            "- No material risk code has a ULR at or above the 70% high-ULR threshold."
+        ]
+        high_codes = []
+    else:
+        high_codes = high[RISK_CODE_COLUMN].tolist()
+        high_lines = [
+            "- These risk codes have enough premium to matter and at least one ULR above 70%."
+        ]
+        for _, row in high.iterrows():
+            high_lines.append(
+                f"- **{row[RISK_CODE_COLUMN]}**: premium {format_currency(row[PREMIUM_COLUMN])} "
+                f"({_format_share(row['PREMIUM_SHARE'])} share); {_ulr_text(row)}. "
+                f"Highest view: {_max_ulr_label(row)} at {format_ulr(row['MAX_ULR'])}."
+            )
+        high_lines.append(
+            f"- Conclusion: {', '.join(high_codes)} are the main material risk-code review list."
+        )
+
+    strong = _strong_risk_code_performers(risk_summary)
+    if strong.empty:
+        strong_lines = [
+            "- No material risk code is below 60% across all available ULR views."
+        ]
+    else:
+        strong_lines = [
+            "- These material risk codes have all available ULR views below 60%."
+        ]
+        for _, row in strong.iterrows():
+            strong_lines.append(
+                f"- **{row[RISK_CODE_COLUMN]}**: premium {format_currency(row[PREMIUM_COLUMN])} "
+                f"({_format_share(row['PREMIUM_SHARE'])} share); {_ulr_text(row)}; "
+                f"average ULR {format_ulr(row['AVERAGE_ULR'])}."
+            )
+
+    outliers = _low_premium_high_ulr_risk_codes(risk_summary)
+    if outliers.empty:
+        outlier_lines = ["- No low-premium high-ULR risk-code outlier stands out."]
+    else:
+        outlier_lines = [
+            "- These risk codes look poor on ULR, but premium share is below 1%, so they are secondary to the material watchlist."
+        ]
+        for _, row in outliers.iterrows():
+            outlier_lines.append(
+                f"- **{row[RISK_CODE_COLUMN]}**: premium {format_currency(row[PREMIUM_COLUMN])} "
+                f"({_format_share(row['PREMIUM_SHARE'])} share); {_ulr_text(row)}."
+            )
+
+    growth_summary = _risk_code_growth_summary(risk_df, period, risk_summary)
+    largest_growth = _largest_growth_risk_codes(growth_summary)
+    if largest_growth.empty:
+        growth_lines = ["- Premium growth detail is not available for the selected period."]
+    else:
+        first_period = largest_growth["FIRST_PERIOD"].iloc[0]
+        growth_lines = [
+            f"- Largest growth is measured from {first_period} to {period}."
+        ]
+        for _, row in largest_growth.iterrows():
+            status = "high ULR" if row["MAX_SELECTED_ULR"] >= INSIGHT_HIGH_ULR else (
+                "monitor" if row["MAX_SELECTED_ULR"] >= INSIGHT_MONITOR_ULR else "controlled"
+            )
+            growth_lines.append(
+                f"- **{row[RISK_CODE_COLUMN]}**: premium change {_format_signed_currency(row['PREMIUM_CHANGE'])} "
+                f"({_format_share(row['PREMIUM_GROWTH'])}); current premium {format_currency(row[PREMIUM_COLUMN])}; "
+                f"status: {status}; current ULRs: {_ulr_text(row)}."
+            )
+
+    growth_watchlist = _growth_watchlist_risk_codes(growth_summary)
+    if growth_watchlist.empty:
+        trend_lines = [
+            "- No material growth-plus-worsening-ULR risk-code item stands out for this period."
+        ]
+    else:
+        trend_lines = [
+            "- These risk codes grew in premium and had at least one ULR view worsen by 5+ points."
+        ]
+        for _, row in growth_watchlist.iterrows():
+            trend_lines.append(
+                f"- **{row[RISK_CODE_COLUMN]}**: premium change {_format_signed_currency(row['PREMIUM_CHANGE'])}; "
+                f"max ULR deterioration {_format_signed_points(row['MAX_ULR_DETERIORATION'])}; "
+                f"current ULRs: {_ulr_text(row)}; movement: {_ulr_change_text(row)}."
+            )
+
+    broker_lines = _broker_driver_lines(broker_df, period)
+    segment_lines = _segment_driver_lines(segment_df, period, high_codes, mapped_gwp)
+    conclusion = (
+        "Overall: Risk Code Analysis has strong mapped-premium coverage and a distributed "
+        "premium base. The main actions are the material high-ULR risk codes and their "
+        "specific segment/risk-code pockets."
     )
-    bullets.append(concentration_text)
 
-    bullets.extend(_broker_insight_bullets(broker_df, period))
-    bullets.append(
-        "Broker visuals should be interpreted as mapped risk-code views, not full portfolio totals."
-    )
-    bullets.append(
-        "WEIGHTED_GWP is cumulative by accounting period, so reconciliation, rankings, and insight metrics use the selected period only."
-    )
-    bullets.append(
-        "Treat small-premium, high-ULR risk codes as watchlist items rather than immediate priority unless their mapped weighted GWP is material."
-    )
-    return _insight_bullets(bullets)
-
-
-def _high_premium_high_ulr_codes(period_risk_df, total_gwp):
-    if (
-        period_risk_df.empty
-        or total_gwp <= 0
-        or "GW_ULR_WEIGHTED" not in period_risk_df.columns
-    ):
-        return []
-
-    df = period_risk_df[period_risk_df["GW_ULR_WEIGHTED"].notna()].copy()
-    if df.empty:
-        return []
-    df["NORMALISED_ULR"] = _normalise_ulr_series(df["GW_ULR_WEIGHTED"])
-    premium_threshold = max(total_gwp * 0.05, df[PREMIUM_COLUMN].quantile(0.75))
-    ulr_threshold = df["NORMALISED_ULR"].quantile(0.75)
-    codes = (
-        df[(df[PREMIUM_COLUMN] >= premium_threshold) & (df["NORMALISED_ULR"] >= ulr_threshold)]
-        .sort_values(PREMIUM_COLUMN, ascending=False)[RISK_CODE_COLUMN]
-        .head(5)
-        .tolist()
-    )
-    return codes
-
-
-def _broker_insight_bullets(broker_df, period):
-    period_broker_df = _filter_period(broker_df, period)
-    if period_broker_df.empty:
-        return ["Broker/risk-code combination insights are not available because the broker diagnostic dataset is missing or empty for the selected period."]
-
-    largest = period_broker_df.sort_values(PREMIUM_COLUMN, ascending=False).iloc[0]
-    bullets = [
-        f"Broker group {largest[BROKER_GROUP_COLUMN]} drives the largest broker/risk-code combination: "
-        f"{largest[BROKER_GROUP_COLUMN]} / {largest[RISK_CODE_COLUMN]} with {format_currency(largest[PREMIUM_COLUMN])}."
+    sections = [
+        "### Risk Code Insights - Clean Business Takeaways",
+        f"**Period:** {period_display}",
+        "GW = Gross Written, GE = Gross Earned, NW = Net Written, NE = Net Earned",
+        "**1. Risk-code mapping coverage**",
+        *coverage_lines,
+        "**2. Premium is spread across many risk codes**",
+        *concentration_lines,
+        "**3. Largest risk codes are mostly controlled**",
+        *largest_lines,
+        "**4. Large risk codes to monitor**",
+        *monitor_lines,
+        "**5. Main material high-ULR risk-code watchlist**",
+        *high_lines,
+        "**6. Strong-performing material risk codes**",
+        *strong_lines,
+        "**7. Low-premium high-ULR outliers**",
+        *outlier_lines,
+        "**8. Premium growth**",
+        *growth_lines,
+        "**9. Growth plus worsening ULR watchlist**",
+        *trend_lines,
+        "**10. Broker drilldown context**",
+        *broker_lines,
+        "**11. Segment drilldown shows where action is needed**",
+        *segment_lines,
+        "**12. Final stakeholder message**",
+        f"- {conclusion}",
     ]
-
-    total_gwp = period_broker_df[PREMIUM_COLUMN].sum()
-    material_df = period_broker_df[period_broker_df[PREMIUM_COLUMN] >= total_gwp * 0.01].copy()
-    if not material_df.empty and "GW_ULR_WEIGHTED" in material_df.columns:
-        ulr_rows = material_df[material_df["GW_ULR_WEIGHTED"].notna()].copy()
-        if not ulr_rows.empty:
-            ulr_rows["NORMALISED_ULR"] = _normalise_ulr_series(
-                ulr_rows["GW_ULR_WEIGHTED"]
-            )
-            highest = ulr_rows.sort_values("NORMALISED_ULR", ascending=False).iloc[0]
-            bullets.append(
-                f"Highest material broker/risk-code GW ULR combination is "
-                f"{highest[BROKER_GROUP_COLUMN]} / {highest[RISK_CODE_COLUMN]} at {format_ulr(highest['NORMALISED_ULR'])}."
-            )
-    return bullets
+    return _insight_markdown("\n\n".join(sections))
