@@ -11,6 +11,7 @@ RISK_COUNTRY_DATASET = "RISK_COUNTRY_PREMIUM_LR_ANALYSIS"
 
 COUNTRY_COLUMN = "COUNTRY"
 RISK_COUNTRY_COLUMN = "RISK_COUNTRY"
+RESERVING_SEGMENT_COLUMN = "RESERVING_SEGMENT"
 PERIOD_COLUMN = "ACCOUNTING_PERIOD"
 PERIOD_STR_COLUMN = "ACCOUNTING_PERIOD_STR"
 PERIOD_DATE_COLUMN = "ACCOUNTING_PERIOD_DATE"
@@ -106,6 +107,15 @@ def prepare_country_premium_data(df):
 
     cleaned[COUNTRY_COLUMN] = cleaned[COUNTRY_COLUMN].astype("string").str.strip()
     cleaned.loc[is_unknown_country(cleaned[COUNTRY_COLUMN]), COUNTRY_COLUMN] = "Unknown"
+
+    if RESERVING_SEGMENT_COLUMN in cleaned.columns:
+        cleaned[RESERVING_SEGMENT_COLUMN] = (
+            cleaned[RESERVING_SEGMENT_COLUMN].astype("string").str.strip()
+        )
+        cleaned.loc[
+            is_unknown_value(cleaned[RESERVING_SEGMENT_COLUMN]),
+            RESERVING_SEGMENT_COLUMN,
+        ] = "Unknown"
 
     if "CURRENCY" in cleaned.columns:
         cleaned["CURRENCY"] = cleaned["CURRENCY"].astype("string").str.strip().str.upper()
@@ -792,17 +802,36 @@ def render_country_page():
     risk_df = prepare_risk_country_data(
         clean_accounting_period(load_dataiku_dataset(RISK_COUNTRY_DATASET))
     )
-    known_premium_df = _known_country_df(premium_df)
-    known_lr_df = _known_country_df(lr_df)
 
     if premium_df.empty and lr_df.empty and risk_df.empty:
         st.stop()
 
-    period_options = _period_options(premium_df, lr_df, risk_df)
+    st.sidebar.header("Country Filters")
+
+    reserving_segment_options = _reserving_segment_options(premium_df)
+    selected_reserving_segment = None
+    if reserving_segment_options:
+        selected_reserving_segment = st.sidebar.selectbox(
+            "Reserving segment",
+            options=["All reserving segments", *reserving_segment_options],
+            index=0,
+        )
+        if selected_reserving_segment == "All reserving segments":
+            selected_reserving_segment = None
+
+    filtered_premium_df = _filter_reserving_segment(
+        premium_df, selected_reserving_segment
+    )
+    known_premium_df = _known_country_df(filtered_premium_df)
+    known_lr_df = _known_country_df(lr_df)
+
+    if selected_reserving_segment:
+        period_options = _period_options(filtered_premium_df)
+    else:
+        period_options = _period_options(filtered_premium_df, lr_df, risk_df)
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
 
-    st.sidebar.header("Country Filters")
     top_n = st.sidebar.slider("Top N countries", min_value=5, max_value=25, value=10)
 
     selected_period = latest_period
@@ -835,7 +864,7 @@ def render_country_page():
 
     with st.container():
         st.subheader("Key Metrics")
-        create_kpis(premium_df, lr_df, selected_period)
+        create_kpis(filtered_premium_df, lr_df, selected_period)
 
     with st.container():
         st.subheader("Premium Ranking Over Time")
@@ -881,7 +910,14 @@ def render_country_page():
 
     with st.container():
         st.subheader("Country Insights")
-        st.info(_country_insight_text(premium_df, lr_df, selected_period))
+        st.info(
+            _country_insight_text(
+                filtered_premium_df,
+                lr_df,
+                selected_period,
+                selected_reserving_segment,
+            )
+        )
         country_manual_notes = st.text_area(
             "Add country notes",
             value="",
@@ -1021,6 +1057,10 @@ def _standardise_country_column(df):
 
 
 def is_unknown_country(series):
+    return is_unknown_value(series)
+
+
+def is_unknown_value(series):
     return (
         series.astype("string")
         .fillna("")
@@ -1036,6 +1076,32 @@ def _known_country_df(df):
     if df.empty or COUNTRY_COLUMN not in df.columns:
         return df.copy()
     return df[~is_unknown_country(df[COUNTRY_COLUMN])].copy()
+
+
+def _reserving_segment_options(df):
+    if df.empty or RESERVING_SEGMENT_COLUMN not in df.columns:
+        return []
+    segments = (
+        df[RESERVING_SEGMENT_COLUMN]
+        .astype("string")
+        .str.strip()
+        .replace("", pd.NA)
+        .dropna()
+        .drop_duplicates()
+        .sort_values()
+        .tolist()
+    )
+    return segments
+
+
+def _filter_reserving_segment(df, reserving_segment):
+    if (
+        df.empty
+        or not reserving_segment
+        or RESERVING_SEGMENT_COLUMN not in df.columns
+    ):
+        return df.copy()
+    return df[df[RESERVING_SEGMENT_COLUMN] == reserving_segment].copy()
 
 
 def _missing_columns(df, required_columns):
@@ -1358,7 +1424,9 @@ def _insight_bullets(items):
     return "\n\n".join(f"- {item}" for item in escaped_items)
 
 
-def _country_insight_text(premium_df, lr_df, selected_period):
+def _country_insight_text(
+    premium_df, lr_df, selected_period, selected_reserving_segment=None
+):
     period = selected_period or _latest_period(premium_df)
     period_premium_df = _filter_period(premium_df, period)
     period_lr_df = _filter_period(lr_df, period)
@@ -1438,6 +1506,11 @@ def _country_insight_text(premium_df, lr_df, selected_period):
     return _insight_bullets(
         [
             f"Period: {period_display}",
+            (
+                f"Reserving segment: {selected_reserving_segment}"
+                if selected_reserving_segment
+                else "Reserving segment: All reserving segments"
+            ),
             (
                 f"Total portfolio premium: {format_premium(total_premium)} "
                 "including records where country is missing"
