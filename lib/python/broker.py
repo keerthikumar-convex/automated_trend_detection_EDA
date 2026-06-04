@@ -36,6 +36,19 @@ ULR_LABELS = {
     "WEIGHTED_NE_ULR": "Net Earned ULR",
 }
 
+ULR_SHORT_LABELS = {
+    "WEIGHTED_GW_ULR": "GW",
+    "WEIGHTED_GE_ULR": "GE",
+    "WEIGHTED_NW_ULR": "NW",
+    "WEIGHTED_NE_ULR": "NE",
+}
+
+INSIGHT_MATERIALITY_SHARE = 0.01
+INSIGHT_HIGH_ULR = 0.70
+INSIGHT_LOW_ULR = 0.60
+INSIGHT_VERY_HIGH_ULR = 1.00
+INSIGHT_LOW_PREMIUM_SHARE = 0.005
+
 BROKER_RULES = [
     ("Others / Unknown", [r"^OTHERS?$", r"^UNKNOWN$", r"NOT AVAILABLE"]),
     ("Direct Non Bureau", [r"^DIRECT NON BUREAU$", r"DIRECT SCOR FRONTED BUSINESS"]),
@@ -1402,9 +1415,275 @@ def _period_options(*dfs):
     return list(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_LABEL_COLUMN]))
 
 
-def _insight_bullets(items):
-    escaped_items = [item.replace("$", "\\$") for item in items]
-    return "\n\n".join(f"- {item}" for item in escaped_items)
+def _insight_markdown(text):
+    return text.replace("$", "\\$")
+
+
+def _format_share(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    return f"{value:.1%}"
+
+
+def _normalised_ulr_frame(df):
+    output = df.copy()
+    for col in ULR_COLUMNS:
+        if col in output.columns:
+            output[col] = _normalise_ulr_series(output[col])
+    return output
+
+
+def _weighted_average(group, value_column, weight_column):
+    values = pd.to_numeric(group[value_column], errors="coerce")
+    weights = pd.to_numeric(group[weight_column], errors="coerce")
+    valid = values.notna() & weights.notna() & (weights > 0)
+    denominator = weights[valid].sum()
+    if denominator == 0:
+        return np.nan
+    return (values[valid] * weights[valid]).sum() / denominator
+
+
+def _ulr_text(row):
+    parts = []
+    for col in ULR_COLUMNS:
+        if col in row.index and pd.notna(row[col]):
+            parts.append(f"{ULR_SHORT_LABELS[col]}: {format_ulr(row[col])}")
+    return ", ".join(parts) if parts else "ULRs not available"
+
+
+def _max_ulr_label(row):
+    available = {
+        col: row[col]
+        for col in ULR_COLUMNS
+        if col in row.index and pd.notna(row[col])
+    }
+    if not available:
+        return "ULR"
+    highest_col = max(available, key=available.get)
+    return ULR_LABELS.get(highest_col, highest_col)
+
+
+def _broker_premium_totals(period_premium_df):
+    if period_premium_df.empty:
+        return pd.DataFrame(
+            columns=[BROKER_GROUP_COLUMN, PREMIUM_COLUMN, "PREMIUM_SHARE"]
+        )
+
+    totals = (
+        period_premium_df.groupby(BROKER_GROUP_COLUMN, as_index=False)[PREMIUM_COLUMN]
+        .sum()
+        .sort_values(PREMIUM_COLUMN, ascending=False)
+    )
+    total_premium = totals[PREMIUM_COLUMN].sum()
+    totals["PREMIUM_SHARE"] = (
+        totals[PREMIUM_COLUMN] / total_premium if total_premium > 0 else np.nan
+    )
+    return totals
+
+
+def _broker_lr_summary(period_lr_df, premium_totals):
+    broker_lr = _normalised_ulr_frame(period_lr_df)
+    if (
+        broker_lr.empty
+        or BROKER_GROUP_COLUMN not in broker_lr.columns
+        or LR_PREMIUM_COLUMN not in broker_lr.columns
+    ):
+        return pd.DataFrame()
+
+    available_ulrs = [col for col in ULR_COLUMNS if col in broker_lr.columns]
+    if not available_ulrs:
+        return pd.DataFrame()
+
+    rows = []
+    for broker, group in broker_lr.groupby(BROKER_GROUP_COLUMN, dropna=False):
+        row = {BROKER_GROUP_COLUMN: broker}
+        row[LR_PREMIUM_COLUMN] = pd.to_numeric(
+            group[LR_PREMIUM_COLUMN], errors="coerce"
+        ).fillna(0).sum()
+        row[POLICY_COUNT_COLUMN] = (
+            pd.to_numeric(group[POLICY_COUNT_COLUMN], errors="coerce").fillna(0).sum()
+            if POLICY_COUNT_COLUMN in group.columns
+            else 0
+        )
+        row[ROW_COUNT_COLUMN] = (
+            pd.to_numeric(group[ROW_COUNT_COLUMN], errors="coerce").fillna(0).sum()
+            if ROW_COUNT_COLUMN in group.columns
+            else 0
+        )
+        for col in available_ulrs:
+            row[col] = _weighted_average(group, col, LR_PREMIUM_COLUMN)
+        rows.append(row)
+
+    summary = pd.DataFrame(rows)
+    if summary.empty:
+        return summary
+
+    if not premium_totals.empty:
+        summary = summary.merge(
+            premium_totals[[BROKER_GROUP_COLUMN, PREMIUM_COLUMN, "PREMIUM_SHARE"]],
+            on=BROKER_GROUP_COLUMN,
+            how="left",
+        )
+    else:
+        summary[PREMIUM_COLUMN] = np.nan
+        summary["PREMIUM_SHARE"] = np.nan
+
+    lr_total = summary[LR_PREMIUM_COLUMN].sum()
+    summary["DISPLAY_PREMIUM"] = summary[PREMIUM_COLUMN].fillna(summary[LR_PREMIUM_COLUMN])
+    fallback_share = (
+        summary["DISPLAY_PREMIUM"] / lr_total if lr_total > 0 else np.nan
+    )
+    summary["DISPLAY_SHARE"] = summary["PREMIUM_SHARE"].fillna(fallback_share)
+    summary["AVERAGE_ULR"] = summary[available_ulrs].mean(axis=1, skipna=True)
+    summary["MAX_ULR"] = summary[available_ulrs].max(axis=1, skipna=True)
+    summary["HIGH_ULR_COUNT"] = (summary[available_ulrs] >= INSIGHT_HIGH_ULR).sum(axis=1)
+    summary["ALL_LOW_ULR"] = summary[available_ulrs].apply(
+        lambda row: row.dropna().lt(INSIGHT_LOW_ULR).all() and row.notna().any(),
+        axis=1,
+    )
+    return summary
+
+
+def _broker_detail(broker, broker_summary):
+    rows = broker_summary[broker_summary[BROKER_GROUP_COLUMN] == broker]
+    if rows.empty:
+        return f"**{broker}**: ULR detail not available."
+
+    row = rows.iloc[0]
+    return (
+        f"**{broker}**: premium {format_currency(row['DISPLAY_PREMIUM'])} "
+        f"({_format_share(row['DISPLAY_SHARE'])} share); {_ulr_text(row)}."
+    )
+
+
+def _material_broker_watchlist(broker_summary, limit=5):
+    if broker_summary.empty:
+        return pd.DataFrame()
+    watchlist = broker_summary[
+        (broker_summary["DISPLAY_SHARE"] >= INSIGHT_MATERIALITY_SHARE)
+        & (broker_summary["MAX_ULR"] >= INSIGHT_HIGH_ULR)
+    ].copy()
+    return watchlist.sort_values(
+        ["HIGH_ULR_COUNT", "MAX_ULR", "DISPLAY_PREMIUM"],
+        ascending=[False, False, False],
+    ).head(limit)
+
+
+def _strong_broker_performers(broker_summary, limit=5):
+    if broker_summary.empty:
+        return pd.DataFrame()
+    strong = broker_summary[
+        (broker_summary["DISPLAY_SHARE"] >= INSIGHT_MATERIALITY_SHARE)
+        & broker_summary["ALL_LOW_ULR"]
+    ].copy()
+    return strong.sort_values(
+        ["AVERAGE_ULR", "DISPLAY_PREMIUM"], ascending=[True, False]
+    ).head(limit)
+
+
+def _low_premium_broker_outliers(broker_summary, limit=5):
+    if broker_summary.empty:
+        return pd.DataFrame()
+    outliers = broker_summary[
+        (broker_summary["DISPLAY_SHARE"] < INSIGHT_LOW_PREMIUM_SHARE)
+        & (broker_summary["MAX_ULR"] >= INSIGHT_VERY_HIGH_ULR)
+    ].copy()
+    return outliers.sort_values(
+        ["MAX_ULR", "DISPLAY_PREMIUM"], ascending=[False, False]
+    ).head(limit)
+
+
+def _highest_ulr_brokers(broker_summary):
+    if broker_summary.empty:
+        return []
+
+    lines = []
+    for col in ULR_COLUMNS:
+        if col not in broker_summary.columns:
+            continue
+        rows = broker_summary[
+            broker_summary[col].notna() & (broker_summary["DISPLAY_PREMIUM"] > 0)
+        ].copy()
+        if rows.empty:
+            continue
+        row = rows.sort_values([col, "DISPLAY_PREMIUM"], ascending=[False, False]).iloc[0]
+        lines.append(
+            f"- Highest {ULR_LABELS.get(col, col)}: **{row[BROKER_GROUP_COLUMN]}** "
+            f"at {format_ulr(row[col])}, premium {format_currency(row['DISPLAY_PREMIUM'])}."
+        )
+    return lines or ["- Highest broker ULR views are not available for this period."]
+
+
+def _broker_trend_summary(lr_df, selected_period, broker_summary, limit=3):
+    trend_source = _normalised_ulr_frame(lr_df)
+    available_ulrs = [col for col in ULR_COLUMNS if col in trend_source.columns]
+    if (
+        trend_source.empty
+        or not selected_period
+        or not available_ulrs
+        or BROKER_GROUP_COLUMN not in trend_source.columns
+        or PERIOD_STR_COLUMN not in trend_source.columns
+        or PERIOD_DATE_COLUMN not in trend_source.columns
+        or LR_PREMIUM_COLUMN not in trend_source.columns
+    ):
+        return pd.DataFrame()
+
+    selected_dates = trend_source.loc[
+        trend_source[PERIOD_STR_COLUMN] == selected_period, PERIOD_DATE_COLUMN
+    ].dropna()
+    if not selected_dates.empty:
+        trend_source = trend_source[
+            trend_source[PERIOD_DATE_COLUMN] <= selected_dates.max()
+        ].copy()
+
+    rows = []
+    for broker, group in trend_source.groupby(BROKER_GROUP_COLUMN, dropna=False):
+        ordered = group.sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN])
+        selected_rows = ordered[ordered[PERIOD_STR_COLUMN] == selected_period]
+        if selected_rows.empty:
+            continue
+        first = ordered.iloc[0]
+        selected = selected_rows.iloc[-1]
+        first_premium = first[LR_PREMIUM_COLUMN]
+        selected_premium = selected[LR_PREMIUM_COLUMN]
+        movements = [
+            selected[col] - first[col]
+            for col in available_ulrs
+            if pd.notna(first[col]) and pd.notna(selected[col])
+        ]
+        selected_ulrs = [
+            selected[col] for col in available_ulrs if pd.notna(selected[col])
+        ]
+        if not selected_ulrs:
+            continue
+        summary_rows = broker_summary[broker_summary[BROKER_GROUP_COLUMN] == broker]
+        display_share = (
+            summary_rows.iloc[0]["DISPLAY_SHARE"] if not summary_rows.empty else np.nan
+        )
+        rows.append(
+            {
+                BROKER_GROUP_COLUMN: broker,
+                "FIRST_PERIOD": first[PERIOD_STR_COLUMN],
+                "SELECTED_PERIOD": selected[PERIOD_STR_COLUMN],
+                "PREMIUM_CHANGE": selected_premium - first_premium,
+                "MAX_SELECTED_ULR": max(selected_ulrs),
+                "MAX_ULR_DETERIORATION": max(movements) if movements else np.nan,
+                "DISPLAY_PREMIUM": selected_premium,
+                "DISPLAY_SHARE": display_share,
+            }
+        )
+
+    if not rows:
+        return pd.DataFrame()
+
+    trends = pd.DataFrame(rows)
+    trends = trends[
+        (trends["PREMIUM_CHANGE"] > 0)
+        & (trends["MAX_SELECTED_ULR"] >= INSIGHT_HIGH_ULR)
+    ].copy()
+    return trends.sort_values(
+        ["MAX_SELECTED_ULR", "PREMIUM_CHANGE"], ascending=[False, False]
+    ).head(limit)
 
 
 def _broker_insight_text(premium_df, lr_df, selected_period):
@@ -1420,67 +1699,166 @@ def _broker_insight_text(premium_df, lr_df, selected_period):
         if PERIOD_LABEL_COLUMN in period_premium_df.columns
         else period
     )
-    broker_totals = (
-        period_premium_df.groupby(BROKER_GROUP_COLUMN, as_index=False)[PREMIUM_COLUMN]
-        .sum()
-        .sort_values(PREMIUM_COLUMN, ascending=False)
+
+    broker_totals = _broker_premium_totals(period_premium_df)
+    broker_summary = _broker_lr_summary(period_lr_df, broker_totals)
+    total_premium = (
+        broker_totals[PREMIUM_COLUMN].sum() if not broker_totals.empty else 0
     )
-    top_row = broker_totals.iloc[0]
-    top_broker = top_row[BROKER_GROUP_COLUMN]
-    top_premium = top_row[PREMIUM_COLUMN]
-    total_premium = broker_totals[PREMIUM_COLUMN].sum()
+    broker_count = (
+        broker_totals[BROKER_GROUP_COLUMN].nunique()
+        if not broker_totals.empty
+        else 0
+    )
+    top_three_share = (
+        broker_totals.head(3)["PREMIUM_SHARE"].sum()
+        if not broker_totals.empty
+        else 0
+    )
     top_five_share = (
-        broker_totals.head(5)[PREMIUM_COLUMN].sum() / total_premium
-        if total_premium > 0
+        broker_totals.head(5)["PREMIUM_SHARE"].sum()
+        if not broker_totals.empty
+        else 0
+    )
+    top_ten_share = (
+        broker_totals.head(10)["PREMIUM_SHARE"].sum()
+        if not broker_totals.empty
         else 0
     )
 
-    highest_ulr_text = "Highest weighted GW ULR: not available for the selected period"
-    if not period_lr_df.empty and "WEIGHTED_GW_ULR" in period_lr_df.columns:
-        ulr_rows = period_lr_df[
-            (period_lr_df[LR_PREMIUM_COLUMN] > 0)
-            & period_lr_df["WEIGHTED_GW_ULR"].notna()
-        ].copy()
-        if not ulr_rows.empty:
-            ulr_rows["WEIGHTED_GW_ULR_NORMALISED"] = _normalise_ulr_series(
-                ulr_rows["WEIGHTED_GW_ULR"]
+    if broker_totals.empty:
+        concentration_lines = [
+            "- Broker premium concentration cannot be calculated for this period."
+        ]
+        largest_lines = ["- Largest-broker ULR detail is not available."]
+    else:
+        top_row = broker_totals.iloc[0]
+        top_broker = top_row[BROKER_GROUP_COLUMN]
+        concentration_lines = [
+            f"- Total broker premium for {period_display}: {format_currency(total_premium)}.",
+            f"- Number of broker groups: {broker_count:,}.",
+            f"- Largest broker group: **{top_broker}** with {format_currency(top_row[PREMIUM_COLUMN])}, {_format_share(top_row['PREMIUM_SHARE'])} of premium.",
+            f"- Top 3 share: {_format_share(top_three_share)}; top 5 share: {_format_share(top_five_share)}; top 10 share: {_format_share(top_ten_share)}.",
+        ]
+        if top_five_share >= 0.70:
+            concentration_lines.append(
+                "- Premium is highly concentrated across the largest broker groups."
             )
-            highest = ulr_rows.sort_values(
-                "WEIGHTED_GW_ULR_NORMALISED", ascending=False
-            ).iloc[0]
-            highest_ulr_text = (
-                f"Highest weighted GW ULR: {highest[BROKER_GROUP_COLUMN]} "
-                f"at {format_ulr(highest['WEIGHTED_GW_ULR_NORMALISED'])}"
+        elif top_five_share >= 0.50:
+            concentration_lines.append(
+                "- Premium is moderately concentrated across the largest broker groups."
+            )
+        else:
+            concentration_lines.append(
+                "- Premium is less concentrated across the largest broker groups."
             )
 
-    if top_five_share >= 0.70:
-        concentration_interpretation = (
-            "premium is highly concentrated across the largest broker groups"
+        largest_lines = [
+            f"- {_broker_detail(broker, broker_summary)}"
+            for broker in broker_totals.head(3)[BROKER_GROUP_COLUMN].tolist()
+        ]
+        largest_lines.append(
+            "- These are important because of premium size, but the main review list is driven by material premium plus elevated ULR."
         )
-    elif top_five_share >= 0.50:
-        concentration_interpretation = (
-            "premium is moderately concentrated across the largest broker groups"
+
+    watchlist = _material_broker_watchlist(broker_summary)
+    if not watchlist.empty:
+        watchlist_lines = [
+            "- These broker groups have enough premium to matter and at least one ULR at or above the watchlist threshold."
+        ]
+        for _, row in watchlist.iterrows():
+            watchlist_lines.append(
+                f"- **{row[BROKER_GROUP_COLUMN]}**: premium {format_currency(row['DISPLAY_PREMIUM'])} "
+                f"({_format_share(row['DISPLAY_SHARE'])} share); {_ulr_text(row)}. "
+                f"Highest view: {_max_ulr_label(row)} at {format_ulr(row['MAX_ULR'])}."
+            )
+        watchlist_lines.append(
+            f"- Conclusion: {', '.join(watchlist[BROKER_GROUP_COLUMN].tolist())} are the main material broker review list."
         )
     else:
-        concentration_interpretation = (
-            "premium is less concentrated across the largest broker groups"
-        )
-
-    return _insight_bullets(
-        [
-            f"Period: {period_display}",
-            (
-                f"Largest broker group by premium: {top_broker} "
-                f"with {format_currency(top_premium)}"
-            ),
-            highest_ulr_text,
-            (
-                f"Top five broker group share: {top_five_share:.1%} of premium, "
-                f"suggesting {concentration_interpretation}"
-            ),
-            (
-                "Smaller broker groups may show more volatile ULRs because individual "
-                "movements have a larger proportional effect"
-            ),
+        watchlist_lines = [
+            "- No material broker group has a ULR at or above the watchlist threshold for this period."
         ]
-    )
+
+    strong = _strong_broker_performers(broker_summary)
+    if not strong.empty:
+        strong_lines = [
+            "- These material broker groups are below the good-performance threshold across all available ULR views."
+        ]
+        for _, row in strong.iterrows():
+            strong_lines.append(
+                f"- **{row[BROKER_GROUP_COLUMN]}**: premium {format_currency(row['DISPLAY_PREMIUM'])} "
+                f"({_format_share(row['DISPLAY_SHARE'])} share); {_ulr_text(row)}."
+            )
+    else:
+        strong_lines = [
+            "- No material broker group is below the good-performance threshold across all available ULR views."
+        ]
+
+    outliers = _low_premium_broker_outliers(broker_summary)
+    if not outliers.empty:
+        outlier_lines = [
+            "- These broker groups show very high ULR, but premium share is small, so treat them as volatility or data-review items before prioritising."
+        ]
+        for _, row in outliers.iterrows():
+            outlier_lines.append(
+                f"- **{row[BROKER_GROUP_COLUMN]}**: premium {format_currency(row['DISPLAY_PREMIUM'])} "
+                f"({_format_share(row['DISPLAY_SHARE'])} share); {_ulr_text(row)}."
+            )
+    else:
+        outlier_lines = [
+            "- No low-premium broker group has very high ULR for this period."
+        ]
+
+    highest_ulr_lines = _highest_ulr_brokers(broker_summary)
+
+    trends = _broker_trend_summary(lr_df, period, broker_summary)
+    if not trends.empty:
+        trend_lines = [
+            "- These broker groups are growing while current ULR is elevated."
+        ]
+        for _, row in trends.iterrows():
+            trend_lines.append(
+                f"- **{row[BROKER_GROUP_COLUMN]}**: premium change {format_currency(row['PREMIUM_CHANGE'])}; "
+                f"selected premium {format_currency(row['DISPLAY_PREMIUM'])}; "
+                f"max selected ULR {format_ulr(row['MAX_SELECTED_ULR'])}."
+            )
+    else:
+        trend_lines = [
+            "- No broker group is both growing and above the elevated ULR threshold for this period."
+        ]
+
+    unknown_share = 0
+    if not broker_totals.empty:
+        unknown_premium = broker_totals.loc[
+            broker_totals[BROKER_GROUP_COLUMN] == "Others / Unknown",
+            PREMIUM_COLUMN,
+        ].sum()
+        unknown_share = unknown_premium / total_premium if total_premium > 0 else 0
+    data_quality_lines = [
+        f"- Others / Unknown broker premium share: {_format_share(unknown_share)}.",
+        "- Smaller broker groups may show volatile ULRs because individual movements have a larger proportional effect.",
+        "- Raw broker-name mapping audit requires source-level broker-name rows; this app insight uses the cleaned broker-group data loaded for the page.",
+    ]
+
+    sections = [
+        "### Broker Insights - Clean Business Takeaways",
+        f"**Period:** {period_display}",
+        "**1. Broker premium concentration**",
+        *concentration_lines,
+        "**2. Largest brokers and ULR context**",
+        *largest_lines,
+        "**3. Main material broker watchlist**",
+        *watchlist_lines,
+        "**4. Strong broker performers**",
+        *strong_lines,
+        "**5. Low-premium high-ULR outliers**",
+        *outlier_lines,
+        "**6. Highest ULR views**",
+        *highest_ulr_lines,
+        "**7. Broker trend warnings**",
+        *trend_lines,
+        "**8. Data-quality caveats**",
+        *data_quality_lines,
+    ]
+    return _insight_markdown("\n\n".join(sections))
