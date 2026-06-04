@@ -111,12 +111,12 @@ def render_reserve_segment_page():
         if col in segment_risk_code_df.columns
         and segment_risk_code_df[col].notna().any()
     ]
-    selected_ulr_label = None
+    selected_ulr_labels = []
     if available_ulr_labels:
-        selected_ulr_label = st.sidebar.selectbox(
-            "Matrix ULR type",
+        selected_ulr_labels = st.sidebar.multiselect(
+            "Matrix ULR types",
             options=available_ulr_labels,
-            index=0,
+            default=available_ulr_labels,
         )
 
     with st.container():
@@ -144,7 +144,7 @@ def render_reserve_segment_page():
             segment_risk_code_df,
             top_n_matrix_segments,
             top_n_risk_codes,
-            selected_ulr_label,
+            selected_ulr_labels,
             selected_period,
         )
         if matrix_fig:
@@ -486,19 +486,20 @@ def plot_segment_risk_code_matrix(
     segment_risk_code_df,
     top_n_segments,
     top_n_risk_codes,
-    selected_ulr_label,
+    selected_ulr_labels,
     selected_period=None,
 ):
-    """Create the animated reserving segment x risk code ULR matrix."""
+    """Create the animated faceted reserving segment x risk code ULR matrix."""
     if segment_risk_code_df.empty:
         st.warning("No segment/risk-code data is available for the diagnostic matrix.")
         return None
 
-    ulr_column = _selected_ulr_column(segment_risk_code_df, selected_ulr_label)
-    if not ulr_column:
-        st.warning("No weighted ULR column is available for the diagnostic matrix.")
+    selected_ulr_columns = _selected_ulr_columns(
+        segment_risk_code_df, selected_ulr_labels
+    )
+    if not selected_ulr_columns:
+        st.warning("Select at least one ULR type to display in the diagnostic matrix.")
         return None
-    ulr_label = ULR_LABELS.get(ulr_column, ulr_column)
 
     latest_df = _filter_period(segment_risk_code_df, selected_period)
     if latest_df.empty:
@@ -516,21 +517,10 @@ def plot_segment_risk_code_matrix(
     df = segment_risk_code_df[
         segment_risk_code_df[RESERVING_SEGMENT_COLUMN].isin(top_segments)
         & segment_risk_code_df[RISK_CODE_COLUMN].isin(top_risk_codes)
-        & segment_risk_code_df[ulr_column].notna()
     ].copy()
     if df.empty:
         st.warning("No segment/risk-code rows are available for the selected filters.")
         return None
-
-    df["WEIGHTED_ULR"] = _normalise_ulr_series(df[ulr_column])
-    df["WEIGHTED_ULR_PCT"] = df["WEIGHTED_ULR"] * 100
-    df[PREMIUM_BN_COLUMN] = df[PREMIUM_COLUMN] / 1_000_000_000
-    df["WEIGHTED_GWP_LABEL"] = df[PREMIUM_COLUMN].map(format_currency)
-    df["SEGMENT_RISK_CODE_KEY"] = (
-        df[RESERVING_SEGMENT_COLUMN].astype(str)
-        + " | "
-        + df[RISK_CODE_COLUMN].astype(str)
-    )
 
     segment_order = (
         latest_df[latest_df[RESERVING_SEGMENT_COLUMN].isin(top_segments)]
@@ -548,41 +538,59 @@ def plot_segment_risk_code_matrix(
         .index
         .tolist()
     )
-    period_order = _period_lookup_frame(df)[PERIOD_STR_COLUMN].tolist()
+    long_df = _segment_risk_code_ulr_long_df(df, selected_ulr_columns)
+    if long_df.empty:
+        st.warning("No loss ratio data is available for the selected ULR filters.")
+        return None
+
+    period_order = _period_lookup_frame(long_df)[PERIOD_STR_COLUMN].tolist()
+    facet_rows = int(np.ceil(len(selected_ulr_columns) / 2))
+    chart_height = _segment_risk_code_matrix_height(
+        len(risk_code_order), facet_rows
+    )
 
     fig = px.scatter(
-        df.sort_values(
-            [PERIOD_DATE_COLUMN, RESERVING_SEGMENT_COLUMN, RISK_CODE_COLUMN]
+        long_df.sort_values(
+            [
+                PERIOD_DATE_COLUMN,
+                "ULR_TYPE",
+                RESERVING_SEGMENT_COLUMN,
+                RISK_CODE_COLUMN,
+            ]
         ),
         x=RESERVING_SEGMENT_COLUMN,
         y=RISK_CODE_COLUMN,
+        facet_col="ULR_TYPE",
+        facet_col_wrap=2,
         animation_frame=PERIOD_STR_COLUMN,
-        animation_group="SEGMENT_RISK_CODE_KEY",
+        animation_group="SEGMENT_RISK_CODE_ULR_KEY",
         size=PREMIUM_COLUMN,
         color="WEIGHTED_ULR_PCT",
         color_continuous_scale="RdYlGn_r",
-        size_max=58,
+        size_max=54,
         hover_name=RESERVING_SEGMENT_COLUMN,
         hover_data={
             RISK_CODE_COLUMN: True,
             PERIOD_LABEL_COLUMN: True,
+            "ULR_TYPE": True,
             "WEIGHTED_GWP_LABEL": True,
             "WEIGHTED_ULR_PCT": ":.2f",
             POLICY_COUNT_COLUMN: ":,.0f",
             ROW_COUNT_COLUMN: ":,.0f",
             BROKER_COUNT_COLUMN: ":,.0f",
-            "SEGMENT_RISK_CODE_KEY": False,
+            "SEGMENT_RISK_CODE_ULR_KEY": False,
             PREMIUM_COLUMN: False,
         },
         category_orders={
             RESERVING_SEGMENT_COLUMN: segment_order,
             RISK_CODE_COLUMN: risk_code_order,
+            "ULR_TYPE": [ULR_LABELS[col] for col in selected_ulr_columns],
             PERIOD_STR_COLUMN: period_order,
         },
-        title=f"Reserving Segment x Risk Code Diagnostic Matrix by {ulr_label} Over Time",
+        title="Reserving Segment x Risk Code Diagnostic Matrix by Weighted ULR Over Time",
     )
     fig.update_layout(
-        height=max(820, len(risk_code_order) * 48),
+        height=chart_height,
         template="plotly_white",
         title_font=dict(size=18, color="#000000"),
         xaxis_title="Reserving Segment",
@@ -590,32 +598,42 @@ def plot_segment_risk_code_matrix(
         font=dict(size=14, color="#000000"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
-        margin=dict(l=190, r=130, t=105, b=260),
+        margin=dict(l=210, r=130, t=110, b=285),
     )
     fig.update_coloraxes(
         colorbar=dict(
-            title=dict(text=f"{ulr_label} (%)", font=dict(size=14, color="#000000")),
+            title=dict(text="Weighted ULR (%)", font=dict(size=14, color="#000000")),
             tickfont=dict(size=13, color="#000000"),
         )
     )
-    fig.update_xaxes(
-        categoryorder="array",
-        categoryarray=segment_order,
-        tickangle=45,
-        automargin=True,
-        showgrid=True,
-        gridcolor="#e5e7eb",
-        title_font=dict(size=15, color="#000000"),
-        tickfont=dict(size=13, color="#000000"),
+    fig.for_each_xaxis(
+        lambda axis: axis.update(
+            categoryorder="array",
+            categoryarray=segment_order,
+            tickangle=45,
+            automargin=True,
+            showgrid=True,
+            gridcolor="#e5e7eb",
+            title_font=dict(size=15, color="#000000"),
+            tickfont=dict(size=12, color="#000000"),
+        )
     )
-    fig.update_yaxes(
-        categoryorder="array",
-        categoryarray=risk_code_order,
-        automargin=True,
-        showgrid=True,
-        gridcolor="#e5e7eb",
-        title_font=dict(size=15, color="#000000"),
-        tickfont=dict(size=13, color="#000000"),
+    fig.for_each_yaxis(
+        lambda axis: axis.update(
+            categoryorder="array",
+            categoryarray=risk_code_order,
+            automargin=True,
+            showgrid=True,
+            gridcolor="#e5e7eb",
+            title_font=dict(size=15, color="#000000"),
+            tickfont=dict(size=13, color="#000000"),
+        )
+    )
+    fig.for_each_annotation(
+        lambda annotation: annotation.update(
+            text=annotation.text.split("=")[-1],
+            font=dict(size=14, color="#000000"),
+        )
     )
     if fig.layout.updatemenus:
         fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = 900
@@ -1076,17 +1094,63 @@ def _aggregate_weighted_metrics(df, group_columns):
     )
 
 
-def _selected_ulr_column(df, selected_ulr_label):
+def _segment_risk_code_ulr_long_df(df, selected_ulr_columns):
+    id_vars = [
+        RESERVING_SEGMENT_COLUMN,
+        RISK_CODE_COLUMN,
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+        PREMIUM_COLUMN,
+        PREMIUM_BN_COLUMN,
+        "WEIGHTED_GWP_LABEL",
+        POLICY_COUNT_COLUMN,
+        ROW_COUNT_COLUMN,
+        BROKER_COUNT_COLUMN,
+    ]
+    long_df = df.melt(
+        id_vars=id_vars,
+        value_vars=selected_ulr_columns,
+        var_name="ULR_TYPE",
+        value_name="WEIGHTED_ULR",
+    )
+    long_df["ULR_TYPE"] = long_df["ULR_TYPE"].map(ULR_LABELS).fillna(
+        long_df["ULR_TYPE"]
+    )
+    long_df = long_df.dropna(subset=["WEIGHTED_ULR"])
+    if long_df.empty:
+        return long_df
+    long_df["WEIGHTED_ULR"] = _normalise_ulr_series(long_df["WEIGHTED_ULR"])
+    long_df["WEIGHTED_ULR_PCT"] = long_df["WEIGHTED_ULR"] * 100
+    long_df["SEGMENT_RISK_CODE_ULR_KEY"] = (
+        long_df[RESERVING_SEGMENT_COLUMN].astype(str)
+        + " | "
+        + long_df[RISK_CODE_COLUMN].astype(str)
+        + " | "
+        + long_df["ULR_TYPE"].astype(str)
+    )
+    return long_df.sort_values(
+        [PERIOD_DATE_COLUMN, "ULR_TYPE", RESERVING_SEGMENT_COLUMN, RISK_CODE_COLUMN]
+    )
+
+
+def _selected_ulr_columns(df, selected_ulr_labels):
     available = [
         col for col in ULR_COLUMNS if col in df.columns and df[col].notna().any()
     ]
     if not available:
-        return None
-    if selected_ulr_label:
-        for col in available:
-            if ULR_LABELS.get(col, col) == selected_ulr_label:
-                return col
-    return available[0]
+        return []
+    selected_labels = selected_ulr_labels or [ULR_LABELS[col] for col in available]
+    return [
+        col
+        for col in available
+        if ULR_LABELS.get(col, col) in selected_labels
+    ]
+
+
+def _segment_risk_code_matrix_height(risk_code_count, facet_rows):
+    row_height = max(560, risk_code_count * 34 + 250)
+    return min(max(facet_rows * row_height + 180, 900), 2400)
 
 
 def _top_segments_for_period(df, top_n, selected_period=None):
