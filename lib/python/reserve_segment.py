@@ -548,7 +548,7 @@ def plot_segment_risk_code_matrix(
     chart_height = _segment_risk_code_matrix_height(
         len(risk_code_order), facet_rows
     )
-    segment_tick_text = _wrapped_tick_labels(segment_order, max_line_chars=13)
+    segment_tick_text = _wrapped_tick_labels(segment_order, max_line_chars=11)
 
     fig = px.scatter(
         long_df.sort_values(
@@ -599,12 +599,12 @@ def plot_segment_risk_code_matrix(
         font=dict(size=14, color="#000000"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
-        margin=dict(l=210, r=135, t=110, b=390),
+        margin=dict(l=210, r=135, t=110, b=215),
     )
     fig.add_annotation(
         text="Reserving Segment",
         x=0.5,
-        y=-0.16,
+        y=-0.085,
         xref="paper",
         yref="paper",
         showarrow=False,
@@ -623,7 +623,7 @@ def plot_segment_risk_code_matrix(
             tickmode="array",
             tickvals=segment_order,
             ticktext=segment_tick_text,
-            tickangle=35,
+            tickangle=0,
             automargin=True,
             showgrid=True,
             gridcolor="#e5e7eb",
@@ -649,7 +649,7 @@ def plot_segment_risk_code_matrix(
         )
     )
     if fig.layout.updatemenus:
-        fig.layout.updatemenus[0].y = -0.25
+        fig.layout.updatemenus[0].y = -0.16
         fig.layout.updatemenus[0].x = 0.03
         fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = 900
         fig.layout.updatemenus[0].buttons[0].args[1]["transition"]["duration"] = 400
@@ -661,8 +661,8 @@ def plot_segment_risk_code_matrix(
         fig.layout.sliders[0].font = {"size": 12, "color": "#000000"}
         fig.layout.sliders[0].x = 0.12
         fig.layout.sliders[0].len = 0.82
-        fig.layout.sliders[0].y = -0.28
-        fig.layout.sliders[0].pad = {"t": 95, "b": 10}
+        fig.layout.sliders[0].y = -0.18
+        fig.layout.sliders[0].pad = {"t": 48, "b": 6}
     return fig
 
 
