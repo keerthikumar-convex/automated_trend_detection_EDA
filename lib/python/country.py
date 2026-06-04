@@ -1841,15 +1841,12 @@ def _missing_ulr_lines(country_summary):
     if missing.empty:
         return ["- No country has missing ULR rows for the selected period."]
 
-    country_names = ", ".join(missing[COUNTRY_COLUMN].head(5).tolist())
-    extra_count = max(len(missing) - 5, 0)
-    if extra_count:
-        country_names = f"{country_names} and {extra_count} more"
-
+    country_names = ", ".join(missing[COUNTRY_COLUMN].tolist())
     total_missing = missing["NULL_ULR_ROW_COUNT_TOTAL"].sum()
     return [
         f"- Countries affected by missing ULR data: {country_names}.",
-        f"- These rows should be treated as data-quality review items before final underwriting conclusions; visible missing ULR row count in this list is {total_missing:,.0f}.",
+        f"- Missing ULR count across those countries is {total_missing:,.0f}, summed across GW, GE, NW, and NE null counts. A source row can be counted more than once if more than one ULR field is missing.",
+        "- Treat these as data-quality review items before final underwriting conclusions.",
     ]
 
 
