@@ -10,14 +10,10 @@ from broker import standardise_broker_name
 RISK_CODE_DATASET = "RISK_CODE_ULR_DIAGNOSTIC_SUMMARY"
 PORTFOLIO_BASELINE_DATASET = "AUTO_TREND_BROKER_PREMIUM_BY_PERIOD"
 BROKER_RISK_CODE_DATASET = "BROKER_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY"
-RESERVING_SEGMENT_RISK_CODE_DATASET = (
-    "RESERVING_SEGMENT_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY"
-)
 
 RISK_CODE_COLUMN = "FINAL_RISK_CODE"
 BROKER_NAME_COLUMN = "BROKER_NAME"
 BROKER_GROUP_COLUMN = "BROKER_GROUP"
-RESERVING_SEGMENT_COLUMN = "RESERVING_SEGMENT"
 PERIOD_COLUMN = "ACCOUNTING_PERIOD"
 PERIOD_STR_COLUMN = "ACCOUNTING_PERIOD_STR"
 PERIOD_DATE_COLUMN = "ACCOUNTING_PERIOD_DATE"
@@ -63,7 +59,7 @@ def render_risk_code_page():
     st.title("Risk Code Analysis")
     st.caption(
         "Monitor risk-code-level premium concentration, weighted ULR behaviour, "
-        "broker drivers, and reserving segment mix over accounting periods."
+        "and broker drivers over accounting periods."
     )
 
     portfolio_baseline_df = prepare_portfolio_baseline_data(
@@ -74,22 +70,12 @@ def render_risk_code_page():
     broker_df = prepare_broker_risk_code_data(
         load_dataiku_dataset(BROKER_RISK_CODE_DATASET)
     )
-    reserving_df = prepare_reserving_segment_risk_code_data(
-        load_dataiku_dataset(RESERVING_SEGMENT_RISK_CODE_DATASET)
-    )
 
-    if (
-        portfolio_baseline_df.empty
-        and risk_df.empty
-        and broker_df.empty
-        and reserving_df.empty
-    ):
+    if portfolio_baseline_df.empty and risk_df.empty and broker_df.empty:
         st.error("No Risk Code Analysis datasets are available.")
         st.stop()
 
-    period_options = _period_options(
-        portfolio_baseline_df, risk_df, broker_df, reserving_df
-    )
+    period_options = _period_options(portfolio_baseline_df, risk_df, broker_df)
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
 
@@ -99,9 +85,6 @@ def render_risk_code_page():
     )
     top_n_broker_groups = st.sidebar.slider(
         "Top N broker groups", min_value=3, max_value=20, value=7
-    )
-    top_n_reserving_segments = st.sidebar.slider(
-        "Top N reserving segments", min_value=3, max_value=25, value=10
     )
 
     selected_period = latest_period
@@ -127,8 +110,6 @@ def render_risk_code_page():
         create_risk_code_kpis(
             portfolio_baseline_df,
             risk_df,
-            broker_df,
-            reserving_df,
             selected_period,
         )
 
@@ -168,25 +149,12 @@ def render_risk_code_page():
         )
 
     with st.container():
-        st.subheader("Reserving Segment Premium Split by Risk Code")
-        reserving_fig = plot_reserving_segment_premium_split(
-            reserving_df,
-            top_n_reserving_segments,
-            top_n_risk_codes,
-            selected_period,
-        )
-        if reserving_fig:
-            st.plotly_chart(reserving_fig, use_container_width=True)
-        st.caption("Shows the risk-code composition of the largest reserving segments.")
-
-    with st.container():
         st.subheader("Risk Code Insights")
         st.info(
             _risk_code_insight_text(
                 portfolio_baseline_df,
                 risk_df,
                 broker_df,
-                reserving_df,
                 selected_period,
             )
         )
@@ -348,38 +316,7 @@ def prepare_broker_risk_code_data(df):
     return grouped
 
 
-def prepare_reserving_segment_risk_code_data(df):
-    """Clean reserving-segment/risk-code diagnostics for stacked bars."""
-    cleaned = _prepare_common_risk_code_data(df, require_risk_code=True)
-    if cleaned.empty:
-        return cleaned
-
-    if RESERVING_SEGMENT_COLUMN not in cleaned.columns:
-        st.warning(
-            f"{RESERVING_SEGMENT_RISK_CODE_DATASET} is missing {RESERVING_SEGMENT_COLUMN}; reserving segment chart is unavailable."
-        )
-        return pd.DataFrame()
-
-    cleaned[RESERVING_SEGMENT_COLUMN] = (
-        cleaned[RESERVING_SEGMENT_COLUMN]
-        .fillna("Unknown")
-        .astype("string")
-        .str.strip()
-        .replace("", "Unknown")
-    )
-    group_columns = [
-        PERIOD_STR_COLUMN,
-        PERIOD_DATE_COLUMN,
-        PERIOD_LABEL_COLUMN,
-        RESERVING_SEGMENT_COLUMN,
-        RISK_CODE_COLUMN,
-    ]
-    return _aggregate_weighted_metrics(cleaned, group_columns)
-
-
-def create_risk_code_kpis(
-    portfolio_baseline_df, risk_df, broker_df, reserving_df, selected_period=None
-):
+def create_risk_code_kpis(portfolio_baseline_df, risk_df, selected_period=None):
     """Render selected-period KPI cards without summing cumulative periods."""
     period = (
         selected_period
@@ -831,97 +768,6 @@ def plot_broker_risk_code_matrix(
             "font": {"size": 15, "color": "#1f2937"},
         }
         fig.layout.sliders[0].pad = {"t": 60}
-    return fig
-
-
-def plot_reserving_segment_premium_split(
-    reserving_df, top_n_reserving_segments, top_n_risk_codes, selected_period=None
-):
-    """Create selected-period stacked horizontal bars by reserving segment."""
-    if reserving_df.empty:
-        st.warning("No reserving segment/risk-code data is available.")
-        return None
-
-    period = selected_period or _latest_period(reserving_df)
-    period_df = _filter_period(reserving_df, period)
-    if period_df.empty:
-        st.warning("No reserving segment data is available for the selected period.")
-        return None
-
-    top_segments = (
-        period_df.groupby(RESERVING_SEGMENT_COLUMN)[PREMIUM_COLUMN]
-        .sum()
-        .sort_values(ascending=False)
-        .head(top_n_reserving_segments)
-        .index
-        .tolist()
-    )
-    top_risk_codes = (
-        period_df.groupby(RISK_CODE_COLUMN)[PREMIUM_COLUMN]
-        .sum()
-        .sort_values(ascending=False)
-        .head(top_n_risk_codes)
-        .index
-        .tolist()
-    )
-    chart_df = period_df[period_df[RESERVING_SEGMENT_COLUMN].isin(top_segments)].copy()
-    if chart_df.empty:
-        return None
-
-    chart_df["RISK_CODE_DISPLAY"] = np.where(
-        chart_df[RISK_CODE_COLUMN].isin(top_risk_codes),
-        chart_df[RISK_CODE_COLUMN],
-        "Other Risk Codes",
-    )
-    chart_df = (
-        chart_df.groupby(
-            [RESERVING_SEGMENT_COLUMN, "RISK_CODE_DISPLAY", PERIOD_LABEL_COLUMN],
-            dropna=False,
-            as_index=False,
-        )[PREMIUM_COLUMN]
-        .sum()
-        .copy()
-    )
-    chart_df[PREMIUM_BN_COLUMN] = chart_df[PREMIUM_COLUMN] / 1_000_000_000
-    chart_df["WEIGHTED_GWP_LABEL"] = chart_df[PREMIUM_COLUMN].map(format_currency)
-
-    segment_order = (
-        chart_df.groupby(RESERVING_SEGMENT_COLUMN)[PREMIUM_COLUMN]
-        .sum()
-        .sort_values(ascending=True)
-        .index
-        .tolist()
-    )
-
-    fig = px.bar(
-        chart_df,
-        x=PREMIUM_BN_COLUMN,
-        y=RESERVING_SEGMENT_COLUMN,
-        color="RISK_CODE_DISPLAY",
-        orientation="h",
-        hover_name="RISK_CODE_DISPLAY",
-        hover_data={
-            RESERVING_SEGMENT_COLUMN: True,
-            "WEIGHTED_GWP_LABEL": True,
-            PREMIUM_BN_COLUMN: ":.2f",
-            PREMIUM_COLUMN: False,
-        },
-        category_orders={RESERVING_SEGMENT_COLUMN: segment_order},
-        title="Reserving Segment Premium Split by Risk Code",
-    )
-    fig.update_layout(
-        template="plotly_white",
-        height=max(560, len(segment_order) * 48),
-        xaxis_title="Weighted GWP ($bn)",
-        yaxis_title="Reserving Segment",
-        legend_title="Risk Code",
-        font=dict(size=13, color="#111827"),
-        plot_bgcolor="#f8fafc",
-        paper_bgcolor="white",
-        margin=dict(l=260, r=90, t=90, b=80),
-    )
-    fig.update_xaxes(showgrid=True, gridcolor="#e5e7eb", zeroline=False)
-    fig.update_yaxes(categoryorder="array", categoryarray=segment_order, automargin=True)
     return fig
 
 
@@ -1608,9 +1454,7 @@ def _insight_bullets(items):
     return "\n\n".join(f"- {item}" for item in escaped_items)
 
 
-def _risk_code_insight_text(
-    portfolio_baseline_df, risk_df, broker_df, reserving_df, selected_period
-):
+def _risk_code_insight_text(portfolio_baseline_df, risk_df, broker_df, selected_period):
     period = (
         selected_period
         or _latest_period(risk_df)
@@ -1713,12 +1557,9 @@ def _risk_code_insight_text(
     )
     bullets.append(concentration_text)
 
-    broker_bullets = _broker_insight_bullets(broker_df, period)
-    reserving_bullets = _reserving_insight_bullets(reserving_df, period)
-    bullets.extend(broker_bullets)
-    bullets.extend(reserving_bullets)
+    bullets.extend(_broker_insight_bullets(broker_df, period))
     bullets.append(
-        "Broker and reserving segment visuals should be interpreted as mapped risk-code views, not full portfolio totals."
+        "Broker visuals should be interpreted as mapped risk-code views, not full portfolio totals."
     )
     bullets.append(
         "WEIGHTED_GWP is cumulative by accounting period, so reconciliation, rankings, and insight metrics use the selected period only."
@@ -1777,47 +1618,3 @@ def _broker_insight_bullets(broker_df, period):
                 f"{highest[BROKER_GROUP_COLUMN]} / {highest[RISK_CODE_COLUMN]} at {format_ulr(highest['NORMALISED_ULR'])}."
             )
     return bullets
-
-
-def _reserving_insight_bullets(reserving_df, period):
-    period_reserving_df = _filter_period(reserving_df, period)
-    if period_reserving_df.empty:
-        return ["Reserving segment insights are not available because the reserving segment dataset is missing or empty for the selected period."]
-
-    segment_totals = (
-        period_reserving_df.groupby(RESERVING_SEGMENT_COLUMN, as_index=False)[PREMIUM_COLUMN]
-        .sum()
-        .sort_values(PREMIUM_COLUMN, ascending=False)
-    )
-    largest_segment = segment_totals.iloc[0]
-
-    segment_risk_totals = (
-        period_reserving_df.groupby(
-            [RESERVING_SEGMENT_COLUMN, RISK_CODE_COLUMN],
-            as_index=False,
-        )[PREMIUM_COLUMN]
-        .sum()
-    )
-    segment_risk_totals = segment_risk_totals.merge(
-        segment_totals.rename(columns={PREMIUM_COLUMN: "SEGMENT_TOTAL"}),
-        on=RESERVING_SEGMENT_COLUMN,
-        how="left",
-    )
-    segment_risk_totals["SHARE"] = (
-        segment_risk_totals[PREMIUM_COLUMN]
-        / segment_risk_totals["SEGMENT_TOTAL"].replace({0: np.nan})
-    )
-    top_segment_driver = (
-        segment_risk_totals[
-            segment_risk_totals[RESERVING_SEGMENT_COLUMN]
-            == largest_segment[RESERVING_SEGMENT_COLUMN]
-        ]
-        .sort_values(PREMIUM_COLUMN, ascending=False)
-        .iloc[0]
-    )
-    most_concentrated = segment_risk_totals.sort_values("SHARE", ascending=False).iloc[0]
-
-    return [
-        f"Reserving segment {largest_segment[RESERVING_SEGMENT_COLUMN]} has the largest weighted GWP at {format_currency(largest_segment[PREMIUM_COLUMN])}, mainly driven by risk code {top_segment_driver[RISK_CODE_COLUMN]}.",
-        f"Most concentrated reserving segment is {most_concentrated[RESERVING_SEGMENT_COLUMN]}, where risk code {most_concentrated[RISK_CODE_COLUMN]} represents {most_concentrated['SHARE']:.1%} of segment weighted GWP.",
-    ]
