@@ -548,6 +548,7 @@ def plot_segment_risk_code_matrix(
     chart_height = _segment_risk_code_matrix_height(
         len(risk_code_order), facet_rows
     )
+    segment_tick_text = _wrapped_tick_labels(segment_order, max_line_chars=13)
 
     fig = px.scatter(
         long_df.sort_values(
@@ -593,12 +594,21 @@ def plot_segment_risk_code_matrix(
         height=chart_height,
         template="plotly_white",
         title_font=dict(size=18, color="#000000"),
-        xaxis_title="Reserving Segment",
+        xaxis_title="",
         yaxis_title="Final Risk Code",
         font=dict(size=14, color="#000000"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
-        margin=dict(l=210, r=130, t=110, b=285),
+        margin=dict(l=210, r=135, t=110, b=390),
+    )
+    fig.add_annotation(
+        text="Reserving Segment",
+        x=0.5,
+        y=-0.16,
+        xref="paper",
+        yref="paper",
+        showarrow=False,
+        font=dict(size=15, color="#000000"),
     )
     fig.update_coloraxes(
         colorbar=dict(
@@ -610,12 +620,15 @@ def plot_segment_risk_code_matrix(
         lambda axis: axis.update(
             categoryorder="array",
             categoryarray=segment_order,
-            tickangle=45,
+            tickmode="array",
+            tickvals=segment_order,
+            ticktext=segment_tick_text,
+            tickangle=35,
             automargin=True,
             showgrid=True,
             gridcolor="#e5e7eb",
-            title_font=dict(size=15, color="#000000"),
-            tickfont=dict(size=12, color="#000000"),
+            title_text="",
+            tickfont=dict(size=11, color="#000000"),
         )
     )
     fig.for_each_yaxis(
@@ -636,6 +649,8 @@ def plot_segment_risk_code_matrix(
         )
     )
     if fig.layout.updatemenus:
+        fig.layout.updatemenus[0].y = -0.25
+        fig.layout.updatemenus[0].x = 0.03
         fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = 900
         fig.layout.updatemenus[0].buttons[0].args[1]["transition"]["duration"] = 400
     if fig.layout.sliders:
@@ -644,7 +659,10 @@ def plot_segment_risk_code_matrix(
             "font": {"size": 15, "color": "#000000"},
         }
         fig.layout.sliders[0].font = {"size": 12, "color": "#000000"}
-        fig.layout.sliders[0].pad = {"t": 60}
+        fig.layout.sliders[0].x = 0.12
+        fig.layout.sliders[0].len = 0.82
+        fig.layout.sliders[0].y = -0.28
+        fig.layout.sliders[0].pad = {"t": 95, "b": 10}
     return fig
 
 
@@ -775,8 +793,22 @@ def plot_reserving_segment_risk_code_split(
         font=dict(size=13, color="#000000"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
-        margin=dict(l=260, r=180, t=95, b=85),
+        margin=dict(l=260, r=330, t=95, b=85),
         barmode="stack",
+        legend=dict(
+            title=dict(text="Final Risk Code", font=dict(size=14, color="#000000")),
+            font=dict(size=13, color="#000000"),
+            x=1.02,
+            y=1,
+            xanchor="left",
+            yanchor="top",
+            bgcolor="rgba(255,255,255,0.96)",
+            bordercolor="#d1d5db",
+            borderwidth=1,
+            itemsizing="constant",
+            itemwidth=34,
+            traceorder="normal",
+        ),
     )
     fig.update_xaxes(
         showgrid=True,
@@ -1470,6 +1502,25 @@ def _premium_axis_scale(max_value):
     if max_value >= 1_000_000:
         return 1_000_000, "$m"
     return 1, "$"
+
+
+def _wrapped_tick_labels(values, max_line_chars):
+    labels = []
+    for value in values:
+        words = str(value).split()
+        lines = []
+        current = ""
+        for word in words:
+            candidate = f"{current} {word}".strip()
+            if current and len(candidate) > max_line_chars:
+                lines.append(current)
+                current = word
+            else:
+                current = candidate
+        if current:
+            lines.append(current)
+        labels.append("<br>".join(lines) if lines else str(value))
+    return labels
 
 
 def _ranking_chart_height(segment_count):
