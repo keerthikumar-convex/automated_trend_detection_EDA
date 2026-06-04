@@ -33,6 +33,20 @@ ULR_LABELS = {
     "WEIGHTED_NE_ULR": "Net Earned ULR",
 }
 
+ULR_SHORT_LABELS = {
+    "WEIGHTED_GW_ULR": "GW",
+    "WEIGHTED_GE_ULR": "GE",
+    "WEIGHTED_NW_ULR": "NW",
+    "WEIGHTED_NE_ULR": "NE",
+}
+
+INSIGHT_MATERIALITY_SHARE = 0.01
+INSIGHT_HIGH_ULR = 0.70
+INSIGHT_MONITOR_ULR = 0.60
+INSIGHT_LOW_ULR = 0.60
+INSIGHT_LOW_PREMIUM_SHARE = 0.005
+INSIGHT_TREND_CHANGE = 0.05
+
 PREMIUM_DATASET_COLUMNS = [
     PERIOD_COLUMN,
     CURRENCY_COLUMN,
@@ -1336,9 +1350,340 @@ def _period_options(*dfs):
     return list(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_LABEL_COLUMN]))
 
 
-def _insight_bullets(items):
-    escaped_items = [item.replace("$", "\\$") for item in items]
-    return "\n\n".join(f"- {item}" for item in escaped_items)
+def _insight_markdown(text):
+    return text.replace("$", "\\$")
+
+
+def _format_share(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    return f"{value:.1%}"
+
+
+def _format_signed_currency(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    sign = "+" if value > 0 else ""
+    return f"{sign}{format_currency(value)}"
+
+
+def _format_signed_points(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    sign = "+" if value > 0 else ""
+    return f"{sign}{value * 100:.1f} pts"
+
+
+def _normalised_ulr_frame(df):
+    output = df.copy()
+    for col in ULR_COLUMNS:
+        if col in output.columns:
+            output[col] = _normalise_ulr_series(output[col])
+    return output
+
+
+def _weighted_average(group, value_column, weight_column):
+    values = pd.to_numeric(group[value_column], errors="coerce")
+    weights = pd.to_numeric(group[weight_column], errors="coerce")
+    valid = values.notna() & weights.notna() & (weights > 0)
+    denominator = weights[valid].sum()
+    if denominator == 0:
+        return np.nan
+    return (values[valid] * weights[valid]).sum() / denominator
+
+
+def _ulr_text(row):
+    parts = []
+    for col in ULR_COLUMNS:
+        if col in row.index and pd.notna(row[col]):
+            parts.append(f"{ULR_SHORT_LABELS[col]}: {format_ulr(row[col])}")
+    return ", ".join(parts) if parts else "ULRs not available"
+
+
+def _ulr_change_text(row):
+    parts = []
+    for col in ULR_COLUMNS:
+        change_col = f"{col}_CHANGE"
+        if change_col in row.index and pd.notna(row[change_col]):
+            parts.append(
+                f"{ULR_SHORT_LABELS[col]} {_format_signed_points(row[change_col])}"
+            )
+    return ", ".join(parts) if parts else "ULR movement not available"
+
+
+def _max_ulr_label(row):
+    available = {
+        col: row[col]
+        for col in ULR_COLUMNS
+        if col in row.index and pd.notna(row[col])
+    }
+    if not available:
+        return "ULR"
+    highest_col = max(available, key=available.get)
+    return ULR_LABELS.get(highest_col, highest_col)
+
+
+def _currency_premium_totals(period_premium_df):
+    if period_premium_df.empty:
+        return pd.DataFrame(columns=[CURRENCY_COLUMN, PREMIUM_COLUMN, "PREMIUM_SHARE"])
+
+    totals = (
+        period_premium_df.groupby(CURRENCY_COLUMN, as_index=False)[PREMIUM_COLUMN]
+        .sum()
+        .sort_values(PREMIUM_COLUMN, ascending=False)
+    )
+    total_premium = totals[PREMIUM_COLUMN].sum()
+    totals["PREMIUM_SHARE"] = (
+        totals[PREMIUM_COLUMN] / total_premium if total_premium > 0 else np.nan
+    )
+    return totals
+
+
+def _currency_lr_summary(period_lr_df, premium_totals):
+    currency_lr = _normalised_ulr_frame(period_lr_df)
+    if (
+        currency_lr.empty
+        or CURRENCY_COLUMN not in currency_lr.columns
+        or LR_PREMIUM_COLUMN not in currency_lr.columns
+    ):
+        return pd.DataFrame()
+
+    available_ulrs = [col for col in ULR_COLUMNS if col in currency_lr.columns]
+    if not available_ulrs:
+        return pd.DataFrame()
+
+    rows = []
+    for currency, group in currency_lr.groupby(CURRENCY_COLUMN, dropna=False):
+        row = {CURRENCY_COLUMN: currency}
+        row[LR_PREMIUM_COLUMN] = pd.to_numeric(
+            group[LR_PREMIUM_COLUMN], errors="coerce"
+        ).fillna(0).sum()
+        for col in available_ulrs:
+            row[col] = _weighted_average(group, col, LR_PREMIUM_COLUMN)
+        rows.append(row)
+
+    summary = pd.DataFrame(rows)
+    if summary.empty:
+        return summary
+
+    if not premium_totals.empty:
+        summary = summary.merge(
+            premium_totals[[CURRENCY_COLUMN, PREMIUM_COLUMN, "PREMIUM_SHARE"]],
+            on=CURRENCY_COLUMN,
+            how="left",
+        )
+    else:
+        summary[PREMIUM_COLUMN] = np.nan
+        summary["PREMIUM_SHARE"] = np.nan
+
+    lr_total = summary[LR_PREMIUM_COLUMN].sum()
+    summary["DISPLAY_PREMIUM"] = summary[PREMIUM_COLUMN].fillna(
+        summary[LR_PREMIUM_COLUMN]
+    )
+    fallback_share = (
+        summary["DISPLAY_PREMIUM"] / lr_total if lr_total > 0 else np.nan
+    )
+    summary["DISPLAY_SHARE"] = summary["PREMIUM_SHARE"].fillna(fallback_share)
+    summary["AVERAGE_ULR"] = summary[available_ulrs].mean(axis=1, skipna=True)
+    summary["MAX_ULR"] = summary[available_ulrs].max(axis=1, skipna=True)
+    summary["ALL_LOW_ULR"] = summary[available_ulrs].apply(
+        lambda row: row.dropna().lt(INSIGHT_LOW_ULR).all() and row.notna().any(),
+        axis=1,
+    )
+    return summary
+
+
+def _currency_detail(currency, currency_summary):
+    rows = currency_summary[currency_summary[CURRENCY_COLUMN] == currency]
+    if rows.empty:
+        return f"**{currency}**: ULR detail not available."
+
+    row = rows.iloc[0]
+    return (
+        f"**{currency}**: premium {format_currency(row['DISPLAY_PREMIUM'])} "
+        f"({_format_share(row['DISPLAY_SHARE'])} share); {_ulr_text(row)}."
+    )
+
+
+def _material_high_ulr_currencies(currency_summary, limit=4):
+    if currency_summary.empty:
+        return pd.DataFrame()
+    high = currency_summary[
+        (currency_summary["DISPLAY_SHARE"] >= INSIGHT_MATERIALITY_SHARE)
+        & (currency_summary["MAX_ULR"] >= INSIGHT_HIGH_ULR)
+    ].copy()
+    return high.sort_values(
+        ["MAX_ULR", "DISPLAY_PREMIUM"], ascending=[False, False]
+    ).head(limit)
+
+
+def _strong_currency_performers(currency_summary, limit=6):
+    if currency_summary.empty:
+        return pd.DataFrame()
+    strong = currency_summary[
+        (currency_summary["DISPLAY_SHARE"] >= INSIGHT_MATERIALITY_SHARE)
+        & currency_summary["ALL_LOW_ULR"]
+    ].copy()
+    return strong.sort_values(
+        ["AVERAGE_ULR", "DISPLAY_PREMIUM"], ascending=[True, False]
+    ).head(limit)
+
+
+def _monitor_currencies(currency_summary, limit=4):
+    if currency_summary.empty:
+        return pd.DataFrame()
+    monitor = currency_summary[
+        (currency_summary["DISPLAY_SHARE"] >= INSIGHT_MATERIALITY_SHARE)
+        & (currency_summary["MAX_ULR"] >= INSIGHT_MONITOR_ULR)
+        & (currency_summary["MAX_ULR"] < INSIGHT_HIGH_ULR)
+    ].copy()
+    return monitor.sort_values(
+        ["MAX_ULR", "DISPLAY_PREMIUM"], ascending=[False, False]
+    ).head(limit)
+
+
+def _low_premium_high_ulr_currencies(currency_summary, limit=4):
+    if currency_summary.empty:
+        return pd.DataFrame()
+    outliers = currency_summary[
+        (currency_summary["DISPLAY_SHARE"] < INSIGHT_LOW_PREMIUM_SHARE)
+        & (currency_summary["MAX_ULR"] >= INSIGHT_HIGH_ULR)
+    ].copy()
+    return outliers.sort_values(
+        ["MAX_ULR", "DISPLAY_PREMIUM"], ascending=[False, False]
+    ).head(limit)
+
+
+def _currency_growth_summary(lr_df, selected_period, currency_summary):
+    trend_source = _normalised_ulr_frame(lr_df)
+    available_ulrs = [col for col in ULR_COLUMNS if col in trend_source.columns]
+    if (
+        trend_source.empty
+        or not selected_period
+        or not available_ulrs
+        or CURRENCY_COLUMN not in trend_source.columns
+        or PERIOD_STR_COLUMN not in trend_source.columns
+        or PERIOD_DATE_COLUMN not in trend_source.columns
+        or LR_PREMIUM_COLUMN not in trend_source.columns
+    ):
+        return pd.DataFrame()
+
+    selected_dates = trend_source.loc[
+        trend_source[PERIOD_STR_COLUMN] == selected_period, PERIOD_DATE_COLUMN
+    ].dropna()
+    if not selected_dates.empty:
+        trend_source = trend_source[
+            trend_source[PERIOD_DATE_COLUMN] <= selected_dates.max()
+        ].copy()
+
+    rows = []
+    for currency, group in trend_source.groupby(CURRENCY_COLUMN, dropna=False):
+        ordered = group.sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN])
+        selected_rows = ordered[ordered[PERIOD_STR_COLUMN] == selected_period]
+        if selected_rows.empty:
+            continue
+        first = ordered.iloc[0]
+        selected = selected_rows.iloc[-1]
+        first_premium = first[LR_PREMIUM_COLUMN]
+        selected_premium = selected[LR_PREMIUM_COLUMN]
+        selected_ulrs = [
+            selected[col] for col in available_ulrs if pd.notna(selected[col])
+        ]
+        if not selected_ulrs:
+            continue
+
+        summary_rows = currency_summary[currency_summary[CURRENCY_COLUMN] == currency]
+        if summary_rows.empty:
+            display_premium = selected_premium
+            display_share = np.nan
+            summary_ulrs = {}
+        else:
+            summary = summary_rows.iloc[0]
+            display_premium = summary["DISPLAY_PREMIUM"]
+            display_share = summary["DISPLAY_SHARE"]
+            summary_ulrs = {
+                col: summary[col]
+                for col in available_ulrs
+                if col in summary.index and pd.notna(summary[col])
+            }
+
+        movements = [
+            selected[col] - first[col]
+            for col in available_ulrs
+            if pd.notna(first[col]) and pd.notna(selected[col])
+        ]
+        ulr_changes = {
+            f"{col}_CHANGE": selected[col] - first[col]
+            for col in available_ulrs
+            if pd.notna(first[col]) and pd.notna(selected[col])
+        }
+        rows.append(
+            {
+                CURRENCY_COLUMN: currency,
+                "FIRST_PERIOD": first[PERIOD_STR_COLUMN],
+                "SELECTED_PERIOD": selected[PERIOD_STR_COLUMN],
+                "PREMIUM_CHANGE": selected_premium - first_premium,
+                "PREMIUM_GROWTH": (
+                    (selected_premium - first_premium) / first_premium
+                    if first_premium > 0
+                    else np.nan
+                ),
+                "MAX_SELECTED_ULR": max(selected_ulrs),
+                "MAX_ULR_DETERIORATION": max(movements) if movements else np.nan,
+                "DISPLAY_PREMIUM": display_premium,
+                "DISPLAY_SHARE": display_share,
+                **summary_ulrs,
+                **ulr_changes,
+            }
+        )
+
+    return pd.DataFrame(rows)
+
+
+def _largest_growth_currencies(growth_summary, limit=6):
+    if growth_summary.empty:
+        return pd.DataFrame()
+    growers = growth_summary[growth_summary["PREMIUM_CHANGE"] > 0].copy()
+    return growers.sort_values("PREMIUM_CHANGE", ascending=False).head(limit)
+
+
+def _growth_watchlist_currencies(growth_summary, limit=4):
+    if growth_summary.empty:
+        return pd.DataFrame()
+    watchlist = growth_summary[
+        (growth_summary["PREMIUM_CHANGE"] > 0)
+        & (growth_summary["MAX_ULR_DETERIORATION"] >= INSIGHT_TREND_CHANGE)
+    ].copy()
+    return watchlist.sort_values(
+        ["MAX_SELECTED_ULR", "MAX_ULR_DETERIORATION", "PREMIUM_CHANGE"],
+        ascending=[False, False, False],
+    ).head(limit)
+
+
+def _currency_data_quality_lines(period_premium_df):
+    if period_premium_df.empty or CURRENCY_COLUMN not in period_premium_df.columns:
+        return ["- Currency data-quality checks are not available for this period."]
+
+    currencies = period_premium_df[CURRENCY_COLUMN].astype("string").str.strip()
+    unknown_count = currencies.eq("Unknown").sum()
+    blank_count = currencies.eq("").sum()
+    suspicious = currencies[
+        currencies.notna()
+        & ~currencies.eq("Unknown")
+        & ~currencies.str.match(r"^[A-Z]{3}$", na=False)
+    ].drop_duplicates()
+
+    lines = []
+    if unknown_count == 0 and blank_count == 0 and suspicious.empty:
+        lines.append("- Currency labels look clean: no unknown, blank, or suspicious labels found.")
+    else:
+        lines.append(
+            f"- Currency data-quality checks: {unknown_count:,} unknown rows, {blank_count:,} blank rows."
+        )
+        if not suspicious.empty:
+            lines.append(f"- Suspicious currency labels: {', '.join(suspicious.head(5).tolist())}.")
+    lines.append("- Currency is suitable for stakeholder reporting when these checks stay clean.")
+    return lines
 
 
 def _currency_insight_text(premium_df, lr_df, selected_period):
@@ -1354,75 +1699,164 @@ def _currency_insight_text(premium_df, lr_df, selected_period):
         if PERIOD_LABEL_COLUMN in period_premium_df.columns
         else period
     )
-    currency_totals = (
-        period_premium_df.groupby(CURRENCY_COLUMN, as_index=False)[PREMIUM_COLUMN]
-        .sum()
-        .sort_values(PREMIUM_COLUMN, ascending=False)
+
+    currency_totals = _currency_premium_totals(period_premium_df)
+    currency_summary = _currency_lr_summary(period_lr_df, currency_totals)
+    total_premium = (
+        currency_totals[PREMIUM_COLUMN].sum() if not currency_totals.empty else 0
     )
-
-    top_row = currency_totals.iloc[0]
-    top_currency = top_row[CURRENCY_COLUMN]
-    top_premium = top_row[PREMIUM_COLUMN]
-
-    if len(currency_totals) > 1:
-        second_row = currency_totals.iloc[1]
-        second_currency_text = (
-            f"Second-largest currency: {second_row[CURRENCY_COLUMN]} "
-            f"with {format_currency(second_row[PREMIUM_COLUMN])}"
-        )
-    else:
-        second_currency_text = "Second-largest currency: not available for this period"
-
-    highest_ulr_text = "Highest weighted GW ULR: not available for the selected period"
-    if not period_lr_df.empty and "WEIGHTED_GW_ULR" in period_lr_df.columns:
-        ulr_rows = period_lr_df[
-            (period_lr_df[LR_PREMIUM_COLUMN] > 0)
-            & period_lr_df["WEIGHTED_GW_ULR"].notna()
-        ].copy()
-        if not ulr_rows.empty:
-            ulr_rows["WEIGHTED_GW_ULR_NORMALISED"] = _normalise_ulr_series(
-                ulr_rows["WEIGHTED_GW_ULR"]
-            )
-            highest = ulr_rows.sort_values(
-                "WEIGHTED_GW_ULR_NORMALISED", ascending=False
-            ).iloc[0]
-            highest_ulr_text = (
-                f"Highest weighted GW ULR: {highest[CURRENCY_COLUMN]} "
-                f"at {format_ulr(highest['WEIGHTED_GW_ULR_NORMALISED'])}"
-            )
-
-    total_premium = currency_totals[PREMIUM_COLUMN].sum()
-    top_five_share = (
-        currency_totals.head(5)[PREMIUM_COLUMN].sum() / total_premium
-        if total_premium > 0
+    top_three_share = (
+        currency_totals.head(3)["PREMIUM_SHARE"].sum()
+        if not currency_totals.empty
         else 0
     )
-    if top_five_share >= 0.70:
-        concentration_interpretation = (
-            "premium is highly concentrated across the largest currencies"
-        )
-    elif top_five_share >= 0.50:
-        concentration_interpretation = (
-            "premium is moderately concentrated across the largest currencies"
-        )
+
+    if currency_totals.empty:
+        concentration_lines = [
+            "- Currency premium concentration cannot be calculated for this period."
+        ]
+        largest_lines = ["- Largest-currency ULR detail is not available."]
     else:
-        concentration_interpretation = (
-            "premium is less concentrated across currencies"
+        top_row = currency_totals.iloc[0]
+        top_three_names = currency_totals.head(3)[CURRENCY_COLUMN].tolist()
+        concentration_lines = [
+            f"- Total currency premium for {period_display}: {format_currency(total_premium)}.",
+            f"- Largest currency: **{top_row[CURRENCY_COLUMN]}** with {format_currency(top_row[PREMIUM_COLUMN])}, {_format_share(top_row['PREMIUM_SHARE'])} of premium.",
+            f"- Top 3 currencies ({', '.join(top_three_names)}) make up {_format_share(top_three_share)} of premium.",
+            "- Portfolio movement is therefore highly influenced by the largest currencies, especially USD when it is the top currency.",
+        ]
+
+        largest_lines = [
+            f"- {_currency_detail(currency, currency_summary)}"
+            for currency in top_three_names
+        ]
+        largest_lines.append(
+            "- These currencies matter because of size, but current ULRs drive whether they need action."
         )
 
-    return _insight_bullets(
-        [
-            f"Period: {period_display}",
-            (
-                f"Largest currency by premium: {top_currency} "
-                f"with {format_currency(top_premium)}"
-            ),
-            second_currency_text,
-            highest_ulr_text,
-            (
-                f"Top five currency share: {top_five_share:.1%} of premium, "
-                f"suggesting {concentration_interpretation}"
-            ),
-            "Review high ULRs alongside premium size because smaller currencies can be more volatile",
+    high = _material_high_ulr_currencies(currency_summary)
+    if high.empty:
+        high_lines = [
+            "- No material currency has a ULR at or above the 70% high-ULR threshold.",
+            "- Currency does not currently show a major high-premium plus high-ULR problem.",
         ]
+    else:
+        high_lines = [
+            "- These currencies have material premium and at least one ULR above the high threshold."
+        ]
+        for _, row in high.iterrows():
+            high_lines.append(
+                f"- **{row[CURRENCY_COLUMN]}**: premium {format_currency(row['DISPLAY_PREMIUM'])} "
+                f"({_format_share(row['DISPLAY_SHARE'])} share); {_ulr_text(row)}. "
+                f"Highest view: {_max_ulr_label(row)} at {format_ulr(row['MAX_ULR'])}."
+            )
+
+    strong = _strong_currency_performers(currency_summary)
+    if strong.empty:
+        strong_lines = [
+            "- No material currency is below 60% across all available ULR views."
+        ]
+    else:
+        strong_lines = [
+            "- These material currencies have all available ULR views below 60%."
+        ]
+        for _, row in strong.iterrows():
+            strong_lines.append(
+                f"- **{row[CURRENCY_COLUMN]}**: premium {format_currency(row['DISPLAY_PREMIUM'])} "
+                f"({_format_share(row['DISPLAY_SHARE'])} share); {_ulr_text(row)}; "
+                f"average ULR {format_ulr(row['AVERAGE_ULR'])}."
+            )
+
+    monitor = _monitor_currencies(currency_summary)
+    if monitor.empty:
+        monitor_lines = ["- No material currency sits in the 60%-70% monitor range."]
+    else:
+        monitor_lines = [
+            "- These are not severe red flags, but they are the main material currencies to monitor."
+        ]
+        for _, row in monitor.iterrows():
+            monitor_lines.append(
+                f"- **{row[CURRENCY_COLUMN]}**: premium {format_currency(row['DISPLAY_PREMIUM'])} "
+                f"({_format_share(row['DISPLAY_SHARE'])} share); {_ulr_text(row)}. "
+                f"Monitor: {_max_ulr_label(row)} is {format_ulr(row['MAX_ULR'])}."
+            )
+
+    outliers = _low_premium_high_ulr_currencies(currency_summary)
+    if outliers.empty:
+        outlier_lines = [
+            "- No low-premium currency has a high current ULR profile."
+        ]
+    else:
+        outlier_lines = [
+            "- These currencies have high ULRs but small premium, so monitor rather than prioritise above larger currencies."
+        ]
+        for _, row in outliers.iterrows():
+            outlier_lines.append(
+                f"- **{row[CURRENCY_COLUMN]}**: premium {format_currency(row['DISPLAY_PREMIUM'])} "
+                f"({_format_share(row['DISPLAY_SHARE'])} share); {_ulr_text(row)}; "
+                f"average ULR {format_ulr(row['AVERAGE_ULR'])}."
+            )
+
+    growth_summary = _currency_growth_summary(lr_df, period, currency_summary)
+    largest_growth = _largest_growth_currencies(growth_summary)
+    if largest_growth.empty:
+        growth_lines = ["- Premium growth detail is not available for the selected period."]
+    else:
+        first_period = largest_growth["FIRST_PERIOD"].iloc[0]
+        growth_lines = [f"- Largest growth is measured from {first_period} to {period}."]
+        for _, row in largest_growth.iterrows():
+            growth_lines.append(
+                f"- **{row[CURRENCY_COLUMN]}**: premium change {_format_signed_currency(row['PREMIUM_CHANGE'])} "
+                f"({_format_share(row['PREMIUM_GROWTH'])}); current premium {format_currency(row['DISPLAY_PREMIUM'])}; "
+                f"current ULRs: {_ulr_text(row)}."
+            )
+
+    growth_watchlist = _growth_watchlist_currencies(growth_summary)
+    if growth_watchlist.empty:
+        trend_lines = [
+            "- No currency has both premium growth and a 5+ point ULR deterioration."
+        ]
+    else:
+        trend_lines = [
+            "- These currencies grew in premium and had at least one ULR view worsen by 5+ points."
+        ]
+        for _, row in growth_watchlist.iterrows():
+            trend_lines.append(
+                f"- **{row[CURRENCY_COLUMN]}**: premium change {_format_signed_currency(row['PREMIUM_CHANGE'])}; "
+                f"max ULR deterioration {_format_signed_points(row['MAX_ULR_DETERIORATION'])}; "
+                f"current ULRs: {_ulr_text(row)}; movement: {_ulr_change_text(row)}."
+            )
+
+    data_quality_lines = _currency_data_quality_lines(period_premium_df)
+    conclusion = (
+        "Overall: currency is dominated by the largest premium currencies, with no material "
+        "high-ULR red flag and a small monitoring list focused on material currencies near 60%+ "
+        "or small currencies with high ULRs."
     )
+
+    sections = [
+        "### Currency Insights - Clean Business Takeaways",
+        f"**Period:** {period_display}",
+        "GW = Gross Written, GE = Gross Earned, NW = Net Written, NE = Net Earned",
+        "**1. Premium concentration**",
+        *concentration_lines,
+        "**2. Largest currencies and ULR context**",
+        *largest_lines,
+        "**3. Material high-ULR red flags**",
+        *high_lines,
+        "**4. Strong material currency performers**",
+        *strong_lines,
+        "**5. Main material currencies to monitor**",
+        *monitor_lines,
+        "**6. Low-premium high-ULR outliers**",
+        *outlier_lines,
+        "**7. Premium growth**",
+        *growth_lines,
+        "**8. Growth plus worsening ULR watchlist**",
+        *trend_lines,
+        "**9. Currency data quality**",
+        *data_quality_lines,
+        "**10. Final stakeholder message**",
+        f"- {conclusion}",
+    ]
+    return _insight_markdown("\n\n".join(sections))
