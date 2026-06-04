@@ -679,6 +679,7 @@ def plot_country_lr_faceted_bubble(
     top_n,
     selected_ulr_types=None,
     selected_period=None,
+    extra_countries=None,
 ):
     """Create one combined faceted bubble chart for all weighted ULR types."""
     if lr_df.empty:
@@ -698,8 +699,9 @@ def plot_country_lr_faceted_bubble(
         return None
 
     top_countries = _top_countries(lr_df, LR_PREMIUM_COLUMN, top_n)
-    y_axis_country_order = list(reversed(top_countries))
-    chart_df = lr_df[lr_df[COUNTRY_COLUMN].isin(top_countries)].copy()
+    selected_countries = _ordered_unique([*top_countries, *(extra_countries or [])])
+    y_axis_country_order = list(reversed(selected_countries))
+    chart_df = lr_df[lr_df[COUNTRY_COLUMN].isin(selected_countries)].copy()
     if selected_period:
         chart_df = chart_df[chart_df[PERIOD_STR_COLUMN] == selected_period].copy()
 
@@ -726,6 +728,9 @@ def plot_country_lr_faceted_bubble(
     long_df["ULR_DISPLAY"] = long_df["WEIGHTED_ULR"].map(format_ulr)
     long_df["PREMIUM_DISPLAY"] = long_df[LR_PREMIUM_COLUMN].map(format_premium)
     x_axis_range = _padded_numeric_range(long_df["WEIGHTED_ULR"])
+    facet_count = len(selected_ulr_columns)
+    facet_rows = int(np.ceil(facet_count / 2))
+    chart_height = _lr_bubble_chart_height(len(selected_countries), facet_rows)
 
     long_df, period_order = _add_ordered_animation_period(long_df)
     animation_frame = None if selected_period else "ANIMATION_PERIOD"
@@ -759,7 +764,7 @@ def plot_country_lr_faceted_bubble(
     )
     fig.update_layout(
         template="plotly_white",
-        height=850,
+        height=chart_height,
         xaxis_title="Weighted ULR",
         yaxis_title="Country",
         coloraxis_colorbar_title="Premium",
@@ -785,6 +790,7 @@ def plot_country_lr_faceted_bubble(
             zerolinecolor="#d1d5db",
             categoryorder="array",
             categoryarray=y_axis_country_order,
+            range=[-0.5, len(y_axis_country_order) - 0.5],
         )
     )
     fig.for_each_annotation(
@@ -907,12 +913,19 @@ def render_country_page():
                 value=False,
                 help="Use this if the animated chart is heavy for the current dataset.",
             )
+            extra_lr_countries = st.multiselect(
+                "Add countries to ULR chart",
+                options=_country_options(known_lr_df),
+                default=[],
+                help="Use this to include countries outside the current Top N ranking.",
+            )
         lr_period = selected_period if use_single_period else None
         lr_fig = plot_country_lr_faceted_bubble(
             known_lr_df,
             top_n,
             selected_ulr_types=selected_ulr_types,
             selected_period=lr_period,
+            extra_countries=extra_lr_countries,
         )
         if lr_fig:
             st.plotly_chart(lr_fig, use_container_width=True)
@@ -1137,6 +1150,37 @@ def _top_countries(df, premium_column, top_n):
         .head(top_n)[COUNTRY_COLUMN]
         .tolist()
     )
+
+
+def _country_options(df):
+    if df.empty or COUNTRY_COLUMN not in df.columns:
+        return []
+    return (
+        df[COUNTRY_COLUMN]
+        .astype("string")
+        .str.strip()
+        .replace("", pd.NA)
+        .dropna()
+        .drop_duplicates()
+        .sort_values()
+        .tolist()
+    )
+
+
+def _ordered_unique(items):
+    seen = set()
+    result = []
+    for item in items:
+        if item in seen:
+            continue
+        seen.add(item)
+        result.append(item)
+    return result
+
+
+def _lr_bubble_chart_height(country_count, facet_rows):
+    row_height = max(300, country_count * 42 + 120)
+    return min(max(facet_rows * row_height + 180, 650), 1600)
 
 
 def _aggregate_country_period_metrics(df):
