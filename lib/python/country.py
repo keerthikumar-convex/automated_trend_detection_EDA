@@ -166,6 +166,15 @@ def prepare_country_lr_data(df):
 
     cleaned[COUNTRY_COLUMN] = cleaned[COUNTRY_COLUMN].astype("string").str.strip()
     cleaned.loc[is_unknown_country(cleaned[COUNTRY_COLUMN]), COUNTRY_COLUMN] = "Unknown"
+    if RESERVING_SEGMENT_COLUMN in cleaned.columns:
+        cleaned[RESERVING_SEGMENT_COLUMN] = (
+            cleaned[RESERVING_SEGMENT_COLUMN].astype("string").str.strip()
+        )
+        cleaned.loc[
+            is_unknown_value(cleaned[RESERVING_SEGMENT_COLUMN]),
+            RESERVING_SEGMENT_COLUMN,
+        ] = "Unknown"
+
     cleaned[LR_PREMIUM_COLUMN] = pd.to_numeric(cleaned[LR_PREMIUM_COLUMN], errors="coerce")
     if PREMIUM_COLUMN in cleaned.columns:
         cleaned[PREMIUM_COLUMN] = pd.to_numeric(cleaned[PREMIUM_COLUMN], errors="coerce")
@@ -822,13 +831,14 @@ def render_country_page():
     filtered_premium_df = _filter_reserving_segment(
         premium_df, selected_reserving_segment
     )
+    filtered_lr_df = _filter_reserving_segment(lr_df, selected_reserving_segment)
     known_premium_df = _known_country_df(filtered_premium_df)
-    known_lr_df = _known_country_df(lr_df)
+    known_lr_df = _known_country_df(filtered_lr_df)
 
     if selected_reserving_segment:
-        period_options = _period_options(filtered_premium_df)
+        period_options = _period_options(filtered_premium_df, filtered_lr_df)
     else:
-        period_options = _period_options(filtered_premium_df, lr_df, risk_df)
+        period_options = _period_options(filtered_premium_df, filtered_lr_df, risk_df)
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
 
@@ -864,7 +874,7 @@ def render_country_page():
 
     with st.container():
         st.subheader("Key Metrics")
-        create_kpis(filtered_premium_df, lr_df, selected_period)
+        create_kpis(filtered_premium_df, filtered_lr_df, selected_period)
 
     with st.container():
         st.subheader("Premium Ranking Over Time")
@@ -913,7 +923,7 @@ def render_country_page():
         st.info(
             _country_insight_text(
                 filtered_premium_df,
-                lr_df,
+                filtered_lr_df,
                 selected_period,
                 selected_reserving_segment,
             )
