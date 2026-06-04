@@ -724,6 +724,7 @@ def plot_country_lr_faceted_bubble(
     long_df["WEIGHTED_ULR"] = _normalise_ulr_series(long_df["WEIGHTED_ULR"])
     long_df["ULR_DISPLAY"] = long_df["WEIGHTED_ULR"].map(format_ulr)
     long_df["PREMIUM_DISPLAY"] = long_df[LR_PREMIUM_COLUMN].map(format_premium)
+    x_axis_range = _padded_numeric_range(long_df["WEIGHTED_ULR"])
 
     long_df, period_order = _add_ordered_animation_period(long_df)
     animation_frame = None if selected_period else "ANIMATION_PERIOD"
@@ -749,6 +750,7 @@ def plot_country_lr_faceted_bubble(
             "ANIMATION_PERIOD": False,
         },
         category_orders={"ANIMATION_PERIOD": period_order},
+        range_x=x_axis_range,
         title="Country Premium Analysis by All Four Weighted Loss Ratios Over Time",
     )
     fig.update_layout(
@@ -1453,6 +1455,25 @@ def _normalise_ulr_value(value):
 def _normalise_ulr_series(series):
     numeric = pd.to_numeric(series, errors="coerce")
     return numeric.where(numeric.abs() <= 3, numeric / 100)
+
+
+def _padded_numeric_range(series, padding_ratio=0.12, min_padding=0.05):
+    numeric = (
+        pd.to_numeric(series, errors="coerce")
+        .replace([np.inf, -np.inf], np.nan)
+        .dropna()
+    )
+    if numeric.empty:
+        return None
+
+    min_value = numeric.min()
+    max_value = numeric.max()
+    span = max_value - min_value
+    padding = max(span * padding_ratio, min_padding)
+    if span == 0:
+        padding = max(abs(min_value) * padding_ratio, min_padding)
+
+    return [min_value - padding, max_value + padding]
 
 
 def _latest_period(df):
