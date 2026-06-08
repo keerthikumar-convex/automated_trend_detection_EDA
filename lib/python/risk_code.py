@@ -144,6 +144,17 @@ def render_risk_code_page():
         st.caption("Shows which risk codes dominate cumulative weighted GWP over time.")
 
     with st.container():
+        st.subheader("Risk Code Weighted GWP Trend Over Time")
+        trend_fig = plot_risk_code_weighted_gwp_trend(
+            risk_df, top_n_risk_codes, selected_period
+        )
+        if trend_fig:
+            st.plotly_chart(trend_fig, use_container_width=True)
+        st.caption(
+            "Shows how weighted GWP changes across accounting periods for the selected Top N risk codes."
+        )
+
+    with st.container():
         st.subheader("Risk Code ULR Diagnostic Bubble Chart")
         bubble_fig = plot_risk_code_ulr_faceted_bubble(
             risk_df, top_n_risk_codes, selected_ulr_types, selected_period
@@ -580,6 +591,84 @@ def plot_risk_code_ranking_bar_race(risk_df, top_n, selected_period=None):
         updatemenus=[_animation_buttons(frame_ids, y=-0.13, frame_duration=150)],
         sliders=[_period_slider(slider_steps)],
         showlegend=False,
+    )
+    return fig
+
+
+def plot_risk_code_weighted_gwp_trend(risk_df, top_n, selected_period=None):
+    """Create the Top N risk-code weighted GWP trend chart."""
+    if risk_df.empty:
+        return None
+
+    risk_codes = _top_risk_codes_for_period(risk_df, top_n, selected_period)
+    trend_df = risk_df[risk_df[RISK_CODE_COLUMN].isin(risk_codes)].copy()
+    trend_df = trend_df.sort_values([PERIOD_DATE_COLUMN, RISK_CODE_COLUMN])
+    if trend_df.empty:
+        st.warning("No weighted GWP trend data is available for the selected Top N risk codes.")
+        return None
+
+    periods = _period_lookup_frame(trend_df)
+    min_y = max(trend_df[PREMIUM_COLUMN].min(), 1)
+    max_y = max(trend_df[PREMIUM_COLUMN].max(), 1)
+    y_tick_vals = _premium_tick_values(max_y * 1.25)
+    y_tick_vals = [
+        value for value in y_tick_vals if value > 0 and min_y * 0.5 <= value <= max_y * 1.3
+    ]
+    if not y_tick_vals:
+        y_tick_vals = [max_y]
+
+    risk_code_colors = _risk_code_color_map(risk_codes)
+    fig = go.Figure()
+    for risk_code in risk_codes:
+        temp = trend_df[trend_df[RISK_CODE_COLUMN] == risk_code].copy()
+        if temp.empty:
+            continue
+        fig.add_trace(_risk_code_weighted_gwp_line_trace(temp, risk_code, risk_code_colors))
+
+    fig.update_layout(
+        title="Risk Code Weighted GWP Trend Over Time",
+        template="plotly_white",
+        autosize=True,
+        height=620,
+        font=dict(color="#111827"),
+        plot_bgcolor="#f8fafc",
+        paper_bgcolor="white",
+        margin=dict(l=110, r=210, t=90, b=90),
+        xaxis=dict(
+            title=dict(text="Accounting Period", font=dict(size=16, color="#111827")),
+            range=[trend_df[PERIOD_DATE_COLUMN].min(), trend_df[PERIOD_DATE_COLUMN].max()],
+            tickmode="array",
+            tickvals=periods[PERIOD_DATE_COLUMN],
+            ticktext=[
+                pd.to_datetime(date_value).strftime("%b %Y")
+                for date_value in periods[PERIOD_DATE_COLUMN]
+            ],
+            showgrid=True,
+            gridcolor="#e5e7eb",
+            gridwidth=1,
+            tickfont=dict(size=13, color="#111827"),
+        ),
+        yaxis=dict(
+            title=dict(text="Weighted GWP USD", font=dict(size=16, color="#111827")),
+            type="log",
+            range=[np.log10(max(min_y * 0.8, 1)), np.log10(max_y * 1.25)],
+            tickmode="array",
+            tickvals=y_tick_vals,
+            ticktext=[format_currency(value) for value in y_tick_vals],
+            showgrid=True,
+            gridcolor="#e5e7eb",
+            gridwidth=1,
+            tickfont=dict(size=14, color="#111827"),
+        ),
+        legend=dict(
+            title=dict(text="Risk Code", font=dict(size=14, color="#111827")),
+            x=1.02,
+            y=1,
+            font=dict(size=12, color="#111827"),
+            bgcolor="rgba(255,255,255,0.85)",
+            bordercolor="#e5e7eb",
+            borderwidth=1,
+        ),
     )
     return fig
 
@@ -1265,6 +1354,33 @@ def _bar_race_trace(df, risk_code_colors):
             "Weighted GWP USD: $%{x:,.0f}<br>"
             "Policy Count: %{customdata[1]:,.0f}<br>"
             "Row Count: %{customdata[2]:,.0f}"
+            "<extra></extra>"
+        ),
+    )
+
+
+def _risk_code_weighted_gwp_line_trace(df, risk_code, risk_code_colors):
+    return go.Scatter(
+        x=df[PERIOD_DATE_COLUMN],
+        y=df[PREMIUM_COLUMN],
+        mode="lines+markers",
+        name=risk_code,
+        line=dict(color=risk_code_colors[risk_code], width=3),
+        marker=dict(size=8, color=risk_code_colors[risk_code]),
+        customdata=df[
+            [
+                PERIOD_STR_COLUMN,
+                PREMIUM_COLUMN,
+                POLICY_COUNT_COLUMN,
+                ROW_COUNT_COLUMN,
+            ]
+        ],
+        hovertemplate=(
+            "<b>%{fullData.name}</b><br>"
+            "Accounting Period: %{customdata[0]}<br>"
+            "Weighted GWP USD: $%{customdata[1]:,.0f}<br>"
+            "Policy Count: %{customdata[2]:,.0f}<br>"
+            "Row Count: %{customdata[3]:,.0f}"
             "<extra></extra>"
         ),
     )
