@@ -25,6 +25,14 @@
     {
       "objectId": "CURRENCY_PREMIUM_LR_ANALYSIS",
       "objectType": "DATASET"
+    },
+    {
+      "objectId": "FINANCE_CONTRACT_FULL_ATTRIBUTES_CURRENCY",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "compute_FINANCE_CONTRACT_FULL_ATTRIBUTES_CURRENCY",
+      "objectType": "RECIPE"
     }
   ],
   "shared": [],
