@@ -1,7 +1,16 @@
 {
   "name": "AQC_COST_EDA",
   "color": "#F9BE40",
-  "items": [],
+  "items": [
+    {
+      "objectId": "compute_ACQ_COST_PORTFOLIO_BY_PERIOD",
+      "objectType": "RECIPE"
+    },
+    {
+      "objectId": "ACQ_COST_PORTFOLIO_BY_PERIOD",
+      "objectType": "DATASET"
+    }
+  ],
   "shared": [],
   "position": {},
   "tags": [],
