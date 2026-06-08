@@ -123,11 +123,12 @@ def render_risk_code_page():
     )
     aggregated_risk_df = _aggregate_risk_code_period_metrics(filtered_risk_df)
     aggregated_broker_df = _aggregate_broker_risk_code_period_metrics(filtered_broker_df)
+    broker_matrix_df = _aggregate_broker_risk_code_period_metrics(broker_df)
 
     period_options = _period_options(
         aggregated_portfolio_baseline_df,
         aggregated_risk_df,
-        aggregated_broker_df,
+        broker_matrix_df,
         filtered_segment_df,
     )
     latest_period = period_options[-1][0] if period_options else None
@@ -200,7 +201,7 @@ def render_risk_code_page():
     with st.container():
         st.subheader("Broker Group x Risk Code Diagnostic Matrix")
         matrix_fig = plot_broker_risk_code_matrix(
-            aggregated_broker_df,
+            broker_matrix_df,
             top_n_broker_groups,
             top_n_risk_codes,
             selected_ulr_types,
@@ -878,6 +879,19 @@ def plot_broker_risk_code_matrix(
         .tolist()
     )
 
+    hover_data = {
+        RISK_CODE_COLUMN: True,
+        PERIOD_LABEL_COLUMN: True,
+        "WEIGHTED_GWP_LABEL": True,
+        "WEIGHTED_ULR_PCT": ":.2f",
+        POLICY_COUNT_COLUMN: ":,.0f",
+        ROW_COUNT_COLUMN: ":,.0f",
+        "BROKER_RISK_CODE_KEY": False,
+        PREMIUM_COLUMN: False,
+    }
+    if "RAW_BROKER_NAME_COUNT" in df.columns:
+        hover_data["RAW_BROKER_NAME_COUNT"] = ":,.0f"
+
     fig = px.scatter(
         df.sort_values([PERIOD_DATE_COLUMN, BROKER_GROUP_COLUMN, RISK_CODE_COLUMN]),
         x=BROKER_GROUP_COLUMN,
@@ -889,19 +903,7 @@ def plot_broker_risk_code_matrix(
         color_continuous_scale="RdYlGn_r",
         size_max=55,
         hover_name=BROKER_GROUP_COLUMN,
-        hover_data={
-            RISK_CODE_COLUMN: True,
-            PERIOD_LABEL_COLUMN: True,
-            "WEIGHTED_GWP_LABEL": True,
-            "WEIGHTED_ULR_PCT": ":.2f",
-            POLICY_COUNT_COLUMN: ":,.0f",
-            ROW_COUNT_COLUMN: ":,.0f",
-            "RAW_BROKER_NAME_COUNT": ":,.0f"
-            if "RAW_BROKER_NAME_COUNT" in df.columns
-            else False,
-            "BROKER_RISK_CODE_KEY": False,
-            PREMIUM_COLUMN: False,
-        },
+        hover_data=hover_data,
         category_orders={
             BROKER_GROUP_COLUMN: broker_order,
             RISK_CODE_COLUMN: risk_code_order,
