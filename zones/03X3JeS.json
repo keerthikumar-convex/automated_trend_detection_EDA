@@ -1,7 +1,72 @@
 {
   "name": "RISK_CODE_EDA",
   "color": "#C82423",
-  "items": [],
+  "items": [
+    {
+      "objectId": "FINANCE_CONTRACT_RISKCODE_MERGED",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "compute_FINANCE_CONTRACT_RISKCODE_LOSSRATIO_MERGED",
+      "objectType": "RECIPE"
+    },
+    {
+      "objectId": "compute_RISK_CODE_PREMIUM_RANKING",
+      "objectType": "RECIPE"
+    },
+    {
+      "objectId": "compute_RISK_CODE_BROKER_PREMIUM_ANALYSIS",
+      "objectType": "RECIPE"
+    },
+    {
+      "objectId": "compute_RISK_CODE_PREMIUM_BY_PERIOD",
+      "objectType": "RECIPE"
+    },
+    {
+      "objectId": "RISK_CODE_BROKER_PREMIUM_ANALYSIS",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "RISK_CODE_PREMIUM_BY_PERIOD",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "RISK_CODE_PREMIUM_RANKING",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "FINANCE_CONTRACT_RISKCODE_LOSSRATIO_MERGED",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "compute_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY",
+      "objectType": "RECIPE"
+    },
+    {
+      "objectId": "compute_RESERVING_SEGMENT_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY",
+      "objectType": "RECIPE"
+    },
+    {
+      "objectId": "compute_BROKER_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY",
+      "objectType": "RECIPE"
+    },
+    {
+      "objectId": "BROKER_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "RESERVING_SEGMENT_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "RISK_CODE_ULR_DIAGNOSTIC_SUMMARY",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "compute_FINANCE_CONTRACT_RISKCODE_MERGED",
+      "objectType": "RECIPE"
+    }
+  ],
   "shared": [],
   "position": {},
   "tags": [],
