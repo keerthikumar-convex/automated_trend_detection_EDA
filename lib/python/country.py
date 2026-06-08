@@ -326,13 +326,7 @@ def plot_country_ranking_bar_race(premium_df, top_n):
     if premium_df.empty:
         return None
 
-    top_countries = (
-        premium_df.groupby(COUNTRY_COLUMN)[PREMIUM_COLUMN]
-        .sum()
-        .sort_values(ascending=False)
-        .head(top_n)
-        .index
-    )
+    top_countries = _top_countries(premium_df, PREMIUM_COLUMN, top_n)
     df = premium_df[premium_df[COUNTRY_COLUMN].isin(top_countries)].copy()
     df_period = _aggregate_country_period_metrics(df)
     if df_period.empty:
@@ -340,7 +334,7 @@ def plot_country_ranking_bar_race(premium_df, top_n):
         return None
 
     periods = _period_lookup_frame(df_period)
-    countries = sorted(top_countries)
+    countries = top_countries
     full_grid = (
         periods.assign(KEY=1)
         .merge(pd.DataFrame({COUNTRY_COLUMN: countries, "KEY": 1}), on="KEY")
@@ -379,7 +373,7 @@ def plot_country_ranking_bar_race(premium_df, top_n):
         st.warning("No positive premium values are available for the ranking chart.")
         return None
 
-    country_colors = _country_color_map(race_df[COUNTRY_COLUMN].unique())
+    country_colors = _country_color_map(countries)
     max_x = race_df[PREMIUM_COLUMN].max() * 1.25
     tick_vals = _premium_tick_values(max_x)
     tick_text = ["0" if v == 0 else format_premium(v) for v in tick_vals]
