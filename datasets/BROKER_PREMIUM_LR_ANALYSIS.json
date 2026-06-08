@@ -66,13 +66,14 @@
   "schema": {
     "columns": [
       {"name":"ACCOUNTING_PERIOD","type":"bigint","originalType":"NUMBER"},
-      {"name":"BROKER_NAME","type":"string","originalType":"VARCHAR","maxLength":16777216},
+      {"name":"BROKER_GROUP","type":"string","originalType":"VARCHAR","maxLength":16777216},
       {"name":"RESERVING_SEGMENT","type":"string","originalType":"VARCHAR","maxLength":16777216},
       {"name":"TOTAL_PREMIUM","type":"double","originalType":"DOUBLE"},
       {"name":"WEIGHTED_GW_ULR","type":"double","originalType":"DOUBLE"},
       {"name":"WEIGHTED_GE_ULR","type":"double","originalType":"DOUBLE"},
       {"name":"WEIGHTED_NW_ULR","type":"double","originalType":"DOUBLE"},
       {"name":"WEIGHTED_NE_ULR","type":"double","originalType":"DOUBLE"},
+      {"name":"RAW_BROKER_NAME_COUNT","type":"bigint","originalType":"NUMBER"},
       {"name":"POLICY_COUNT","type":"bigint","originalType":"NUMBER"},
       {"name":"ROW_COUNT","type":"bigint","originalType":"NUMBER"},
       {"name":"NULL_GW_ULR_ROW_COUNT","type":"bigint","originalType":"NUMBER"},
