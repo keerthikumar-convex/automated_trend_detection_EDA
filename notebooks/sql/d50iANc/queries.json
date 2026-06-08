@@ -115,10 +115,10 @@
         "mode": "SQL",
         "id": "iMQfQMn7X6qB",
         "runOn": 1780959429755,
-        "runIn": 1132,
+        "runIn": 1646,
         "runBy": "keerthi.kumar",
         "connection": "ActuarialODS",
-        "state": "RUNNING",
+        "state": "DONE",
         "futureId": "2FEWFBOk",
         "hash": "877eb03092db33fb55121883f0800f21",
         "querySettings": {
