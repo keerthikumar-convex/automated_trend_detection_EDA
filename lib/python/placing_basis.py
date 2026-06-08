@@ -14,6 +14,7 @@ PLACING_BASIS_LR_DATASET = "PLACING_BASIS_PREMIUM_LR_ANALYSIS"
 PLACING_BASIS_COLUMN = "PLACING_BASIS_INRISK"
 PLACING_BASIS_FALLBACK_COLUMN = "PLACING_BASIS"
 PLACING_BASIS_GROUP_COLUMN = "PLACING_BASIS_GROUP"
+RESERVING_SEGMENT_COLUMN = "RESERVING_SEGMENT"
 PERIOD_COLUMN = "ACCOUNTING_PERIOD"
 PERIOD_STR_COLUMN = "ACCOUNTING_PERIOD_STR"
 PERIOD_DATE_COLUMN = "ACCOUNTING_PERIOD_DATE"
@@ -144,6 +145,7 @@ def prepare_placing_basis_premium_data(df):
         return pd.DataFrame()
 
     cleaned[PLACING_BASIS_GROUP_COLUMN] = cleaned[source_column].apply(clean_placing_basis)
+    _normalise_reserving_segment_column(cleaned)
     cleaned[PREMIUM_COLUMN] = pd.to_numeric(cleaned[PREMIUM_COLUMN], errors="coerce")
     _ensure_count_columns(cleaned)
 
@@ -162,7 +164,9 @@ def prepare_placing_basis_premium_data(df):
     if cleaned.empty:
         return cleaned
 
-    return _aggregate_placing_basis_premium_period_metrics(cleaned)
+    return _aggregate_placing_basis_premium_period_metrics(
+        cleaned, include_reserving_segment=True
+    )
 
 
 def prepare_placing_basis_lr_data(df):
@@ -197,6 +201,7 @@ def prepare_placing_basis_lr_data(df):
         return pd.DataFrame()
 
     cleaned[PLACING_BASIS_GROUP_COLUMN] = cleaned[source_column].apply(clean_placing_basis)
+    _normalise_reserving_segment_column(cleaned)
     cleaned[LR_PREMIUM_COLUMN] = pd.to_numeric(cleaned[LR_PREMIUM_COLUMN], errors="coerce")
     for col in available_ulrs:
         cleaned[col] = pd.to_numeric(cleaned[col], errors="coerce")
@@ -223,6 +228,8 @@ def prepare_placing_basis_lr_data(df):
         PERIOD_DATE_COLUMN,
         PERIOD_LABEL_COLUMN,
     ]
+    if RESERVING_SEGMENT_COLUMN in cleaned.columns:
+        group_columns.append(RESERVING_SEGMENT_COLUMN)
     grouped = (
         cleaned.groupby(group_columns, dropna=False, as_index=False)
         .agg(
@@ -791,11 +798,35 @@ def render_placing_basis_page():
     if premium_df.empty and lr_df.empty:
         st.stop()
 
-    period_options = _period_options(premium_df, lr_df)
+    st.sidebar.header("Placing Basis Filters")
+
+    reserving_segment_options = _reserving_segment_options(premium_df)
+    if not reserving_segment_options:
+        reserving_segment_options = _reserving_segment_options(lr_df)
+    selected_reserving_segment = None
+    if reserving_segment_options:
+        selected_reserving_segment = st.sidebar.selectbox(
+            "Reserving segment",
+            options=["All reserving segments", *reserving_segment_options],
+            index=0,
+            key="placing_basis_reserving_segment",
+        )
+        if selected_reserving_segment == "All reserving segments":
+            selected_reserving_segment = None
+
+    filtered_premium_df = _filter_reserving_segment(
+        premium_df, selected_reserving_segment
+    )
+    filtered_lr_df = _filter_reserving_segment(lr_df, selected_reserving_segment)
+    aggregated_premium_df = _aggregate_placing_basis_premium_period_metrics(
+        filtered_premium_df
+    )
+    aggregated_lr_df = _aggregate_placing_basis_lr_period_metrics(filtered_lr_df)
+
+    period_options = _period_options(aggregated_premium_df, aggregated_lr_df)
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
 
-    st.sidebar.header("Placing Basis Filters")
     top_n = st.sidebar.slider(
         "Top N placing basis groups", min_value=5, max_value=25, value=10
     )
@@ -820,18 +851,18 @@ def render_placing_basis_page():
 
     with st.container():
         st.subheader("Key Metrics")
-        create_placing_basis_kpis(premium_df, lr_df, selected_period)
+        create_placing_basis_kpis(aggregated_premium_df, aggregated_lr_df, selected_period)
 
     with st.container():
         st.subheader("Placing Basis Premium Ranking Over Time")
-        ranking_fig = plot_placing_basis_ranking_bar_race(premium_df, top_n)
+        ranking_fig = plot_placing_basis_ranking_bar_race(aggregated_premium_df, top_n)
         if ranking_fig:
             st.plotly_chart(ranking_fig, use_container_width=True)
         st.caption("Shows which placing basis groups dominate premium over time.")
 
     with st.container():
         st.subheader("Placing Basis Premium Trend Over Time")
-        trend_fig = plot_placing_basis_premium_trend(premium_df, top_n)
+        trend_fig = plot_placing_basis_premium_trend(aggregated_premium_df, top_n)
         if trend_fig:
             st.plotly_chart(trend_fig, use_container_width=True)
         st.caption(
@@ -841,7 +872,7 @@ def render_placing_basis_page():
     with st.container():
         st.subheader("Placing Basis Loss Ratio Diagnostic")
         lr_fig = plot_placing_basis_lr_faceted_bubble(
-            lr_df, top_n, selected_ulr_types
+            aggregated_lr_df, top_n, selected_ulr_types
         )
         if lr_fig:
             st.plotly_chart(lr_fig, use_container_width=True)
@@ -851,7 +882,14 @@ def render_placing_basis_page():
 
     with st.container():
         st.subheader("Placing Basis Insights")
-        st.info(_placing_basis_insight_text(premium_df, lr_df, selected_period))
+        st.info(
+            _placing_basis_insight_text(
+                aggregated_premium_df,
+                aggregated_lr_df,
+                selected_period,
+                selected_reserving_segment,
+            )
+        )
 
 
 def format_currency(value):
@@ -999,7 +1037,23 @@ def _ensure_count_columns(df):
             df[count_column] = 0
 
 
-def _aggregate_placing_basis_premium_period_metrics(df):
+def _normalise_reserving_segment_column(df):
+    if RESERVING_SEGMENT_COLUMN not in df.columns:
+        return
+    df[RESERVING_SEGMENT_COLUMN] = (
+        df[RESERVING_SEGMENT_COLUMN].astype("string").str.strip()
+    )
+    missing_segment = (
+        df[RESERVING_SEGMENT_COLUMN]
+        .fillna("")
+        .str.strip()
+        .str.upper()
+        .isin(["UNKNOWN", "UNK", "NONE", "NULL", "N/A", "NA", "", "NAN", "<NA>", "MISSING"])
+    )
+    df.loc[missing_segment, RESERVING_SEGMENT_COLUMN] = "Unknown"
+
+
+def _aggregate_placing_basis_premium_period_metrics(df, include_reserving_segment=False):
     if df.empty:
         return df.copy()
 
@@ -1009,6 +1063,8 @@ def _aggregate_placing_basis_premium_period_metrics(df):
         PERIOD_DATE_COLUMN,
         PERIOD_LABEL_COLUMN,
     ]
+    if include_reserving_segment and RESERVING_SEGMENT_COLUMN in df.columns:
+        group_columns.append(RESERVING_SEGMENT_COLUMN)
     return (
         df.groupby(group_columns, dropna=False, as_index=False)
         .agg(
@@ -1019,6 +1075,96 @@ def _aggregate_placing_basis_premium_period_metrics(df):
             }
         )
         .sort_values([PERIOD_DATE_COLUMN, PREMIUM_COLUMN], ascending=[True, False])
+    )
+
+
+def _reserving_segment_options(df):
+    if df.empty or RESERVING_SEGMENT_COLUMN not in df.columns:
+        return []
+    return (
+        df[RESERVING_SEGMENT_COLUMN]
+        .astype("string")
+        .str.strip()
+        .replace("", pd.NA)
+        .dropna()
+        .drop_duplicates()
+        .sort_values()
+        .tolist()
+    )
+
+
+def _filter_reserving_segment(df, reserving_segment):
+    if (
+        df.empty
+        or not reserving_segment
+        or RESERVING_SEGMENT_COLUMN not in df.columns
+    ):
+        return df.copy()
+    return df[df[RESERVING_SEGMENT_COLUMN] == reserving_segment].copy()
+
+
+def _aggregate_placing_basis_lr_period_metrics(df):
+    if df.empty:
+        return df.copy()
+
+    group_columns = [
+        PLACING_BASIS_GROUP_COLUMN,
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+    ]
+    available_ulrs = [col for col in ULR_COLUMNS if col in df.columns]
+    if not available_ulrs or LR_PREMIUM_COLUMN not in df.columns:
+        return df.copy()
+
+    work_df = df.copy()
+    work_df[LR_PREMIUM_COLUMN] = pd.to_numeric(
+        work_df[LR_PREMIUM_COLUMN], errors="coerce"
+    ).fillna(0)
+    for count_column in [POLICY_COUNT_COLUMN, ROW_COUNT_COLUMN]:
+        if count_column in work_df.columns:
+            work_df[count_column] = pd.to_numeric(
+                work_df[count_column], errors="coerce"
+            ).fillna(0)
+
+    aggregations = {LR_PREMIUM_COLUMN: (LR_PREMIUM_COLUMN, "sum")}
+    for count_column in [POLICY_COUNT_COLUMN, ROW_COUNT_COLUMN]:
+        if count_column in work_df.columns:
+            aggregations[count_column] = (count_column, "sum")
+
+    grouped = work_df.groupby(group_columns, dropna=False, as_index=False).agg(
+        **aggregations
+    )
+
+    for col in available_ulrs:
+        numeric_ulr = pd.to_numeric(work_df[col], errors="coerce")
+        valid = work_df[numeric_ulr.notna() & (work_df[LR_PREMIUM_COLUMN] > 0)].copy()
+        if valid.empty:
+            grouped[col] = np.nan
+            continue
+
+        valid[col] = numeric_ulr.loc[valid.index]
+        valid[f"{col}_NUMERATOR"] = valid[LR_PREMIUM_COLUMN] * valid[col]
+        ulr_grouped = (
+            valid.groupby(group_columns, dropna=False, as_index=False)
+            .agg(
+                ULR_NUMERATOR=(f"{col}_NUMERATOR", "sum"),
+                ULR_DENOMINATOR=(LR_PREMIUM_COLUMN, "sum"),
+            )
+        )
+        ulr_grouped[col] = ulr_grouped["ULR_NUMERATOR"] / ulr_grouped["ULR_DENOMINATOR"]
+        grouped = grouped.merge(
+            ulr_grouped[group_columns + [col]],
+            on=group_columns,
+            how="left",
+        )
+
+    for col in ULR_COLUMNS:
+        if col not in grouped.columns:
+            grouped[col] = np.nan
+
+    return grouped.sort_values(
+        [PERIOD_DATE_COLUMN, LR_PREMIUM_COLUMN], ascending=[True, False]
     )
 
 
@@ -1659,7 +1805,9 @@ def _growth_watchlist_basis(growth_summary, limit=4):
     ).head(limit)
 
 
-def _placing_basis_insight_text(premium_df, lr_df, selected_period):
+def _placing_basis_insight_text(
+    premium_df, lr_df, selected_period, selected_reserving_segment=None
+):
     period = selected_period or _latest_period(premium_df)
     period_premium_df = _filter_period(premium_df, period)
     period_lr_df = _filter_period(lr_df, period)
@@ -1832,6 +1980,7 @@ def _placing_basis_insight_text(premium_df, lr_df, selected_period):
     sections = [
         "### Placing Basis Insights - Clean Business Takeaways",
         f"**Period:** {period_display}",
+        f"**Reserving segment:** {selected_reserving_segment or 'All reserving segments'}",
         "GW = Gross Written, GE = Gross Earned, NW = Net Written, NE = Net Earned",
         "**1. Premium concentration**",
         *concentration_lines,
