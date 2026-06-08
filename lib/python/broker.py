@@ -124,6 +124,14 @@ BROKER_RULES = [
 ]
 
 
+def _cache_data_decorator(func):
+    cache_data = getattr(st, "cache_data", None)
+    if cache_data is None:
+        return func
+    return cache_data(show_spinner=False, ttl=3600)(func)
+
+
+@_cache_data_decorator
 def load_dataiku_dataset(dataset_name):
     """Read a Dataiku dataset and standardise column names."""
     try:
@@ -188,6 +196,26 @@ def standardise_broker_name(name):
     return _fallback_broker_name(name)
 
 
+def _standardise_broker_series(series):
+    names = series.astype("string").str.strip()
+    unique_names = names.dropna().drop_duplicates()
+    broker_group_lookup = {
+        raw_name: standardise_broker_name(raw_name) for raw_name in unique_names
+    }
+    return names.map(broker_group_lookup).fillna("Others / Unknown")
+
+
+def _normalise_broker_group_series(series):
+    groups = series.astype("string").str.strip()
+    missing_group = (
+        groups.fillna("")
+        .str.strip()
+        .str.upper()
+        .isin(["", "NAN", "NONE", "UNKNOWN", "NOT AVAILABLE", "<NA>"])
+    )
+    return groups.mask(missing_group, "Others / Unknown").fillna("Others / Unknown")
+
+
 def prepare_broker_premium_data(df):
     """Clean and aggregate broker premium data for EDA charts."""
     if df.empty:
@@ -210,8 +238,15 @@ def prepare_broker_premium_data(df):
         )
         return pd.DataFrame()
 
-    cleaned[BROKER_COLUMN] = cleaned[broker_source].astype("string").str.strip()
-    cleaned[BROKER_GROUP_COLUMN] = cleaned[broker_source].apply(standardise_broker_name)
+    if BROKER_COLUMN in cleaned.columns:
+        cleaned[BROKER_COLUMN] = cleaned[BROKER_COLUMN].astype("string").str.strip()
+
+    if BROKER_GROUP_COLUMN in cleaned.columns:
+        cleaned[BROKER_GROUP_COLUMN] = _normalise_broker_group_series(
+            cleaned[BROKER_GROUP_COLUMN]
+        )
+    else:
+        cleaned[BROKER_GROUP_COLUMN] = _standardise_broker_series(cleaned[broker_source])
     _normalise_reserving_segment_column(cleaned)
     cleaned[PREMIUM_COLUMN] = pd.to_numeric(cleaned[PREMIUM_COLUMN], errors="coerce")
     _ensure_count_columns(cleaned)
@@ -263,7 +298,15 @@ def prepare_broker_lr_data(df):
         )
         return pd.DataFrame()
 
-    cleaned[BROKER_GROUP_COLUMN] = cleaned[broker_source].apply(standardise_broker_name)
+    if BROKER_COLUMN in cleaned.columns:
+        cleaned[BROKER_COLUMN] = cleaned[BROKER_COLUMN].astype("string").str.strip()
+
+    if BROKER_GROUP_COLUMN in cleaned.columns:
+        cleaned[BROKER_GROUP_COLUMN] = _normalise_broker_group_series(
+            cleaned[BROKER_GROUP_COLUMN]
+        )
+    else:
+        cleaned[BROKER_GROUP_COLUMN] = _standardise_broker_series(cleaned[broker_source])
     _normalise_reserving_segment_column(cleaned)
     cleaned[LR_PREMIUM_COLUMN] = pd.to_numeric(cleaned[LR_PREMIUM_COLUMN], errors="coerce")
     for col in available_ulrs:
@@ -329,6 +372,16 @@ def prepare_broker_lr_data(df):
     return grouped.sort_values([PERIOD_DATE_COLUMN, LR_PREMIUM_COLUMN], ascending=[True, False])
 
 
+@_cache_data_decorator
+def load_prepared_broker_premium_data():
+    return prepare_broker_premium_data(load_dataiku_dataset(BROKER_PREMIUM_DATASET))
+
+
+@_cache_data_decorator
+def load_prepared_broker_lr_data():
+    return prepare_broker_lr_data(load_dataiku_dataset(BROKER_LR_DATASET))
+
+
 def create_broker_kpis(premium_df, lr_df, selected_period=None):
     """Render KPI cards for the selected or latest accounting period."""
     period = selected_period or _latest_period(premium_df)
@@ -386,6 +439,7 @@ def create_broker_kpis(premium_df, lr_df, selected_period=None):
     )
 
 
+@_cache_data_decorator
 def plot_broker_ranking_bar_race(premium_df, top_n):
     """Create an animated horizontal broker premium ranking chart."""
     if premium_df.empty:
@@ -432,7 +486,7 @@ def plot_broker_ranking_bar_race(premium_df, top_n):
 
     date_lookup = dict(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_DATE_COLUMN]))
     frames_data = _build_interpolated_bar_frames(
-        df_full, period_list, date_lookup, brokers, steps_between_periods=12
+        df_full, period_list, date_lookup, brokers, steps_between_periods=6
     )
     race_df = pd.concat(frames_data, ignore_index=True)
     race_df = race_df[race_df["Y_POS"] > 0].copy()
@@ -530,6 +584,7 @@ def plot_broker_ranking_bar_race(premium_df, top_n):
     return fig
 
 
+@_cache_data_decorator
 def plot_broker_premium_trend(premium_df, top_n):
     """Create the animated Top N broker premium trend chart."""
     if premium_df.empty:
@@ -687,6 +742,7 @@ def plot_broker_premium_trend(premium_df, top_n):
     return fig
 
 
+@_cache_data_decorator
 def plot_broker_lr_faceted_bubble(lr_df, top_n, selected_ulr_types):
     """Create one combined faceted bubble chart for all selected weighted ULR types."""
     if lr_df.empty:
@@ -832,10 +888,8 @@ def render_broker_page():
         "Monitor broker-level premium movement and weighted loss ratio behaviour over accounting periods."
     )
 
-    premium_df = prepare_broker_premium_data(
-        load_dataiku_dataset(BROKER_PREMIUM_DATASET)
-    )
-    lr_df = prepare_broker_lr_data(load_dataiku_dataset(BROKER_LR_DATASET))
+    premium_df = load_prepared_broker_premium_data()
+    lr_df = load_prepared_broker_lr_data()
 
     if premium_df.empty and lr_df.empty:
         st.stop()
@@ -849,6 +903,7 @@ def render_broker_page():
             "Reserving segment",
             options=["All reserving segments", *reserving_segment_options],
             index=0,
+            key="broker_reserving_segment",
         )
         if selected_reserving_segment == "All reserving segments":
             selected_reserving_segment = None
@@ -857,9 +912,12 @@ def render_broker_page():
         premium_df, selected_reserving_segment
     )
     filtered_lr_df = _filter_reserving_segment(lr_df, selected_reserving_segment)
+    aggregated_premium_df = _aggregate_broker_premium_period_metrics(
+        filtered_premium_df
+    )
     aggregated_lr_df = _aggregate_broker_lr_period_metrics(filtered_lr_df)
 
-    period_options = _period_options(filtered_premium_df, aggregated_lr_df)
+    period_options = _period_options(aggregated_premium_df, aggregated_lr_df)
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
 
@@ -885,18 +943,18 @@ def render_broker_page():
 
     with st.container():
         st.subheader("Key Metrics")
-        create_broker_kpis(filtered_premium_df, aggregated_lr_df, selected_period)
+        create_broker_kpis(aggregated_premium_df, aggregated_lr_df, selected_period)
 
     with st.container():
         st.subheader("Broker Gross Written Premium Ranking Over Time")
-        ranking_fig = plot_broker_ranking_bar_race(filtered_premium_df, top_n)
+        ranking_fig = plot_broker_ranking_bar_race(aggregated_premium_df, top_n)
         if ranking_fig:
             st.plotly_chart(ranking_fig, use_container_width=True)
         st.caption("Shows which broker groups dominate premium over time.")
 
     with st.container():
         st.subheader("Broker Gross Written Premium Trend Over Time")
-        trend_fig = plot_broker_premium_trend(filtered_premium_df, top_n)
+        trend_fig = plot_broker_premium_trend(aggregated_premium_df, top_n)
         if trend_fig:
             st.plotly_chart(trend_fig, use_container_width=True)
         st.caption(
@@ -918,7 +976,7 @@ def render_broker_page():
         st.subheader("Broker Insights")
         st.info(
             _broker_insight_text(
-                filtered_premium_df,
+                aggregated_premium_df,
                 aggregated_lr_df,
                 selected_period,
                 selected_reserving_segment,
@@ -1243,6 +1301,7 @@ def _filter_reserving_segment(df, reserving_segment):
     return df[df[RESERVING_SEGMENT_COLUMN] == reserving_segment].copy()
 
 
+@_cache_data_decorator
 def _aggregate_broker_lr_period_metrics(df):
     if df.empty:
         return df.copy()
@@ -1257,34 +1316,53 @@ def _aggregate_broker_lr_period_metrics(df):
     if not available_ulrs or LR_PREMIUM_COLUMN not in df.columns:
         return df.copy()
 
-    rows = []
-    for group_key, group in df.groupby(group_columns, dropna=False):
-        if not isinstance(group_key, tuple):
-            group_key = (group_key,)
+    work_df = df.copy()
+    work_df[LR_PREMIUM_COLUMN] = pd.to_numeric(
+        work_df[LR_PREMIUM_COLUMN], errors="coerce"
+    ).fillna(0)
+    for count_column in [POLICY_COUNT_COLUMN, ROW_COUNT_COLUMN]:
+        if count_column in work_df.columns:
+            work_df[count_column] = pd.to_numeric(
+                work_df[count_column], errors="coerce"
+            ).fillna(0)
 
-        row = dict(zip(group_columns, group_key))
-        premium = pd.to_numeric(group[LR_PREMIUM_COLUMN], errors="coerce").fillna(0)
-        row[LR_PREMIUM_COLUMN] = premium.sum()
+    aggregations = {LR_PREMIUM_COLUMN: (LR_PREMIUM_COLUMN, "sum")}
+    for count_column in [POLICY_COUNT_COLUMN, ROW_COUNT_COLUMN]:
+        if count_column in work_df.columns:
+            aggregations[count_column] = (count_column, "sum")
 
-        for count_column in [POLICY_COUNT_COLUMN, ROW_COUNT_COLUMN]:
-            if count_column in group.columns:
-                row[count_column] = pd.to_numeric(
-                    group[count_column], errors="coerce"
-                ).fillna(0).sum()
+    grouped = work_df.groupby(group_columns, dropna=False, as_index=False).agg(
+        **aggregations
+    )
 
-        for col in available_ulrs:
-            ulr = pd.to_numeric(group[col], errors="coerce")
-            weights = premium.where(ulr.notna(), 0)
-            denominator = weights.sum()
-            row[col] = (
-                (ulr.fillna(0) * weights).sum() / denominator
-                if denominator
-                else np.nan
+    for col in available_ulrs:
+        numeric_ulr = pd.to_numeric(work_df[col], errors="coerce")
+        valid = work_df[numeric_ulr.notna() & (work_df[LR_PREMIUM_COLUMN] > 0)].copy()
+        if valid.empty:
+            grouped[col] = np.nan
+            continue
+
+        valid[col] = numeric_ulr.loc[valid.index]
+        valid[f"{col}_NUMERATOR"] = valid[LR_PREMIUM_COLUMN] * valid[col]
+        ulr_grouped = (
+            valid.groupby(group_columns, dropna=False, as_index=False)
+            .agg(
+                ULR_NUMERATOR=(f"{col}_NUMERATOR", "sum"),
+                ULR_DENOMINATOR=(LR_PREMIUM_COLUMN, "sum"),
             )
+        )
+        ulr_grouped[col] = ulr_grouped["ULR_NUMERATOR"] / ulr_grouped["ULR_DENOMINATOR"]
+        grouped = grouped.merge(
+            ulr_grouped[group_columns + [col]],
+            on=group_columns,
+            how="left",
+        )
 
-        rows.append(row)
+    for col in ULR_COLUMNS:
+        if col not in grouped.columns:
+            grouped[col] = np.nan
 
-    return pd.DataFrame(rows).sort_values(
+    return grouped.sort_values(
         [PERIOD_DATE_COLUMN, LR_PREMIUM_COLUMN], ascending=[True, False]
     )
 
