@@ -9,6 +9,10 @@
     {
       "objectId": "ACQ_COST_PORTFOLIO_BY_PERIOD",
       "objectType": "DATASET"
+    },
+    {
+      "objectId": "ACQ_COST_BY_BROKER_PERIOD",
+      "objectType": "DATASET"
     }
   ],
   "shared": [],
