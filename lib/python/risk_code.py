@@ -96,11 +96,43 @@ def render_risk_code_page():
         st.error("No Risk Code Analysis datasets are available.")
         st.stop()
 
-    period_options = _period_options(portfolio_baseline_df, risk_df, broker_df, segment_df)
+    st.sidebar.header("Risk Code Filters")
+    reserving_segment_options = _reserving_segment_options(risk_df)
+    if not reserving_segment_options:
+        reserving_segment_options = _reserving_segment_options(segment_df)
+    selected_reserving_segment = None
+    if reserving_segment_options:
+        selected_reserving_segment = st.sidebar.selectbox(
+            "Reserving segment",
+            options=["All reserving segments", *reserving_segment_options],
+            index=0,
+            key="risk_code_reserving_segment",
+        )
+        if selected_reserving_segment == "All reserving segments":
+            selected_reserving_segment = None
+
+    filtered_portfolio_baseline_df = _filter_reserving_segment(
+        portfolio_baseline_df, selected_reserving_segment
+    )
+    filtered_risk_df = _filter_reserving_segment(risk_df, selected_reserving_segment)
+    filtered_broker_df = _filter_reserving_segment(broker_df, selected_reserving_segment)
+    filtered_segment_df = _filter_reserving_segment(segment_df, selected_reserving_segment)
+
+    aggregated_portfolio_baseline_df = _aggregate_portfolio_baseline_period_metrics(
+        filtered_portfolio_baseline_df
+    )
+    aggregated_risk_df = _aggregate_risk_code_period_metrics(filtered_risk_df)
+    aggregated_broker_df = _aggregate_broker_risk_code_period_metrics(filtered_broker_df)
+
+    period_options = _period_options(
+        aggregated_portfolio_baseline_df,
+        aggregated_risk_df,
+        aggregated_broker_df,
+        filtered_segment_df,
+    )
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
 
-    st.sidebar.header("Risk Code Filters")
     top_n_risk_codes = st.sidebar.slider(
         "Top N risk codes", min_value=5, max_value=40, value=20
     )
@@ -118,7 +150,7 @@ def render_risk_code_page():
         )
 
     available_ulr_labels = [
-        ULR_LABELS[col] for col in ULR_COLUMNS if col in risk_df.columns
+        ULR_LABELS[col] for col in ULR_COLUMNS if col in aggregated_risk_df.columns
     ]
     selected_ulr_types = st.sidebar.multiselect(
         "ULR type",
@@ -129,15 +161,15 @@ def render_risk_code_page():
     with st.container():
         st.subheader("Key Metrics")
         create_risk_code_kpis(
-            portfolio_baseline_df,
-            risk_df,
+            aggregated_portfolio_baseline_df,
+            aggregated_risk_df,
             selected_period,
         )
 
     with st.container():
         st.subheader("Risk Code Weighted GWP Ranking Over Time")
         ranking_fig = plot_risk_code_ranking_bar_race(
-            risk_df, top_n_risk_codes, selected_period
+            aggregated_risk_df, top_n_risk_codes, selected_period
         )
         if ranking_fig:
             st.plotly_chart(ranking_fig, use_container_width=True)
@@ -146,7 +178,7 @@ def render_risk_code_page():
     with st.container():
         st.subheader("Risk Code Weighted GWP Trend Over Time")
         trend_fig = plot_risk_code_weighted_gwp_trend(
-            risk_df, top_n_risk_codes, selected_period
+            aggregated_risk_df, top_n_risk_codes, selected_period
         )
         if trend_fig:
             st.plotly_chart(trend_fig, use_container_width=True)
@@ -157,7 +189,7 @@ def render_risk_code_page():
     with st.container():
         st.subheader("Risk Code ULR Diagnostic Bubble Chart")
         bubble_fig = plot_risk_code_ulr_faceted_bubble(
-            risk_df, top_n_risk_codes, selected_ulr_types, selected_period
+            aggregated_risk_df, top_n_risk_codes, selected_ulr_types, selected_period
         )
         if bubble_fig:
             st.plotly_chart(bubble_fig, use_container_width=True)
@@ -168,7 +200,7 @@ def render_risk_code_page():
     with st.container():
         st.subheader("Broker Group x Risk Code Diagnostic Matrix")
         matrix_fig = plot_broker_risk_code_matrix(
-            broker_df,
+            aggregated_broker_df,
             top_n_broker_groups,
             top_n_risk_codes,
             selected_ulr_types,
@@ -184,11 +216,12 @@ def render_risk_code_page():
         st.subheader("Risk Code Insights")
         st.info(
             _risk_code_insight_text(
-                portfolio_baseline_df,
-                risk_df,
-                broker_df,
-                segment_df,
+                aggregated_portfolio_baseline_df,
+                aggregated_risk_df,
+                aggregated_broker_df,
+                filtered_segment_df,
                 selected_period,
+                selected_reserving_segment,
             )
         )
         risk_code_manual_notes = st.text_area(
@@ -228,6 +261,8 @@ def prepare_risk_code_data(df):
         PERIOD_LABEL_COLUMN,
         RISK_CODE_COLUMN,
     ]
+    if RESERVING_SEGMENT_COLUMN in cleaned.columns:
+        group_columns.append(RESERVING_SEGMENT_COLUMN)
     return _aggregate_weighted_metrics(cleaned, group_columns)
 
 
@@ -280,6 +315,9 @@ def prepare_portfolio_baseline_data(df):
         PERIOD_DATE_COLUMN,
         PERIOD_LABEL_COLUMN,
     ]
+    _normalise_reserving_segment_column(cleaned)
+    if RESERVING_SEGMENT_COLUMN in cleaned.columns:
+        group_columns.append(RESERVING_SEGMENT_COLUMN)
     return (
         cleaned.groupby(group_columns, dropna=False, as_index=False)
         .agg(
@@ -333,6 +371,8 @@ def prepare_broker_risk_code_data(df):
         BROKER_GROUP_COLUMN,
         RISK_CODE_COLUMN,
     ]
+    if RESERVING_SEGMENT_COLUMN in cleaned.columns:
+        group_columns.append(RESERVING_SEGMENT_COLUMN)
     grouped = _aggregate_weighted_metrics(cleaned, group_columns)
     if grouped.empty:
         return grouped
@@ -358,13 +398,7 @@ def prepare_segment_risk_code_data(df):
     if RESERVING_SEGMENT_COLUMN not in cleaned.columns:
         return pd.DataFrame()
 
-    cleaned[RESERVING_SEGMENT_COLUMN] = (
-        cleaned[RESERVING_SEGMENT_COLUMN]
-        .fillna("Unknown")
-        .astype("string")
-        .str.strip()
-        .replace("", "Unknown")
-    )
+    _normalise_reserving_segment_column(cleaned)
     cleaned = cleaned[~_invalid_dimension_mask(cleaned[RESERVING_SEGMENT_COLUMN])].copy()
     if cleaned.empty:
         return cleaned
@@ -1080,6 +1114,7 @@ def _prepare_common_risk_code_data(df, require_risk_code):
         cleaned = cleaned[~_invalid_dimension_mask(cleaned[RISK_CODE_COLUMN])].copy()
 
     cleaned = cleaned[cleaned[PREMIUM_COLUMN] > 0].copy()
+    _normalise_reserving_segment_column(cleaned)
     return cleaned
 
 
@@ -1591,6 +1626,85 @@ def _period_options(*dfs):
     return list(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_LABEL_COLUMN]))
 
 
+def _normalise_reserving_segment_column(df):
+    if RESERVING_SEGMENT_COLUMN not in df.columns:
+        return
+    df[RESERVING_SEGMENT_COLUMN] = (
+        df[RESERVING_SEGMENT_COLUMN].astype("string").str.strip()
+    )
+    missing_segment = (
+        df[RESERVING_SEGMENT_COLUMN]
+        .fillna("")
+        .str.strip()
+        .str.upper()
+        .isin(["UNKNOWN", "UNK", "NONE", "NULL", "N/A", "NA", "", "NAN", "<NA>", "MISSING"])
+    )
+    df.loc[missing_segment, RESERVING_SEGMENT_COLUMN] = "Unknown"
+
+
+def _reserving_segment_options(df):
+    if df.empty or RESERVING_SEGMENT_COLUMN not in df.columns:
+        return []
+    return (
+        df[RESERVING_SEGMENT_COLUMN]
+        .astype("string")
+        .str.strip()
+        .replace("", pd.NA)
+        .dropna()
+        .drop_duplicates()
+        .sort_values()
+        .tolist()
+    )
+
+
+def _filter_reserving_segment(df, reserving_segment):
+    if (
+        df.empty
+        or not reserving_segment
+        or RESERVING_SEGMENT_COLUMN not in df.columns
+    ):
+        return df.copy()
+    return df[df[RESERVING_SEGMENT_COLUMN] == reserving_segment].copy()
+
+
+def _aggregate_portfolio_baseline_period_metrics(df):
+    if df.empty:
+        return df.copy()
+    if PORTFOLIO_PREMIUM_COLUMN not in df.columns:
+        return df.copy()
+    group_columns = [PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, PERIOD_LABEL_COLUMN]
+    return (
+        df.groupby(group_columns, dropna=False, as_index=False)
+        .agg(**{PORTFOLIO_PREMIUM_COLUMN: (PORTFOLIO_PREMIUM_COLUMN, "sum")})
+        .sort_values([PERIOD_DATE_COLUMN, PORTFOLIO_PREMIUM_COLUMN])
+    )
+
+
+def _aggregate_risk_code_period_metrics(df):
+    if df.empty:
+        return df.copy()
+    group_columns = [
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+        RISK_CODE_COLUMN,
+    ]
+    return _aggregate_weighted_metrics(df, group_columns)
+
+
+def _aggregate_broker_risk_code_period_metrics(df):
+    if df.empty:
+        return df.copy()
+    group_columns = [
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+        BROKER_GROUP_COLUMN,
+        RISK_CODE_COLUMN,
+    ]
+    return _aggregate_weighted_metrics(df, group_columns)
+
+
 def _material_risk_code_df(period_df, total_gwp):
     if period_df.empty or total_gwp <= 0:
         return period_df.iloc[0:0].copy()
@@ -2017,6 +2131,7 @@ def _risk_code_insight_text(
     broker_df,
     segment_df,
     selected_period,
+    selected_reserving_segment=None,
 ):
     period = (
         selected_period
@@ -2034,6 +2149,7 @@ def _risk_code_insight_text(
                     [
                         "### Risk Code Insights - Clean Business Takeaways",
                         f"**Period:** {period}",
+                        f"**Reserving segment:** {selected_reserving_segment or 'All reserving segments'}",
                         f"- Total portfolio GWP is {format_currency(reconciliation['total_portfolio_gwp'])}.",
                         "- Mapped risk-code weighted GWP is not available for the selected accounting period.",
                         "- Risk-code charts use mapped weighted premium only, so they cannot be populated until mapped risk-code data is available.",
@@ -2213,6 +2329,7 @@ def _risk_code_insight_text(
     sections = [
         "### Risk Code Insights - Clean Business Takeaways",
         f"**Period:** {period_display}",
+        f"**Reserving segment:** {selected_reserving_segment or 'All reserving segments'}",
         "GW = Gross Written, GE = Gross Earned, NW = Net Written, NE = Net Earned",
         "**1. Risk-code mapping coverage**",
         *coverage_lines,
