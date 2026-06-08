@@ -164,6 +164,10 @@
       },
       {
         "d": true,
+        "name": "TOTAL_GROSS_ACQ_COSTS_ITD_BC"
+      },
+      {
+        "d": true,
         "name": "YOA"
       }
     ]
@@ -248,7 +252,8 @@
           "GROSS_EARNED_PREMIUM_ITD_BC",
           "GROSS_CLAIMS_PAID_ITD_BC",
           "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
-          "YOA"
+          "YOA",
+          "TOTAL_GROSS_ACQ_COSTS_ITD_BC"
         ],
         "keep": true,
         "appliesTo": "COLUMNS"
