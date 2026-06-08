@@ -105,6 +105,7 @@
       {"name":"RESERVING_SEGMENT","type":"string","maxLength":16777216},
       {"name":"SNAPSHOT_DATE","type":"dateonly"},
       {"name":"SUM_ASSURED_CONVEX_SHARE","type":"double"},
+      {"name":"TOTAL_GROSS_ACQ_COSTS_ITD_BC","type":"double"},
       {"name":"YOA","type":"bigint"}
     ],
     "userModified": true
