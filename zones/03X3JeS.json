@@ -3,10 +3,6 @@
   "color": "#C82423",
   "items": [
     {
-      "objectId": "FINANCE_CONTRACT_RISKCODE_MERGED",
-      "objectType": "DATASET"
-    },
-    {
       "objectId": "compute_FINANCE_CONTRACT_RISKCODE_LOSSRATIO_MERGED",
       "objectType": "RECIPE"
     },
@@ -61,10 +57,6 @@
     {
       "objectId": "RISK_CODE_ULR_DIAGNOSTIC_SUMMARY",
       "objectType": "DATASET"
-    },
-    {
-      "objectId": "compute_FINANCE_CONTRACT_RISKCODE_MERGED",
-      "objectType": "RECIPE"
     }
   ],
   "shared": [],
