@@ -13,6 +13,7 @@ BROKER_LR_DATASET = "BROKER_PREMIUM_LR_ANALYSIS"
 
 BROKER_COLUMN = "BROKER_NAME"
 BROKER_GROUP_COLUMN = "BROKER_GROUP"
+RESERVING_SEGMENT_COLUMN = "RESERVING_SEGMENT"
 PERIOD_COLUMN = "ACCOUNTING_PERIOD"
 PERIOD_STR_COLUMN = "ACCOUNTING_PERIOD_STR"
 PERIOD_DATE_COLUMN = "ACCOUNTING_PERIOD_DATE"
@@ -211,6 +212,7 @@ def prepare_broker_premium_data(df):
 
     cleaned[BROKER_COLUMN] = cleaned[broker_source].astype("string").str.strip()
     cleaned[BROKER_GROUP_COLUMN] = cleaned[broker_source].apply(standardise_broker_name)
+    _normalise_reserving_segment_column(cleaned)
     cleaned[PREMIUM_COLUMN] = pd.to_numeric(cleaned[PREMIUM_COLUMN], errors="coerce")
     _ensure_count_columns(cleaned)
 
@@ -224,7 +226,9 @@ def prepare_broker_premium_data(df):
     if cleaned.empty:
         return cleaned
 
-    return _aggregate_broker_premium_period_metrics(cleaned)
+    return _aggregate_broker_premium_period_metrics(
+        cleaned, include_reserving_segment=True
+    )
 
 
 def prepare_broker_lr_data(df):
@@ -260,6 +264,7 @@ def prepare_broker_lr_data(df):
         return pd.DataFrame()
 
     cleaned[BROKER_GROUP_COLUMN] = cleaned[broker_source].apply(standardise_broker_name)
+    _normalise_reserving_segment_column(cleaned)
     cleaned[LR_PREMIUM_COLUMN] = pd.to_numeric(cleaned[LR_PREMIUM_COLUMN], errors="coerce")
     for col in available_ulrs:
         cleaned[col] = pd.to_numeric(cleaned[col], errors="coerce")
@@ -281,6 +286,8 @@ def prepare_broker_lr_data(df):
         PERIOD_DATE_COLUMN,
         PERIOD_LABEL_COLUMN,
     ]
+    if RESERVING_SEGMENT_COLUMN in cleaned.columns:
+        group_columns.append(RESERVING_SEGMENT_COLUMN)
     grouped = (
         cleaned.groupby(group_columns, dropna=False, as_index=False)
         .agg(
@@ -833,11 +840,29 @@ def render_broker_page():
     if premium_df.empty and lr_df.empty:
         st.stop()
 
-    period_options = _period_options(premium_df, lr_df)
+    st.sidebar.header("Broker Filters")
+
+    reserving_segment_options = _reserving_segment_options(premium_df)
+    selected_reserving_segment = None
+    if reserving_segment_options:
+        selected_reserving_segment = st.sidebar.selectbox(
+            "Reserving segment",
+            options=["All reserving segments", *reserving_segment_options],
+            index=0,
+        )
+        if selected_reserving_segment == "All reserving segments":
+            selected_reserving_segment = None
+
+    filtered_premium_df = _filter_reserving_segment(
+        premium_df, selected_reserving_segment
+    )
+    filtered_lr_df = _filter_reserving_segment(lr_df, selected_reserving_segment)
+    aggregated_lr_df = _aggregate_broker_lr_period_metrics(filtered_lr_df)
+
+    period_options = _period_options(filtered_premium_df, aggregated_lr_df)
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
 
-    st.sidebar.header("Broker Filters")
     top_n = st.sidebar.slider("Top N broker groups", min_value=5, max_value=25, value=10)
 
     selected_period = latest_period
@@ -860,18 +885,18 @@ def render_broker_page():
 
     with st.container():
         st.subheader("Key Metrics")
-        create_broker_kpis(premium_df, lr_df, selected_period)
+        create_broker_kpis(filtered_premium_df, aggregated_lr_df, selected_period)
 
     with st.container():
         st.subheader("Broker Gross Written Premium Ranking Over Time")
-        ranking_fig = plot_broker_ranking_bar_race(premium_df, top_n)
+        ranking_fig = plot_broker_ranking_bar_race(filtered_premium_df, top_n)
         if ranking_fig:
             st.plotly_chart(ranking_fig, use_container_width=True)
         st.caption("Shows which broker groups dominate premium over time.")
 
     with st.container():
         st.subheader("Broker Gross Written Premium Trend Over Time")
-        trend_fig = plot_broker_premium_trend(premium_df, top_n)
+        trend_fig = plot_broker_premium_trend(filtered_premium_df, top_n)
         if trend_fig:
             st.plotly_chart(trend_fig, use_container_width=True)
         st.caption(
@@ -880,7 +905,9 @@ def render_broker_page():
 
     with st.container():
         st.subheader("Broker Loss Ratio Diagnostic")
-        lr_fig = plot_broker_lr_faceted_bubble(lr_df, top_n, selected_ulr_types)
+        lr_fig = plot_broker_lr_faceted_bubble(
+            aggregated_lr_df, top_n, selected_ulr_types
+        )
         if lr_fig:
             st.plotly_chart(lr_fig, use_container_width=True)
         st.caption(
@@ -889,7 +916,14 @@ def render_broker_page():
 
     with st.container():
         st.subheader("Broker Insights")
-        st.info(_broker_insight_text(premium_df, lr_df, selected_period))
+        st.info(
+            _broker_insight_text(
+                filtered_premium_df,
+                aggregated_lr_df,
+                selected_period,
+                selected_reserving_segment,
+            )
+        )
         broker_manual_notes = st.text_area(
             "Add broker notes",
             value="",
@@ -1100,6 +1134,22 @@ def _ensure_count_columns(df):
             df[count_column] = 0
 
 
+def _normalise_reserving_segment_column(df):
+    if RESERVING_SEGMENT_COLUMN not in df.columns:
+        return
+    df[RESERVING_SEGMENT_COLUMN] = (
+        df[RESERVING_SEGMENT_COLUMN].astype("string").str.strip()
+    )
+    missing_segment = (
+        df[RESERVING_SEGMENT_COLUMN]
+        .fillna("")
+        .str.strip()
+        .str.upper()
+        .isin(["UNKNOWN", "UNK", "NONE", "NULL", "N/A", "NA", "", "NAN", "<NA>", "MISSING"])
+    )
+    df.loc[missing_segment, RESERVING_SEGMENT_COLUMN] = "Unknown"
+
+
 def _raw_broker_name_count(series):
     values = series.astype("string").str.strip()
     values = values[values.notna() & (values != "")]
@@ -1113,7 +1163,7 @@ def _raw_broker_name_examples(series, limit=3):
     return ", ".join(unique_values[:limit])
 
 
-def _aggregate_broker_premium_period_metrics(df):
+def _aggregate_broker_premium_period_metrics(df, include_reserving_segment=False):
     if df.empty:
         return df.copy()
     group_columns = [
@@ -1122,6 +1172,8 @@ def _aggregate_broker_premium_period_metrics(df):
         PERIOD_DATE_COLUMN,
         PERIOD_LABEL_COLUMN,
     ]
+    if include_reserving_segment and RESERVING_SEGMENT_COLUMN in df.columns:
+        group_columns.append(RESERVING_SEGMENT_COLUMN)
     aggregations = {
         PREMIUM_COLUMN: (PREMIUM_COLUMN, "sum"),
         POLICY_COUNT_COLUMN: (POLICY_COUNT_COLUMN, "sum"),
@@ -1163,6 +1215,77 @@ def _top_brokers(df, premium_column, top_n):
         .sort_values(premium_column, ascending=False)
         .head(top_n)[BROKER_GROUP_COLUMN]
         .tolist()
+    )
+
+
+def _reserving_segment_options(df):
+    if df.empty or RESERVING_SEGMENT_COLUMN not in df.columns:
+        return []
+    return (
+        df[RESERVING_SEGMENT_COLUMN]
+        .astype("string")
+        .str.strip()
+        .replace("", pd.NA)
+        .dropna()
+        .drop_duplicates()
+        .sort_values()
+        .tolist()
+    )
+
+
+def _filter_reserving_segment(df, reserving_segment):
+    if (
+        df.empty
+        or not reserving_segment
+        or RESERVING_SEGMENT_COLUMN not in df.columns
+    ):
+        return df.copy()
+    return df[df[RESERVING_SEGMENT_COLUMN] == reserving_segment].copy()
+
+
+def _aggregate_broker_lr_period_metrics(df):
+    if df.empty:
+        return df.copy()
+
+    group_columns = [
+        BROKER_GROUP_COLUMN,
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+    ]
+    available_ulrs = [col for col in ULR_COLUMNS if col in df.columns]
+    if not available_ulrs or LR_PREMIUM_COLUMN not in df.columns:
+        return df.copy()
+
+    rows = []
+    for group_key, group in df.groupby(group_columns, dropna=False):
+        if not isinstance(group_key, tuple):
+            group_key = (group_key,)
+
+        row = dict(zip(group_columns, group_key))
+        premium = pd.to_numeric(group[LR_PREMIUM_COLUMN], errors="coerce").fillna(0)
+        row[LR_PREMIUM_COLUMN] = premium.sum()
+
+        for count_column in [POLICY_COUNT_COLUMN, ROW_COUNT_COLUMN]:
+            if count_column in group.columns:
+                row[count_column] = pd.to_numeric(
+                    group[count_column], errors="coerce"
+                ).fillna(0).sum()
+
+        for col in available_ulrs:
+            ulr = pd.to_numeric(group[col], errors="coerce")
+            weights = premium.where(ulr.notna(), 0)
+            denominator = weights.sum()
+            row[col] = (
+                (ulr.fillna(0) * weights).sum() / denominator
+                if denominator
+                else np.nan
+            )
+
+        rows.append(row)
+
+    return pd.DataFrame(rows).sort_values(
+        [PERIOD_DATE_COLUMN, LR_PREMIUM_COLUMN], ascending=[True, False]
     )
 
 
@@ -1840,7 +1963,9 @@ def _growth_watchlist_brokers(growth_summary, limit=5):
     ).head(limit)
 
 
-def _broker_insight_text(premium_df, lr_df, selected_period):
+def _broker_insight_text(
+    premium_df, lr_df, selected_period, selected_reserving_segment=None
+):
     period = selected_period or _latest_period(premium_df)
     period_premium_df = _filter_period(premium_df, period)
     period_lr_df = _filter_period(lr_df, period)
@@ -1891,6 +2016,11 @@ def _broker_insight_text(premium_df, lr_df, selected_period):
         top_five_names = broker_totals.head(5)[BROKER_GROUP_COLUMN].tolist()
         concentration_lines = [
             f"- Total broker premium for {period_display}: {format_currency(total_premium)}.",
+            (
+                f"- Reserving segment: {selected_reserving_segment}."
+                if selected_reserving_segment
+                else "- Reserving segment: All reserving segments."
+            ),
             f"- Number of broker groups: {broker_count:,}.",
             f"- Largest broker group: **{top_broker}** with {format_currency(top_row[PREMIUM_COLUMN])}, {_format_share(top_row['PREMIUM_SHARE'])} of premium.",
             f"- Top 3 share: {_format_share(top_three_share)}; top 5 share: {_format_share(top_five_share)}; top 10 share: {_format_share(top_ten_share)}.",
