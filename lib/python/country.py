@@ -859,6 +859,7 @@ def render_country_page():
             "Reserving segment",
             options=["All reserving segments", *reserving_segment_options],
             index=0,
+            key="country_reserving_segment",
         )
         if selected_reserving_segment == "All reserving segments":
             selected_reserving_segment = None
