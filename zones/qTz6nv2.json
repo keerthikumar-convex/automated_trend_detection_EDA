@@ -3,22 +3,6 @@
   "color": "#4B8021",
   "items": [
     {
-      "objectId": "FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered",
-      "objectType": "DATASET"
-    },
-    {
-      "objectId": "compute_FINANCE_CONTRACT_FULL_ATTRIBUTES_CURRENCY",
-      "objectType": "RECIPE"
-    },
-    {
-      "objectId": "RECON_ADS_RESERVING_RESULTS_LossRatios",
-      "objectType": "DATASET"
-    },
-    {
-      "objectId": "FINANCE_CONTRACT_FULL_ATTRIBUTES_CURRENCY",
-      "objectType": "DATASET"
-    },
-    {
       "objectId": "compute_INANCE_CURRENCY_WITH_LOSS_RATIOS",
       "objectType": "RECIPE"
     },
@@ -41,14 +25,6 @@
     {
       "objectId": "CURRENCY_PREMIUM_LR_ANALYSIS",
       "objectType": "DATASET"
-    },
-    {
-      "objectId": "compute_FINANCE_CONTRACT_FULL_ATTRIBUTES_filtered",
-      "objectType": "RECIPE"
-    },
-    {
-      "objectId": "compute_RECON_ADS_RESERVING_RESULTS_LossRatios",
-      "objectType": "RECIPE"
     }
   ],
   "shared": [],
