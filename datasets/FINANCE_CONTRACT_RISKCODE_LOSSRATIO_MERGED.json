@@ -103,6 +103,7 @@
       {"name":"RESERVING_SEGMENT","type":"string","originalType":"VARCHAR","maxLength":16777216},
       {"name":"SNAPSHOT_DATE","type":"dateonly","originalType":"DATE"},
       {"name":"SUM_ASSURED_CONVEX_SHARE","type":"double","originalType":"DOUBLE"},
+      {"name":"TOTAL_GROSS_ACQ_COSTS_ITD_BC","type":"double","originalType":"DOUBLE"},
       {"name":"YOA","type":"bigint","originalType":"NUMBER"},
       {"name":"CURRENCY","type":"string","originalType":"VARCHAR","maxLength":3},
       {"name":"GROSS_WRITTEN_PREMIUM_ITD_BC","type":"double","originalType":"DOUBLE"},
@@ -115,7 +116,7 @@
       {"name":"NW_ULR","type":"double","originalType":"DOUBLE"},
       {"name":"NE_ULR","type":"double","originalType":"DOUBLE"}
     ],
-    "userModified": true
+    "userModified": false
   },
   "typeSystemVersion": "V2",
   "dkuProperties": [],
