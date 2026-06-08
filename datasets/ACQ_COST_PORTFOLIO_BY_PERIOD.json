@@ -64,8 +64,21 @@
     "numPartitions": -1
   },
   "schema": {
-    "columns": [],
-    "userModified": true
+    "columns": [
+      {"name":"ACCOUNTING_PERIOD","type":"bigint","originalType":"NUMBER"},
+      {"name":"GROSS_WRITTEN_PREMIUM","type":"double","originalType":"DOUBLE"},
+      {"name":"TOTAL_GROSS_ACQ_COSTS_RAW","type":"double","originalType":"DOUBLE"},
+      {"name":"GROSS_ACQ_COST_SPEND","type":"double","originalType":"DOUBLE"},
+      {"name":"GROSS_ACQ_COST_MAGNITUDE","type":"double","originalType":"DOUBLE"},
+      {"name":"ACQ_COST_RATIO","type":"double","originalType":"DOUBLE"},
+      {"name":"POLICY_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"ROW_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"NEGATIVE_ACQ_COST_ROW_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"ZERO_ACQ_COST_ROW_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"POSITIVE_ACQ_COST_ROW_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"NULL_ACQ_COST_ROW_COUNT","type":"bigint","originalType":"NUMBER"}
+    ],
+    "userModified": false
   },
   "typeSystemVersion": "V2",
   "dkuProperties": [],
