@@ -1,0 +1,150 @@
+{
+  "script": {
+    "steps": [],
+    "maxProcessedMemTableBytes": -1,
+    "columnsSelection": {
+      "mode": "ALL",
+      "list": [
+        {
+          "name": "ACCOUNTING_PERIOD",
+          "d": true
+        },
+        {
+          "name": "GROSS_WRITTEN_PREMIUM",
+          "d": true
+        },
+        {
+          "name": "TOTAL_GROSS_ACQ_COSTS_RAW",
+          "d": true
+        },
+        {
+          "name": "GROSS_ACQ_COST_SPEND",
+          "d": true
+        },
+        {
+          "name": "GROSS_ACQ_COST_MAGNITUDE",
+          "d": true
+        },
+        {
+          "name": "ACQ_COST_RATIO",
+          "d": true
+        },
+        {
+          "name": "POLICY_COUNT",
+          "d": true
+        },
+        {
+          "name": "ROW_COUNT",
+          "d": true
+        },
+        {
+          "name": "NEGATIVE_ACQ_COST_ROW_COUNT",
+          "d": true
+        },
+        {
+          "name": "ZERO_ACQ_COST_ROW_COUNT",
+          "d": true
+        },
+        {
+          "name": "POSITIVE_ACQ_COST_ROW_COUNT",
+          "d": true
+        },
+        {
+          "name": "NULL_ACQ_COST_ROW_COUNT",
+          "d": true
+        }
+      ]
+    },
+    "columnOrder": [],
+    "columnWidthsByName": {
+      "ACCOUNTING_PERIOD": 143,
+      "GROSS_WRITTEN_PREMIUM": 197,
+      "TOTAL_GROSS_ACQ_COSTS_RAW": 225,
+      "GROSS_ACQ_COST_SPEND": 190,
+      "GROSS_ACQ_COST_MAGNITUDE": 218,
+      "ACQ_COST_RATIO": 148,
+      "POLICY_COUNT": 105,
+      "ROW_COUNT": 100,
+      "NEGATIVE_ACQ_COST_ROW_COUNT": 218,
+      "ZERO_ACQ_COST_ROW_COUNT": 188,
+      "POSITIVE_ACQ_COST_ROW_COUNT": 218,
+      "NULL_ACQ_COST_ROW_COUNT": 188
+    },
+    "columnUseScientificNotationByName": {},
+    "coloring": {
+      "scheme": "MEANING_AND_STATUS",
+      "individualColumns": [],
+      "individualColumnsRules": [],
+      "valueColoringMode": "HASH",
+      "coloringGroups": []
+    },
+    "sorting": [
+      {
+        "column": "ACCOUNTING_PERIOD",
+        "ascending": true
+      }
+    ],
+    "analysisColumnData": {},
+    "explorationSampling": {
+      "selection": {
+        "maxRecordsForDisplay": -1,
+        "maxStoredBytes": 262144000,
+        "timeout": -1,
+        "filter": {
+          "distinct": false,
+          "enabled": false
+        },
+        "partitionSelectionMethod": "ALL",
+        "latestPartitionsN": 1,
+        "ordering": {
+          "enabled": false,
+          "rules": []
+        },
+        "samplingMethod": "HEAD_SEQUENTIAL",
+        "maxRecords": 10000,
+        "targetRatio": 0.02,
+        "ascending": true,
+        "withinFirstN": -1,
+        "maxReadUncompressedBytes": -1
+      },
+      "autoRefreshSample": false,
+      "_refreshTrigger": 0
+    },
+    "vizSampling": {
+      "selection": {
+        "useMemTable": false,
+        "filter": {
+          "distinct": false,
+          "enabled": false
+        },
+        "partitionSelectionMethod": "ALL",
+        "latestPartitionsN": 1,
+        "ordering": {
+          "enabled": false,
+          "rules": []
+        },
+        "samplingMethod": "FULL",
+        "maxRecords": -1,
+        "targetRatio": 0.02,
+        "ascending": true,
+        "withinFirstN": -1,
+        "maxReadUncompressedBytes": -1
+      },
+      "autoRefreshSample": false,
+      "_refreshTrigger": 0
+    },
+    "exploreUIParams": {
+      "autoRefresh": true
+    },
+    "globalSearchQuery": "",
+    "explorationFilters": [],
+    "previewMode": "ALL_ROWS"
+  },
+  "charts": [],
+  "interactiveSearch": {
+    "savedQueries": []
+  },
+  "customMeasures": [],
+  "reusableDimensions": [],
+  "hierarchies": []
+}
