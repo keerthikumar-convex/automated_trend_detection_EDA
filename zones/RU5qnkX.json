@@ -1,7 +1,32 @@
 {
   "name": "COUNTRY_EDA",
   "color": "#465A64",
-  "items": [],
+  "items": [
+    {
+      "objectId": "compute_RISK_COUNTRY_PREMIUM_LR_ANALYSIS",
+      "objectType": "RECIPE"
+    },
+    {
+      "objectId": "compute_COUNTRY_PREMIUM_LR_ANALYSIS",
+      "objectType": "RECIPE"
+    },
+    {
+      "objectId": "RISK_COUNTRY_PREMIUM_LR_ANALYSIS",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "COUNTRY_PREMIUM_LR_ANALYSIS",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "AUTO_TREND_COUNTRY_PREMIUM_BY_PERIOD",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "compute_AUTO_TREND_COUNTRY_PREMIUM_BY_PERIOD",
+      "objectType": "RECIPE"
+    }
+  ],
   "shared": [],
   "position": {},
   "tags": [],
