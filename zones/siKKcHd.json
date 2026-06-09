@@ -17,6 +17,14 @@
     {
       "objectId": "compute_ACQ_COST_BY_BROKER_PERIOD",
       "objectType": "RECIPE"
+    },
+    {
+      "objectId": "ACQ_COST_BY_COUNTRY_PERIOD",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "compute_ACQ_COST_BY_COUNTRY_PERIOD",
+      "objectType": "RECIPE"
     }
   ],
   "shared": [],
