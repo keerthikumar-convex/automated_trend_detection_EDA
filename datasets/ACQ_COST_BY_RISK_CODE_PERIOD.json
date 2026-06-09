@@ -64,7 +64,24 @@
     "numPartitions": -1
   },
   "schema": {
-    "columns": [],
+    "columns": [
+      {"name":"ACCOUNTING_PERIOD","type":"bigint","originalType":"NUMBER"},
+      {"name":"FINAL_RISK_CODE","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"RESERVING_SEGMENT","type":"string","originalType":"VARCHAR","maxLength":16777216},
+      {"name":"WEIGHTED_GWP","type":"double","originalType":"DOUBLE"},
+      {"name":"WEIGHTED_TOTAL_GROSS_ACQ_COSTS_RAW","type":"double","originalType":"DOUBLE"},
+      {"name":"WEIGHTED_ACQ_COST_SPEND","type":"double","originalType":"DOUBLE"},
+      {"name":"WEIGHTED_ACQ_COST_MAGNITUDE","type":"double","originalType":"DOUBLE"},
+      {"name":"ACQ_COST_RATIO","type":"double","originalType":"DOUBLE"},
+      {"name":"POLICY_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"ROW_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"MAPPED_POLICY_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"UNMAPPED_POLICY_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"NEGATIVE_ACQ_COST_ROW_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"ZERO_ACQ_COST_ROW_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"POSITIVE_ACQ_COST_ROW_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"NULL_ACQ_COST_ROW_COUNT","type":"bigint","originalType":"NUMBER"}
+    ],
     "userModified": true
   },
   "typeSystemVersion": "V2",
