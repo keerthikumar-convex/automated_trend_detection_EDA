@@ -29,6 +29,10 @@
     {
       "objectId": "ACQ_COST_BY_PLACING_BASIS_PERIOD",
       "objectType": "DATASET"
+    },
+    {
+      "objectId": "compute_ACQ_COST_BY_PLACING_BASIS_PERIOD",
+      "objectType": "RECIPE"
     }
   ],
   "shared": [],
