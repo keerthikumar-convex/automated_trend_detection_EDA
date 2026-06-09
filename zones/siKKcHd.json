@@ -45,6 +45,10 @@
     {
       "objectId": "ACQ_COST_BY_RISK_CODE_PERIOD",
       "objectType": "DATASET"
+    },
+    {
+      "objectId": "compute_ACQ_COST_BY_RISK_CODE_PERIOD",
+      "objectType": "RECIPE"
     }
   ],
   "shared": [],
