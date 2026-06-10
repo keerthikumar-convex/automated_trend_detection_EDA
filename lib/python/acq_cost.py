@@ -1,0 +1,2148 @@
+import numpy as np
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+
+
+ACQ_COST_PORTFOLIO_DATASET = "ACQ_COST_PORTFOLIO_BY_PERIOD"
+ACQ_COST_BY_BROKER_DATASET = "ACQ_COST_BY_BROKER_PERIOD"
+ACQ_COST_BY_COUNTRY_DATASET = "ACQ_COST_BY_COUNTRY_PERIOD"
+ACQ_COST_BY_PLACING_BASIS_DATASET = "ACQ_COST_BY_PLACING_BASIS_PERIOD"
+ACQ_COST_BY_RISK_CODE_DATASET = "ACQ_COST_BY_RISK_CODE_PERIOD"
+ACQ_COST_ULR_PORTFOLIO_DATASET = "ACQ_COST_ULR_PORTFOLIO_BY_PERIOD"
+
+PERIOD_COLUMN = "ACCOUNTING_PERIOD"
+PERIOD_STR_COLUMN = "ACCOUNTING_PERIOD_STR"
+PERIOD_DATE_COLUMN = "ACCOUNTING_PERIOD_DATE"
+PERIOD_LABEL_COLUMN = "ACCOUNTING_PERIOD_LABEL"
+RESERVING_SEGMENT_COLUMN = "RESERVING_SEGMENT"
+CURRENCY_COLUMN = "CURRENCY"
+
+BROKER_GROUP_COLUMN = "BROKER_GROUP"
+COUNTRY_COLUMN = "ASSURED_COUNTRY"
+PLACING_BASIS_COLUMN = "PLACING_BASIS_INRISK"
+RISK_CODE_COLUMN = "FINAL_RISK_CODE"
+
+PREMIUM_COLUMN = "GROSS_WRITTEN_PREMIUM"
+SPEND_COLUMN = "GROSS_ACQ_COST_SPEND"
+RAW_ACQ_COST_COLUMN = "TOTAL_GROSS_ACQ_COSTS_RAW"
+MAGNITUDE_COLUMN = "GROSS_ACQ_COST_MAGNITUDE"
+RATIO_COLUMN = "ACQ_COST_RATIO"
+RATIO_PCT_COLUMN = "ACQ_COST_RATIO_PCT"
+
+RISK_PREMIUM_COLUMN = "WEIGHTED_GWP"
+RISK_SPEND_COLUMN = "WEIGHTED_ACQ_COST_SPEND"
+RISK_RAW_ACQ_COST_COLUMN = "WEIGHTED_TOTAL_GROSS_ACQ_COSTS_RAW"
+RISK_MAGNITUDE_COLUMN = "WEIGHTED_ACQ_COST_MAGNITUDE"
+
+ULR_PREMIUM_COLUMN = "TOTAL_PREMIUM"
+ULR_PREMIUM_M_COLUMN = "TOTAL_PREMIUM_M"
+ACQ_COST_SPEND_M_COLUMN = "ACQ_COST_SPEND_M"
+WEIGHTED_ULR_PCT_COLUMN = "WEIGHTED_ULR_PCT"
+ULR_TYPE_COLUMN = "ULR_TYPE"
+
+POLICY_COUNT_COLUMN = "POLICY_COUNT"
+ROW_COUNT_COLUMN = "ROW_COUNT"
+RAW_BROKER_NAME_COUNT_COLUMN = "RAW_BROKER_NAME_COUNT"
+MAPPED_POLICY_COUNT_COLUMN = "MAPPED_POLICY_COUNT"
+UNMAPPED_POLICY_COUNT_COLUMN = "UNMAPPED_POLICY_COUNT"
+NEGATIVE_COST_ROW_COUNT_COLUMN = "NEGATIVE_ACQ_COST_ROW_COUNT"
+ZERO_COST_ROW_COUNT_COLUMN = "ZERO_ACQ_COST_ROW_COUNT"
+POSITIVE_COST_ROW_COUNT_COLUMN = "POSITIVE_ACQ_COST_ROW_COUNT"
+NULL_COST_ROW_COUNT_COLUMN = "NULL_ACQ_COST_ROW_COUNT"
+
+COUNT_COLUMNS = [
+    POLICY_COUNT_COLUMN,
+    ROW_COUNT_COLUMN,
+    RAW_BROKER_NAME_COUNT_COLUMN,
+    MAPPED_POLICY_COUNT_COLUMN,
+    UNMAPPED_POLICY_COUNT_COLUMN,
+    NEGATIVE_COST_ROW_COUNT_COLUMN,
+    ZERO_COST_ROW_COUNT_COLUMN,
+    POSITIVE_COST_ROW_COUNT_COLUMN,
+    NULL_COST_ROW_COUNT_COLUMN,
+]
+
+ULR_COLUMNS = [
+    "WEIGHTED_GW_ULR",
+    "WEIGHTED_GE_ULR",
+    "WEIGHTED_NW_ULR",
+    "WEIGHTED_NE_ULR",
+]
+
+ULR_PCT_COLUMNS = [
+    "WEIGHTED_GW_ULR_PCT",
+    "WEIGHTED_GE_ULR_PCT",
+    "WEIGHTED_NW_ULR_PCT",
+    "WEIGHTED_NE_ULR_PCT",
+]
+
+ULR_LABELS = {
+    "WEIGHTED_GW_ULR": "Gross Written ULR",
+    "WEIGHTED_GE_ULR": "Gross Earned ULR",
+    "WEIGHTED_NW_ULR": "Net Written ULR",
+    "WEIGHTED_NE_ULR": "Net Earned ULR",
+}
+
+UNKNOWN_TEXT_VALUES = {
+    "",
+    "NAN",
+    "NONE",
+    "NULL",
+    "NA",
+    "N/A",
+    "<NA>",
+    "MISSING",
+    "NOT AVAILABLE",
+}
+
+UNMAPPED_RISK_CODE_VALUES = {
+    "UNMAPPED",
+    "UNKNOWN",
+    "N/A",
+    "NA",
+    "NONE",
+    "NULL",
+    "UNSPECIFIED",
+    "NOT AVAILABLE",
+    "NO RISK CODE",
+    "NO CODE",
+    "BLANK",
+}
+
+CHART_PALETTE = [
+    "#2563eb",
+    "#16a34a",
+    "#f97316",
+    "#9333ea",
+    "#dc2626",
+    "#0891b2",
+    "#ca8a04",
+    "#4f46e5",
+    "#be123c",
+    "#0f766e",
+    "#7c3aed",
+    "#ea580c",
+    "#0284c7",
+    "#65a30d",
+    "#db2777",
+    "#334155",
+    "#0d9488",
+    "#b45309",
+    "#1d4ed8",
+    "#7e22ce",
+]
+
+
+def _cache_data_decorator(func):
+    cache_data = getattr(st, "cache_data", None)
+    if cache_data is None:
+        return func
+    return cache_data(show_spinner=False, ttl=3600)(func)
+
+
+@_cache_data_decorator
+def load_dataiku_dataset(dataset_name):
+    """Read a Dataiku dataset and standardise column names."""
+    try:
+        import dataiku
+
+        ds = dataiku.Dataset(dataset_name)
+        df = ds.get_dataframe()
+        return _uppercase_columns(df)
+    except Exception as exc:
+        st.warning(f"Unable to load Dataiku dataset '{dataset_name}': {exc}")
+        return pd.DataFrame()
+
+
+def render_acq_cost_page():
+    _apply_page_style()
+
+    st.title("Acquisition Cost Analysis")
+    st.caption(
+        "Monitor acquisition cost spend, acquisition cost ratios, and the broker, "
+        "country, placing-basis, risk-code, and ULR drivers over accounting periods."
+    )
+
+    with st.spinner("Loading acquisition cost datasets..."):
+        portfolio_df = prepare_portfolio_acq_cost_data(
+            load_dataiku_dataset(ACQ_COST_PORTFOLIO_DATASET)
+        )
+        broker_df = prepare_standard_acq_cost_data(
+            load_dataiku_dataset(ACQ_COST_BY_BROKER_DATASET),
+            BROKER_GROUP_COLUMN,
+        )
+        country_df = prepare_standard_acq_cost_data(
+            load_dataiku_dataset(ACQ_COST_BY_COUNTRY_DATASET),
+            COUNTRY_COLUMN,
+        )
+        placing_basis_df = prepare_standard_acq_cost_data(
+            load_dataiku_dataset(ACQ_COST_BY_PLACING_BASIS_DATASET),
+            PLACING_BASIS_COLUMN,
+        )
+        risk_code_df = prepare_risk_code_acq_cost_data(
+            load_dataiku_dataset(ACQ_COST_BY_RISK_CODE_DATASET)
+        )
+        ulr_df = prepare_acq_cost_ulr_data(
+            load_dataiku_dataset(ACQ_COST_ULR_PORTFOLIO_DATASET)
+        )
+
+    if (
+        portfolio_df.empty
+        and broker_df.empty
+        and country_df.empty
+        and placing_basis_df.empty
+        and risk_code_df.empty
+        and ulr_df.empty
+    ):
+        st.error("No Acquisition Cost Analysis datasets are available.")
+        st.stop()
+
+    st.sidebar.header("Acq Cost Filters")
+
+    reserving_segment_options = _reserving_segment_options(
+        broker_df, country_df, placing_basis_df, risk_code_df
+    )
+    selected_reserving_segment = None
+    if reserving_segment_options:
+        selected_reserving_segment = st.sidebar.selectbox(
+            "Reserving segment",
+            options=["All reserving segments", *reserving_segment_options],
+            index=0,
+            key="acq_cost_reserving_segment",
+        )
+        if selected_reserving_segment == "All reserving segments":
+            selected_reserving_segment = None
+
+    currency_options = _currency_options(country_df)
+    selected_currency = None
+    if currency_options:
+        selected_currency = st.sidebar.selectbox(
+            "Country currency",
+            options=["All currencies", *currency_options],
+            index=0,
+            key="acq_cost_country_currency",
+        )
+        if selected_currency == "All currencies":
+            selected_currency = None
+
+    top_n_brokers = st.sidebar.slider(
+        "Top N broker groups", min_value=5, max_value=30, value=15
+    )
+    top_n_countries = st.sidebar.slider(
+        "Top N countries", min_value=5, max_value=30, value=15
+    )
+    top_n_placing_basis = st.sidebar.slider(
+        "Top N placing basis groups", min_value=5, max_value=25, value=12
+    )
+    top_n_risk_codes = st.sidebar.slider(
+        "Top N risk codes", min_value=5, max_value=40, value=20
+    )
+    include_unmapped_risk_codes = st.sidebar.checkbox(
+        "Include UNMAPPED risk codes", value=False
+    )
+
+    available_ulr_labels = _available_ulr_labels(ulr_df)
+    selected_ulr_labels = []
+    if available_ulr_labels:
+        selected_ulr_labels = st.sidebar.multiselect(
+            "Portfolio ULR types",
+            options=available_ulr_labels,
+            default=available_ulr_labels,
+        )
+
+    filtered_broker_df = _filter_reserving_segment(
+        broker_df, selected_reserving_segment
+    )
+    filtered_country_df = _filter_currency(
+        _filter_reserving_segment(country_df, selected_reserving_segment),
+        selected_currency,
+    )
+    filtered_placing_basis_df = _filter_reserving_segment(
+        placing_basis_df, selected_reserving_segment
+    )
+    filtered_risk_code_df = _filter_reserving_segment(
+        risk_code_df, selected_reserving_segment
+    )
+    if not include_unmapped_risk_codes:
+        filtered_risk_code_df = _filter_unmapped_risk_codes(filtered_risk_code_df)
+
+    broker_period_df = aggregate_standard_acq_cost_period_metrics(
+        filtered_broker_df, BROKER_GROUP_COLUMN
+    )
+    country_period_df = aggregate_standard_acq_cost_period_metrics(
+        filtered_country_df, COUNTRY_COLUMN
+    )
+    placing_basis_period_df = aggregate_standard_acq_cost_period_metrics(
+        filtered_placing_basis_df, PLACING_BASIS_COLUMN
+    )
+    risk_code_period_df = aggregate_risk_code_acq_cost_period_metrics(
+        filtered_risk_code_df
+    )
+
+    period_options = _period_options(
+        portfolio_df,
+        broker_period_df,
+        country_period_df,
+        placing_basis_period_df,
+        risk_code_period_df,
+        ulr_df,
+    )
+    latest_period = period_options[-1][0] if period_options else None
+    period_labels = {period: label for period, label in period_options}
+
+    selected_period = latest_period
+    if period_options:
+        selected_period = st.sidebar.selectbox(
+            "Accounting period",
+            options=[period for period, _ in period_options],
+            index=len(period_options) - 1,
+            format_func=lambda period: period_labels.get(period, period),
+            key="acq_cost_accounting_period",
+        )
+
+    with st.container():
+        st.subheader("Key Metrics")
+        create_acq_cost_kpis(
+            portfolio_df,
+            broker_period_df,
+            country_period_df,
+            placing_basis_period_df,
+            risk_code_period_df,
+            selected_period,
+            selected_reserving_segment,
+            selected_currency,
+        )
+
+    with st.container():
+        st.subheader("Portfolio Premium vs Acquisition Cost Spend and Ratio Over Time")
+        portfolio_fig = plot_portfolio_acq_cost_trend(portfolio_df)
+        if portfolio_fig:
+            st.plotly_chart(portfolio_fig, use_container_width=True)
+        st.caption(
+            "Shows portfolio premium, acquisition cost spend, and acquisition cost ratio over accounting periods."
+        )
+
+    with st.container():
+        st.subheader("Broker Acquisition Cost Spend Ranking Over Time")
+        broker_fig = plot_acq_cost_ranking_bar_race(
+            broker_period_df,
+            dimension_column=BROKER_GROUP_COLUMN,
+            title="Broker Acquisition Cost Spend Ranking Over Time",
+            entity_label="Broker Group",
+            premium_column=PREMIUM_COLUMN,
+            spend_column=SPEND_COLUMN,
+            raw_column=RAW_ACQ_COST_COLUMN,
+            magnitude_column=MAGNITUDE_COLUMN,
+            x_axis_title="Gross Acquisition Cost Spend",
+            y_axis_title="Broker Group",
+            top_n=top_n_brokers,
+            title_suffix=_segment_suffix(selected_reserving_segment),
+        )
+        if broker_fig:
+            st.plotly_chart(broker_fig, use_container_width=True)
+        st.caption(
+            "Shows which broker groups receive the most acquisition cost spend and whether their ratios sit above portfolio average."
+        )
+
+    with st.container():
+        st.subheader("Country Acquisition Cost Spend Ranking Over Time")
+        country_suffix = _segment_suffix(selected_reserving_segment)
+        if selected_currency:
+            country_suffix = f"{country_suffix} | {selected_currency}"
+        country_fig = plot_acq_cost_ranking_bar_race(
+            country_period_df,
+            dimension_column=COUNTRY_COLUMN,
+            title="Country Acquisition Cost Spend Ranking Over Time",
+            entity_label="Assured Country",
+            premium_column=PREMIUM_COLUMN,
+            spend_column=SPEND_COLUMN,
+            raw_column=RAW_ACQ_COST_COLUMN,
+            magnitude_column=MAGNITUDE_COLUMN,
+            x_axis_title="Gross Acquisition Cost Spend",
+            y_axis_title="Assured Country",
+            top_n=top_n_countries,
+            title_suffix=country_suffix,
+        )
+        if country_fig:
+            st.plotly_chart(country_fig, use_container_width=True)
+        st.caption(
+            "Shows which assured countries drive acquisition cost spend over accounting periods."
+        )
+
+    with st.container():
+        st.subheader("Placing Basis Acquisition Cost Spend Ranking Over Time")
+        placing_basis_fig = plot_acq_cost_ranking_bar_race(
+            placing_basis_period_df,
+            dimension_column=PLACING_BASIS_COLUMN,
+            title="Placing Basis Acquisition Cost Spend Ranking Over Time",
+            entity_label="Placing Basis",
+            premium_column=PREMIUM_COLUMN,
+            spend_column=SPEND_COLUMN,
+            raw_column=RAW_ACQ_COST_COLUMN,
+            magnitude_column=MAGNITUDE_COLUMN,
+            x_axis_title="Gross Acquisition Cost Spend",
+            y_axis_title="Placing Basis",
+            top_n=top_n_placing_basis,
+            title_suffix=_segment_suffix(selected_reserving_segment),
+        )
+        if placing_basis_fig:
+            st.plotly_chart(placing_basis_fig, use_container_width=True)
+        st.caption(
+            "Shows which placing basis groups drive acquisition cost spend over accounting periods."
+        )
+
+    with st.container():
+        st.subheader("Risk Code Acquisition Cost Spend Ranking Over Time")
+        mapped_suffix = (
+            "Including UNMAPPED" if include_unmapped_risk_codes else "Mapped Risk Codes Only"
+        )
+        risk_code_fig = plot_acq_cost_ranking_bar_race(
+            risk_code_period_df,
+            dimension_column=RISK_CODE_COLUMN,
+            title="Risk Code Acquisition Cost Spend Ranking Over Time",
+            entity_label="Risk Code",
+            premium_column=RISK_PREMIUM_COLUMN,
+            spend_column=RISK_SPEND_COLUMN,
+            raw_column=RISK_RAW_ACQ_COST_COLUMN,
+            magnitude_column=RISK_MAGNITUDE_COLUMN,
+            x_axis_title="Weighted Acquisition Cost Spend",
+            y_axis_title="Risk Code",
+            top_n=top_n_risk_codes,
+            title_suffix=f"{_segment_suffix(selected_reserving_segment)} | {mapped_suffix}",
+            premium_hover_label="Weighted GWP",
+            raw_hover_label="Weighted Raw Acquisition Cost",
+            spend_hover_label="Weighted Acquisition Cost Spend",
+            magnitude_hover_label="Weighted Acquisition Cost Magnitude",
+            left_margin=180,
+        )
+        if risk_code_fig:
+            st.plotly_chart(risk_code_fig, use_container_width=True)
+        st.caption(
+            "Shows which risk codes drive weighted acquisition cost spend and acquisition cost ratio movement."
+        )
+
+    with st.container():
+        st.subheader("Portfolio Acquisition Cost Ratio vs Weighted ULR Over Time")
+        ulr_fig = plot_acq_cost_ulr_bubble(ulr_df, selected_ulr_labels)
+        if ulr_fig:
+            st.plotly_chart(ulr_fig, use_container_width=True)
+        st.caption(
+            "Shows portfolio acquisition cost ratio against weighted ULR types over accounting periods."
+        )
+
+    with st.container():
+        st.subheader("Acquisition Cost Insights")
+        st.info(
+            _acq_cost_insight_text(
+                portfolio_df,
+                broker_period_df,
+                country_period_df,
+                placing_basis_period_df,
+                risk_code_period_df,
+                selected_period,
+                selected_reserving_segment,
+                selected_currency,
+            )
+        )
+        manual_notes = st.text_area(
+            "Acquisition Cost Notes",
+            value="",
+            placeholder="Add any manual notes, stakeholder comments, or investigation points here...",
+            height=120,
+            key="acq_cost_manual_notes",
+        )
+        if manual_notes.strip():
+            st.info(manual_notes)
+
+
+def prepare_portfolio_acq_cost_data(df):
+    """Clean portfolio-level acquisition cost data for the first notebook chart."""
+    if df.empty:
+        return df.copy()
+
+    cleaned = clean_accounting_period(_uppercase_columns(df))
+    missing = _missing_columns(
+        cleaned,
+        [PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, PREMIUM_COLUMN, SPEND_COLUMN],
+    )
+    if missing:
+        st.error(
+            "Portfolio acquisition cost dataset is missing required column(s): "
+            + ", ".join(missing)
+        )
+        return pd.DataFrame()
+
+    _coerce_numeric_columns(
+        cleaned,
+        [
+            PREMIUM_COLUMN,
+            RAW_ACQ_COST_COLUMN,
+            SPEND_COLUMN,
+            MAGNITUDE_COLUMN,
+            RATIO_COLUMN,
+            *COUNT_COLUMNS,
+        ],
+    )
+    _ensure_numeric_columns(
+        cleaned,
+        [
+            RAW_ACQ_COST_COLUMN,
+            MAGNITUDE_COLUMN,
+            POLICY_COUNT_COLUMN,
+            ROW_COUNT_COLUMN,
+            NEGATIVE_COST_ROW_COUNT_COLUMN,
+            ZERO_COST_ROW_COUNT_COLUMN,
+            POSITIVE_COST_ROW_COUNT_COLUMN,
+            NULL_COST_ROW_COUNT_COLUMN,
+        ],
+    )
+    cleaned[RATIO_COLUMN] = _safe_ratio(cleaned[SPEND_COLUMN], cleaned[PREMIUM_COLUMN])
+    cleaned[RATIO_PCT_COLUMN] = cleaned[RATIO_COLUMN] * 100
+
+    cleaned = cleaned.dropna(
+        subset=[PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, PREMIUM_COLUMN, SPEND_COLUMN]
+    )
+    cleaned = cleaned.sort_values(PERIOD_DATE_COLUMN).reset_index(drop=True)
+    return cleaned
+
+
+def prepare_standard_acq_cost_data(df, dimension_column):
+    """Clean broker/country/placing-basis acquisition cost datasets."""
+    if df.empty:
+        return df.copy()
+
+    cleaned = clean_accounting_period(_uppercase_columns(df))
+    missing = _missing_columns(
+        cleaned,
+        [
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            dimension_column,
+            PREMIUM_COLUMN,
+            SPEND_COLUMN,
+        ],
+    )
+    if missing:
+        st.error(
+            f"{dimension_column} acquisition cost dataset is missing required column(s): "
+            + ", ".join(missing)
+        )
+        return pd.DataFrame()
+
+    cleaned[dimension_column] = _clean_text_series(cleaned[dimension_column], "Unknown")
+    _normalise_reserving_segment_column(cleaned)
+    if CURRENCY_COLUMN in cleaned.columns:
+        cleaned[CURRENCY_COLUMN] = _clean_text_series(
+            cleaned[CURRENCY_COLUMN], "Unknown"
+        ).str.upper()
+
+    _coerce_numeric_columns(
+        cleaned,
+        [
+            PREMIUM_COLUMN,
+            RAW_ACQ_COST_COLUMN,
+            SPEND_COLUMN,
+            MAGNITUDE_COLUMN,
+            RATIO_COLUMN,
+            *COUNT_COLUMNS,
+        ],
+    )
+    _ensure_numeric_columns(
+        cleaned,
+        [
+            RAW_ACQ_COST_COLUMN,
+            MAGNITUDE_COLUMN,
+            POLICY_COUNT_COLUMN,
+            ROW_COUNT_COLUMN,
+            NEGATIVE_COST_ROW_COUNT_COLUMN,
+            ZERO_COST_ROW_COUNT_COLUMN,
+            POSITIVE_COST_ROW_COUNT_COLUMN,
+            NULL_COST_ROW_COUNT_COLUMN,
+        ],
+    )
+    cleaned[RATIO_COLUMN] = _safe_ratio(cleaned[SPEND_COLUMN], cleaned[PREMIUM_COLUMN])
+    cleaned[RATIO_PCT_COLUMN] = cleaned[RATIO_COLUMN] * 100
+
+    cleaned = cleaned.dropna(
+        subset=[
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            dimension_column,
+            PREMIUM_COLUMN,
+            SPEND_COLUMN,
+        ]
+    )
+    cleaned = cleaned[cleaned[dimension_column].astype("string").str.strip() != ""].copy()
+    return cleaned
+
+
+def prepare_risk_code_acq_cost_data(df):
+    """Clean risk-code acquisition cost data from the final notebook."""
+    if df.empty:
+        return df.copy()
+
+    cleaned = clean_accounting_period(_uppercase_columns(df))
+    missing = _missing_columns(
+        cleaned,
+        [
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            RISK_CODE_COLUMN,
+            RISK_PREMIUM_COLUMN,
+            RISK_SPEND_COLUMN,
+        ],
+    )
+    if missing:
+        st.error(
+            "Risk code acquisition cost dataset is missing required column(s): "
+            + ", ".join(missing)
+        )
+        return pd.DataFrame()
+
+    cleaned[RISK_CODE_COLUMN] = (
+        _clean_text_series(cleaned[RISK_CODE_COLUMN], "UNMAPPED")
+        .str.upper()
+        .replace({value: "UNMAPPED" for value in UNKNOWN_TEXT_VALUES})
+    )
+    _normalise_reserving_segment_column(cleaned)
+    _coerce_numeric_columns(
+        cleaned,
+        [
+            RISK_PREMIUM_COLUMN,
+            RISK_RAW_ACQ_COST_COLUMN,
+            RISK_SPEND_COLUMN,
+            RISK_MAGNITUDE_COLUMN,
+            RATIO_COLUMN,
+            *COUNT_COLUMNS,
+        ],
+    )
+    _ensure_numeric_columns(
+        cleaned,
+        [
+            RISK_RAW_ACQ_COST_COLUMN,
+            RISK_MAGNITUDE_COLUMN,
+            POLICY_COUNT_COLUMN,
+            ROW_COUNT_COLUMN,
+            MAPPED_POLICY_COUNT_COLUMN,
+            UNMAPPED_POLICY_COUNT_COLUMN,
+            NEGATIVE_COST_ROW_COUNT_COLUMN,
+            ZERO_COST_ROW_COUNT_COLUMN,
+            POSITIVE_COST_ROW_COUNT_COLUMN,
+            NULL_COST_ROW_COUNT_COLUMN,
+        ],
+    )
+    cleaned[RATIO_COLUMN] = _safe_ratio(
+        cleaned[RISK_SPEND_COLUMN], cleaned[RISK_PREMIUM_COLUMN]
+    )
+    cleaned[RATIO_PCT_COLUMN] = cleaned[RATIO_COLUMN] * 100
+
+    cleaned = cleaned.dropna(
+        subset=[
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            RISK_CODE_COLUMN,
+            RISK_PREMIUM_COLUMN,
+            RISK_SPEND_COLUMN,
+        ]
+    )
+    return cleaned
+
+
+def prepare_acq_cost_ulr_data(df):
+    """Clean the portfolio acquisition-cost/ULR dataset for the final notebook chart."""
+    if df.empty:
+        return df.copy()
+
+    cleaned = clean_accounting_period(_uppercase_columns(df))
+    missing = _missing_columns(
+        cleaned,
+        [PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, ULR_PREMIUM_COLUMN, SPEND_COLUMN],
+    )
+    if missing:
+        st.error(
+            "Portfolio acquisition cost ULR dataset is missing required column(s): "
+            + ", ".join(missing)
+        )
+        return pd.DataFrame()
+
+    _coerce_numeric_columns(
+        cleaned,
+        [
+            ULR_PREMIUM_COLUMN,
+            ULR_PREMIUM_M_COLUMN,
+            SPEND_COLUMN,
+            ACQ_COST_SPEND_M_COLUMN,
+            RATIO_COLUMN,
+            RATIO_PCT_COLUMN,
+            *ULR_COLUMNS,
+            *ULR_PCT_COLUMNS,
+        ],
+    )
+    if ULR_PREMIUM_M_COLUMN not in cleaned.columns:
+        cleaned[ULR_PREMIUM_M_COLUMN] = cleaned[ULR_PREMIUM_COLUMN] / 1_000_000
+    if ACQ_COST_SPEND_M_COLUMN not in cleaned.columns:
+        cleaned[ACQ_COST_SPEND_M_COLUMN] = cleaned[SPEND_COLUMN] / 1_000_000
+    if RATIO_PCT_COLUMN not in cleaned.columns:
+        cleaned[RATIO_PCT_COLUMN] = _ratio_to_pct_series(cleaned[RATIO_COLUMN])
+    else:
+        cleaned[RATIO_PCT_COLUMN] = _ratio_to_pct_series(cleaned[RATIO_PCT_COLUMN])
+
+    for ulr_col in ULR_COLUMNS:
+        pct_col = f"{ulr_col}_PCT"
+        if pct_col in cleaned.columns:
+            cleaned[pct_col] = _ratio_to_pct_series(cleaned[pct_col])
+        elif ulr_col in cleaned.columns:
+            cleaned[pct_col] = _ratio_to_pct_series(cleaned[ulr_col])
+
+    cleaned = cleaned.dropna(
+        subset=[
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            ULR_PREMIUM_COLUMN,
+            SPEND_COLUMN,
+            RATIO_PCT_COLUMN,
+        ]
+    )
+    return cleaned.sort_values(PERIOD_DATE_COLUMN).reset_index(drop=True)
+
+
+def clean_accounting_period(df):
+    """Create period string, datetime, and display label columns."""
+    if df.empty:
+        return df.copy()
+
+    cleaned = _uppercase_columns(df)
+    if PERIOD_COLUMN not in cleaned.columns:
+        st.error(f"Missing required column: {PERIOD_COLUMN}")
+        return cleaned
+
+    period = (
+        cleaned[PERIOD_COLUMN]
+        .astype("string")
+        .str.strip()
+        .str.replace(r"\.0$", "", regex=True)
+    )
+    period = period.str.extract(r"(\d{6})", expand=False).fillna(period)
+
+    cleaned[PERIOD_STR_COLUMN] = period
+    cleaned[PERIOD_DATE_COLUMN] = pd.to_datetime(period, format="%Y%m", errors="coerce")
+    cleaned[PERIOD_LABEL_COLUMN] = cleaned[PERIOD_DATE_COLUMN].dt.strftime("%b %Y")
+
+    missing_label = cleaned[PERIOD_LABEL_COLUMN].isna()
+    cleaned.loc[missing_label, PERIOD_LABEL_COLUMN] = cleaned.loc[
+        missing_label, PERIOD_STR_COLUMN
+    ]
+    return cleaned
+
+
+def aggregate_standard_acq_cost_period_metrics(df, dimension_column):
+    """Aggregate filtered broker/country/placing-basis data back to period-category."""
+    if df.empty:
+        return df.copy()
+
+    group_columns = [
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+        dimension_column,
+    ]
+    agg_spec = {
+        PREMIUM_COLUMN: (PREMIUM_COLUMN, "sum"),
+        RAW_ACQ_COST_COLUMN: (RAW_ACQ_COST_COLUMN, "sum"),
+        SPEND_COLUMN: (SPEND_COLUMN, "sum"),
+        MAGNITUDE_COLUMN: (MAGNITUDE_COLUMN, "sum"),
+    }
+    for col in COUNT_COLUMNS:
+        if col in df.columns:
+            agg_spec[col] = (col, "sum")
+
+    grouped = (
+        df.groupby(group_columns, dropna=False, as_index=False)
+        .agg(**agg_spec)
+        .sort_values([PERIOD_DATE_COLUMN, SPEND_COLUMN], ascending=[True, False])
+    )
+    _ensure_numeric_columns(grouped, COUNT_COLUMNS)
+    grouped[RATIO_COLUMN] = _safe_ratio(grouped[SPEND_COLUMN], grouped[PREMIUM_COLUMN])
+    grouped[RATIO_PCT_COLUMN] = grouped[RATIO_COLUMN] * 100
+    return grouped
+
+
+def aggregate_risk_code_acq_cost_period_metrics(df):
+    """Aggregate filtered risk-code data back to period-risk-code."""
+    if df.empty:
+        return df.copy()
+
+    group_columns = [
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+        RISK_CODE_COLUMN,
+    ]
+    agg_spec = {
+        RISK_PREMIUM_COLUMN: (RISK_PREMIUM_COLUMN, "sum"),
+        RISK_RAW_ACQ_COST_COLUMN: (RISK_RAW_ACQ_COST_COLUMN, "sum"),
+        RISK_SPEND_COLUMN: (RISK_SPEND_COLUMN, "sum"),
+        RISK_MAGNITUDE_COLUMN: (RISK_MAGNITUDE_COLUMN, "sum"),
+    }
+    for col in COUNT_COLUMNS:
+        if col in df.columns:
+            agg_spec[col] = (col, "sum")
+
+    grouped = (
+        df.groupby(group_columns, dropna=False, as_index=False)
+        .agg(**agg_spec)
+        .sort_values([PERIOD_DATE_COLUMN, RISK_SPEND_COLUMN], ascending=[True, False])
+    )
+    _ensure_numeric_columns(grouped, COUNT_COLUMNS)
+    grouped[RATIO_COLUMN] = _safe_ratio(
+        grouped[RISK_SPEND_COLUMN], grouped[RISK_PREMIUM_COLUMN]
+    )
+    grouped[RATIO_PCT_COLUMN] = grouped[RATIO_COLUMN] * 100
+    return grouped
+
+
+def create_acq_cost_kpis(
+    portfolio_df,
+    broker_df,
+    country_df,
+    placing_basis_df,
+    risk_code_df,
+    selected_period=None,
+    selected_reserving_segment=None,
+    selected_currency=None,
+):
+    """Render acquisition cost KPI cards for the selected period and filters."""
+    period = selected_period or _latest_period(portfolio_df)
+    if selected_reserving_segment or selected_currency:
+        kpi_df, premium_col, spend_col = _first_available_period_source(
+            period,
+            [
+                (broker_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (country_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (placing_basis_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (risk_code_df, RISK_PREMIUM_COLUMN, RISK_SPEND_COLUMN),
+            ],
+        )
+    else:
+        kpi_df, premium_col, spend_col = _first_available_period_source(
+            period,
+            [
+                (portfolio_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (broker_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (country_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (placing_basis_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (risk_code_df, RISK_PREMIUM_COLUMN, RISK_SPEND_COLUMN),
+            ],
+        )
+
+    total_premium = kpi_df[premium_col].sum() if not kpi_df.empty else 0
+    total_spend = kpi_df[spend_col].sum() if not kpi_df.empty else 0
+    acq_cost_ratio = total_spend / total_premium if total_premium else np.nan
+    policy_count = (
+        kpi_df[POLICY_COUNT_COLUMN].sum()
+        if not kpi_df.empty and POLICY_COUNT_COLUMN in kpi_df.columns
+        else 0
+    )
+    negative_rows = (
+        kpi_df[NEGATIVE_COST_ROW_COUNT_COLUMN].sum()
+        if not kpi_df.empty and NEGATIVE_COST_ROW_COUNT_COLUMN in kpi_df.columns
+        else 0
+    )
+
+    top_driver_label = "N/A"
+    top_driver_value = None
+    top_source = [
+        (broker_df, BROKER_GROUP_COLUMN, PREMIUM_COLUMN, SPEND_COLUMN, "Broker"),
+        (country_df, COUNTRY_COLUMN, PREMIUM_COLUMN, SPEND_COLUMN, "Country"),
+        (
+            placing_basis_df,
+            PLACING_BASIS_COLUMN,
+            PREMIUM_COLUMN,
+            SPEND_COLUMN,
+            "Placing Basis",
+        ),
+        (risk_code_df, RISK_CODE_COLUMN, RISK_PREMIUM_COLUMN, RISK_SPEND_COLUMN, "Risk Code"),
+    ]
+    for source_df, dimension_col, _, source_spend_col, source_label in top_source:
+        period_df = _filter_period(source_df, period)
+        if not period_df.empty and source_spend_col in period_df.columns:
+            top_row = (
+                period_df.groupby(dimension_col, as_index=False)[source_spend_col]
+                .sum()
+                .sort_values(source_spend_col, ascending=False)
+                .iloc[0]
+            )
+            top_driver_label = f"{source_label}: {top_row[dimension_col]}"
+            top_driver_value = top_row[source_spend_col]
+            break
+
+    col1, col2, col3, col4, col5 = st.columns(5)
+    col1.metric("Gross Written Premium", format_money(total_premium))
+    col2.metric("Gross Acq Cost Spend", format_money(total_spend))
+    col3.metric("Acq Cost Ratio", format_pct(acq_cost_ratio * 100))
+    col4.metric("Policy Count", f"{policy_count:,.0f}")
+    col5.metric(
+        "Top Spend Driver",
+        top_driver_label,
+        delta=format_money(top_driver_value) if top_driver_value is not None else None,
+    )
+
+    if negative_rows:
+        st.caption(f"Rows with negative raw acquisition cost in scope: {negative_rows:,.0f}.")
+
+
+def plot_portfolio_acq_cost_trend(df):
+    """Portfolio premium, acquisition cost spend, and ratio animation."""
+    if df.empty:
+        return None
+
+    chart_df = df.dropna(
+        subset=[PERIOD_DATE_COLUMN, PREMIUM_COLUMN, SPEND_COLUMN, RATIO_PCT_COLUMN]
+    ).copy()
+    chart_df = chart_df.sort_values(PERIOD_DATE_COLUMN).reset_index(drop=True)
+    if chart_df.empty:
+        st.warning("No portfolio acquisition cost trend data is available.")
+        return None
+
+    max_money = max(
+        chart_df[PREMIUM_COLUMN].max(skipna=True),
+        chart_df[SPEND_COLUMN].max(skipna=True),
+    )
+    if pd.isna(max_money) or max_money <= 0:
+        max_money = 1
+
+    money_axis_max = max_money * 1.25
+    tick_vals, tick_text = _money_tick_values(money_axis_max)
+
+    ratio_min = chart_df[RATIO_PCT_COLUMN].min(skipna=True)
+    ratio_max = chart_df[RATIO_PCT_COLUMN].max(skipna=True)
+    if pd.isna(ratio_min) or pd.isna(ratio_max):
+        ratio_min, ratio_max = 0, 1
+    ratio_padding = max((ratio_max - ratio_min) * 0.30, 0.5)
+    ratio_axis_min = min(0, ratio_min - ratio_padding)
+    ratio_axis_max = ratio_max + ratio_padding
+
+    frames = []
+    for i in range(len(chart_df)):
+        temp = chart_df.iloc[: i + 1].copy()
+        period_label = chart_df.loc[i, PERIOD_LABEL_COLUMN]
+        customdata = np.stack(
+            [
+                temp[PERIOD_LABEL_COLUMN],
+                temp[SPEND_COLUMN],
+                temp[RAW_ACQ_COST_COLUMN],
+                temp[RATIO_PCT_COLUMN],
+                temp[POLICY_COUNT_COLUMN],
+                temp[ROW_COUNT_COLUMN],
+                temp[NEGATIVE_COST_ROW_COUNT_COLUMN],
+                temp[ZERO_COST_ROW_COUNT_COLUMN],
+                temp[POSITIVE_COST_ROW_COUNT_COLUMN],
+                temp[NULL_COST_ROW_COUNT_COLUMN],
+            ],
+            axis=-1,
+        )
+        frames.append(
+            go.Frame(
+                name=str(chart_df.loc[i, PERIOD_STR_COLUMN]),
+                data=[
+                    go.Bar(
+                        x=temp[PERIOD_DATE_COLUMN],
+                        y=temp[PREMIUM_COLUMN],
+                        name="Gross Written Premium",
+                        text=[format_money(v) for v in temp[PREMIUM_COLUMN]],
+                        textposition="outside",
+                        marker=dict(
+                            color="#5B6CFF",
+                            line=dict(color="rgba(255,255,255,0.9)", width=1),
+                        ),
+                        customdata=customdata,
+                        hovertemplate=(
+                            "Period: %{customdata[0]}<br>"
+                            "Gross Written Premium: $%{y:,.0f}<br>"
+                            "Acquisition Cost Spend: $%{customdata[1]:,.0f}<br>"
+                            "Raw Acquisition Cost: $%{customdata[2]:,.0f}<br>"
+                            "Acquisition Cost Ratio: %{customdata[3]:.1f}%<br>"
+                            "Policy Count: %{customdata[4]:,.0f}<br>"
+                            "Row Count: %{customdata[5]:,.0f}<br>"
+                            "Negative Cost Rows: %{customdata[6]:,.0f}<br>"
+                            "Zero Cost Rows: %{customdata[7]:,.0f}<br>"
+                            "Positive Adjustment Rows: %{customdata[8]:,.0f}<br>"
+                            "Null Cost Rows: %{customdata[9]:,.0f}"
+                            "<extra></extra>"
+                        ),
+                    ),
+                    go.Scatter(
+                        x=temp[PERIOD_DATE_COLUMN],
+                        y=temp[SPEND_COLUMN],
+                        name="Acquisition Cost Spend",
+                        mode="lines+markers+text",
+                        text=[format_money(v) for v in temp[SPEND_COLUMN]],
+                        textposition="top center",
+                        yaxis="y",
+                        line=dict(color="#F59E0B", width=3),
+                        marker=dict(size=8, color="#F59E0B"),
+                        hovertemplate=(
+                            "Period: %{x|%b %Y}<br>"
+                            "Acquisition Cost Spend: $%{y:,.0f}<extra></extra>"
+                        ),
+                    ),
+                    go.Scatter(
+                        x=temp[PERIOD_DATE_COLUMN],
+                        y=temp[RATIO_PCT_COLUMN],
+                        name="Acquisition Cost Ratio",
+                        mode="lines+markers+text",
+                        text=[format_pct(v) for v in temp[RATIO_PCT_COLUMN]],
+                        textposition="bottom center",
+                        yaxis="y2",
+                        line=dict(color="#EF4444", width=3),
+                        marker=dict(size=8, color="#EF4444"),
+                        hovertemplate=(
+                            "Period: %{x|%b %Y}<br>"
+                            "Acquisition Cost Ratio: %{y:.1f}%<extra></extra>"
+                        ),
+                    ),
+                ],
+                layout=go.Layout(
+                    title_text=(
+                        "Portfolio Premium vs Acquisition Cost Spend and Ratio "
+                        f"Over Time - {period_label}"
+                    ),
+                    annotations=[_period_watermark(period_label, x=0.83, y=0.16, size=72)],
+                ),
+            )
+        )
+
+    slider_steps = [
+        {
+            "label": row[PERIOD_LABEL_COLUMN],
+            "method": "animate",
+            "args": [
+                [str(row[PERIOD_STR_COLUMN])],
+                {
+                    "frame": {"duration": 0, "redraw": True},
+                    "mode": "immediate",
+                    "transition": {"duration": 0},
+                },
+            ],
+        }
+        for _, row in chart_df.iterrows()
+    ]
+
+    initial_label = chart_df.iloc[0][PERIOD_LABEL_COLUMN]
+    fig = go.Figure(data=frames[0].data, frames=frames)
+    fig.update_layout(
+        title=(
+            "Portfolio Premium vs Acquisition Cost Spend and Ratio Over Time "
+            f"- {initial_label}"
+        ),
+        autosize=True,
+        height=760,
+        plot_bgcolor="#f3f6fb",
+        paper_bgcolor="white",
+        margin=dict(l=90, r=120, t=105, b=130),
+        xaxis=dict(
+            title="Accounting Period",
+            tickformat="%b %Y",
+            range=[
+                chart_df[PERIOD_DATE_COLUMN].min() - pd.DateOffset(days=20),
+                chart_df[PERIOD_DATE_COLUMN].max() + pd.DateOffset(days=20),
+            ],
+            showgrid=False,
+            tickfont=dict(size=12),
+        ),
+        yaxis=dict(
+            title="Gross Written Premium / Acquisition Cost Spend",
+            tickvals=tick_vals,
+            ticktext=tick_text,
+            range=[0, money_axis_max],
+            showgrid=True,
+            gridcolor="white",
+            zeroline=False,
+            tickfont=dict(size=12),
+        ),
+        yaxis2=dict(
+            title="Acquisition Cost Ratio",
+            overlaying="y",
+            side="right",
+            ticksuffix="%",
+            range=[ratio_axis_min, ratio_axis_max],
+            showgrid=False,
+            zeroline=False,
+            tickfont=dict(size=12),
+        ),
+        annotations=[_period_watermark(initial_label, x=0.83, y=0.16, size=72)],
+        legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="right", x=1),
+        updatemenus=[_animation_buttons(chart_df[PERIOD_STR_COLUMN].tolist(), y=-0.13)],
+        sliders=[_animation_slider(slider_steps, prefix="Accounting Period: ", pad_top=65)],
+        bargap=0.25,
+    )
+    return fig
+
+
+def plot_acq_cost_ranking_bar_race(
+    df,
+    dimension_column,
+    title,
+    entity_label,
+    premium_column,
+    spend_column,
+    raw_column,
+    magnitude_column,
+    x_axis_title,
+    y_axis_title,
+    top_n,
+    title_suffix,
+    premium_hover_label="Gross Written Premium",
+    raw_hover_label="Raw Acquisition Cost",
+    spend_hover_label="Acquisition Cost Spend",
+    magnitude_hover_label="Acquisition Cost Magnitude",
+    left_margin=260,
+):
+    """Animated ranking chart used by broker, country, placing-basis, and risk code."""
+    if df.empty:
+        return None
+
+    chart_df = df.copy()
+    required = [
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+        dimension_column,
+        premium_column,
+        spend_column,
+    ]
+    missing = _missing_columns(chart_df, required)
+    if missing:
+        st.warning(f"{title} cannot render. Missing: {', '.join(missing)}")
+        return None
+
+    chart_df = chart_df[
+        chart_df[PERIOD_DATE_COLUMN].notna()
+        & chart_df[dimension_column].notna()
+        & chart_df[premium_column].notna()
+        & chart_df[spend_column].notna()
+        & (chart_df[spend_column] > 0)
+    ].copy()
+    if chart_df.empty:
+        st.warning(f"No {entity_label.lower()} acquisition cost data is available.")
+        return None
+
+    top_categories = (
+        chart_df.groupby(dimension_column, as_index=False)[spend_column]
+        .sum()
+        .sort_values(spend_column, ascending=False)
+        .head(top_n)[dimension_column]
+        .tolist()
+    )
+    if not top_categories:
+        return None
+
+    chart_df = chart_df[chart_df[dimension_column].isin(top_categories)].copy()
+    category_colour_map = {
+        category: CHART_PALETTE[i % len(CHART_PALETTE)]
+        for i, category in enumerate(top_categories)
+    }
+
+    periods = (
+        chart_df[[PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, PERIOD_LABEL_COLUMN]]
+        .drop_duplicates()
+        .sort_values(PERIOD_DATE_COLUMN)
+    )
+    full_grid = (
+        periods.assign(KEY=1)
+        .merge(
+            pd.DataFrame({dimension_column: top_categories, "KEY": 1}),
+            on="KEY",
+        )
+        .drop(columns="KEY")
+    )
+    chart_df = full_grid.merge(
+        chart_df,
+        on=[
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            PERIOD_LABEL_COLUMN,
+            dimension_column,
+        ],
+        how="left",
+    )
+
+    fill_zero_cols = [
+        premium_column,
+        raw_column,
+        spend_column,
+        magnitude_column,
+        *COUNT_COLUMNS,
+    ]
+    _ensure_numeric_columns(chart_df, fill_zero_cols)
+    chart_df[RATIO_COLUMN] = _safe_ratio(chart_df[spend_column], chart_df[premium_column])
+    chart_df[RATIO_PCT_COLUMN] = chart_df[RATIO_COLUMN] * 100
+
+    portfolio_total_spend = chart_df[spend_column].sum()
+    portfolio_total_premium = chart_df[premium_column].sum()
+    portfolio_avg_ratio_pct = (
+        portfolio_total_spend / portfolio_total_premium * 100
+        if portfolio_total_premium
+        else np.nan
+    )
+
+    period_avg_spend = (
+        chart_df.groupby(PERIOD_STR_COLUMN, as_index=False)[spend_column]
+        .mean()
+        .rename(columns={spend_column: "PERIOD_AVG_ACQ_COST_SPEND"})
+    )
+    chart_df = chart_df.merge(period_avg_spend, on=PERIOD_STR_COLUMN, how="left")
+
+    max_spend = chart_df[spend_column].max(skipna=True)
+    if pd.isna(max_spend) or max_spend <= 0:
+        max_spend = 1
+    x_axis_max = max_spend * 1.55
+    tick_vals, tick_text = _money_tick_values(x_axis_max)
+
+    def ratio_label_colour(ratio_pct):
+        if pd.isna(ratio_pct) or pd.isna(portfolio_avg_ratio_pct):
+            return "#6b7280"
+        return "#dc2626" if ratio_pct > portfolio_avg_ratio_pct else "#15803d"
+
+    def average_spend_shape(avg_value):
+        return dict(
+            type="line",
+            xref="x",
+            yref="paper",
+            x0=avg_value,
+            x1=avg_value,
+            y0=0,
+            y1=1,
+            line=dict(color="#111827", width=2, dash="dash"),
+        )
+
+    def average_spend_annotation(avg_value):
+        return dict(
+            x=avg_value,
+            y=1.015,
+            xref="x",
+            yref="paper",
+            text=f"Period avg spend: {format_money(avg_value)}",
+            showarrow=False,
+            xanchor="center",
+            yanchor="bottom",
+            font=dict(size=12, color="#111827"),
+            bgcolor="rgba(255,255,255,0.90)",
+            bordercolor="#d1d5db",
+            borderwidth=1,
+            borderpad=4,
+        )
+
+    def ratio_legend_annotation():
+        return dict(
+            x=0.01,
+            y=1.080,
+            xref="paper",
+            yref="paper",
+            text=(
+                f"<span style='font-size:18px;color:#111827;'>--</span> "
+                f"Portfolio average ratio ({format_pct(portfolio_avg_ratio_pct)})"
+                f" &nbsp;&nbsp;&nbsp; "
+                f"<span style='color:#dc2626;'>Red</span> = above avg ratio"
+                f" &nbsp;&nbsp;|&nbsp;&nbsp; "
+                f"<span style='color:#15803d;'>Green</span> = below/equal avg ratio"
+            ),
+            showarrow=False,
+            xanchor="left",
+            yanchor="bottom",
+            font=dict(size=13, color="#111827"),
+        )
+
+    def right_label_annotations(frame_df):
+        annotations = []
+        for _, row in frame_df.iterrows():
+            base_x = row[spend_column]
+            annotations.extend(
+                [
+                    dict(
+                        x=base_x + (x_axis_max * 0.008),
+                        y=row[dimension_column],
+                        text=row["PREMIUM_LABEL"],
+                        xref="x",
+                        yref="y",
+                        showarrow=False,
+                        xanchor="left",
+                        yanchor="middle",
+                        font=dict(size=12, color="#111827"),
+                    ),
+                    dict(
+                        x=base_x + (x_axis_max * 0.115),
+                        y=row[dimension_column],
+                        text=row["ACQ_SPEND_LABEL"],
+                        xref="x",
+                        yref="y",
+                        showarrow=False,
+                        xanchor="left",
+                        yanchor="middle",
+                        font=dict(size=12, color="#1d4ed8"),
+                    ),
+                    dict(
+                        x=base_x + (x_axis_max * 0.225),
+                        y=row[dimension_column],
+                        text=row["ACQ_RATIO_LABEL"],
+                        xref="x",
+                        yref="y",
+                        showarrow=False,
+                        xanchor="left",
+                        yanchor="middle",
+                        font=dict(
+                            size=12,
+                            color=ratio_label_colour(row[RATIO_PCT_COLUMN]),
+                        ),
+                    ),
+                ]
+            )
+        return annotations
+
+    period_order = (
+        chart_df[[PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, PERIOD_LABEL_COLUMN]]
+        .drop_duplicates()
+        .sort_values(PERIOD_DATE_COLUMN)
+    )
+    frames = []
+    for _, period_row in period_order.iterrows():
+        period = period_row[PERIOD_STR_COLUMN]
+        period_label = period_row[PERIOD_LABEL_COLUMN]
+        frame_df = _ranking_frame_df(
+            chart_df,
+            period,
+            dimension_column,
+            premium_column,
+            spend_column,
+            top_n,
+        )
+        period_avg_value = frame_df["PERIOD_AVG_ACQ_COST_SPEND"].iloc[0]
+        customdata = _ranking_customdata(
+            frame_df,
+            dimension_column,
+            premium_column,
+            raw_column,
+            spend_column,
+            magnitude_column,
+        )
+        hovertemplate = _ranking_hovertemplate(
+            entity_label,
+            premium_hover_label,
+            raw_hover_label,
+            spend_hover_label,
+            magnitude_hover_label,
+            portfolio_avg_ratio_pct,
+            include_mapping_counts=(
+                MAPPED_POLICY_COUNT_COLUMN in frame_df.columns
+                and UNMAPPED_POLICY_COUNT_COLUMN in frame_df.columns
+                and frame_df[MAPPED_POLICY_COUNT_COLUMN].sum()
+                + frame_df[UNMAPPED_POLICY_COUNT_COLUMN].sum()
+                > 0
+            ),
+        )
+        annotations = (
+            right_label_annotations(frame_df)
+            + [
+                _period_watermark(period_label, x=0.72, y=0.10, size=76),
+                average_spend_annotation(period_avg_value),
+                ratio_legend_annotation(),
+            ]
+        )
+        frames.append(
+            go.Frame(
+                name=str(period),
+                data=[
+                    go.Bar(
+                        x=frame_df[spend_column],
+                        y=frame_df[dimension_column],
+                        orientation="h",
+                        text=None,
+                        customdata=customdata,
+                        hovertemplate=hovertemplate,
+                        marker=dict(
+                            color=frame_df[dimension_column].map(category_colour_map),
+                            line=dict(color="rgba(255,255,255,0.95)", width=1.2),
+                        ),
+                    )
+                ],
+                layout=go.Layout(
+                    title_text=f"{title} - {period_label}",
+                    annotations=annotations,
+                    shapes=[average_spend_shape(period_avg_value)],
+                ),
+            )
+        )
+
+    if not frames:
+        return None
+
+    initial_period = period_order.iloc[0][PERIOD_STR_COLUMN]
+    initial_period_label = period_order.iloc[0][PERIOD_LABEL_COLUMN]
+    initial_frame_df = _ranking_frame_df(
+        chart_df,
+        initial_period,
+        dimension_column,
+        premium_column,
+        spend_column,
+        top_n,
+    )
+    initial_avg_value = initial_frame_df["PERIOD_AVG_ACQ_COST_SPEND"].iloc[0]
+    initial_annotations = (
+        right_label_annotations(initial_frame_df)
+        + [
+            _period_watermark(initial_period_label, x=0.72, y=0.10, size=76),
+            average_spend_annotation(initial_avg_value),
+            ratio_legend_annotation(),
+        ]
+    )
+    slider_steps = [
+        {
+            "label": row[PERIOD_LABEL_COLUMN],
+            "method": "animate",
+            "args": [
+                [str(row[PERIOD_STR_COLUMN])],
+                {
+                    "frame": {"duration": 0, "redraw": True},
+                    "mode": "immediate",
+                    "transition": {"duration": 0},
+                },
+            ],
+        }
+        for _, row in period_order.iterrows()
+    ]
+
+    fig = go.Figure(data=frames[0].data, frames=frames)
+    fig.update_layout(
+        title=dict(
+            text=f"{title} - {initial_period_label} | {title_suffix}",
+            x=0.01,
+            y=0.965,
+            xanchor="left",
+            yanchor="top",
+            font=dict(size=17, color="#111827"),
+        ),
+        autosize=True,
+        height=max(760, min(1040, 380 + (top_n * 32))),
+        plot_bgcolor="#f8fafc",
+        paper_bgcolor="white",
+        margin=dict(l=left_margin, r=90, t=185, b=135),
+        xaxis=dict(
+            title=x_axis_title,
+            tickvals=tick_vals,
+            ticktext=tick_text,
+            range=[0, x_axis_max],
+            showgrid=True,
+            gridcolor="#e5e7eb",
+            zeroline=False,
+            tickfont=dict(size=13),
+        ),
+        yaxis=dict(
+            title=y_axis_title,
+            showgrid=False,
+            zeroline=False,
+            tickfont=dict(size=13),
+        ),
+        annotations=initial_annotations,
+        shapes=[average_spend_shape(initial_avg_value)],
+        updatemenus=[
+            _animation_buttons(period_order[PERIOD_STR_COLUMN].tolist(), y=-0.12)
+        ],
+        sliders=[_animation_slider(slider_steps, prefix="Accounting Period: ", pad_top=65)],
+        showlegend=False,
+    )
+    return fig
+
+
+def plot_acq_cost_ulr_bubble(df, selected_ulr_labels=None):
+    """Animated faceted bubble chart for acquisition cost ratio vs weighted ULR."""
+    if df.empty:
+        return None
+
+    ulr_mapping = _ulr_source_mapping(df)
+    if not ulr_mapping:
+        st.warning(
+            "No ULR columns found for the acquisition cost ULR diagnostic chart."
+        )
+        return None
+
+    selected = selected_ulr_labels or list(ulr_mapping.keys())
+    selected = [label for label in selected if label in ulr_mapping]
+    if not selected:
+        st.warning("Select at least one ULR type for the ULR diagnostic chart.")
+        return None
+
+    id_cols = [
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+        ULR_PREMIUM_COLUMN,
+        ULR_PREMIUM_M_COLUMN,
+        SPEND_COLUMN,
+        ACQ_COST_SPEND_M_COLUMN,
+        RATIO_PCT_COLUMN,
+    ]
+    id_cols = [col for col in id_cols if col in df.columns]
+
+    long_parts = []
+    for ulr_label in selected:
+        ulr_col = ulr_mapping[ulr_label]
+        temp = df[id_cols + [ulr_col]].copy()
+        temp[ULR_TYPE_COLUMN] = ulr_label
+        temp[WEIGHTED_ULR_PCT_COLUMN] = temp[ulr_col]
+        long_parts.append(temp)
+
+    if not long_parts:
+        return None
+
+    long_df = pd.concat(long_parts, ignore_index=True)
+    long_df = long_df[
+        long_df[PERIOD_STR_COLUMN].notna()
+        & long_df[ULR_TYPE_COLUMN].notna()
+        & long_df[WEIGHTED_ULR_PCT_COLUMN].notna()
+        & long_df[RATIO_PCT_COLUMN].notna()
+        & long_df[ULR_PREMIUM_COLUMN].notna()
+        & long_df[ACQ_COST_SPEND_M_COLUMN].notna()
+    ].copy()
+    if long_df.empty:
+        st.warning("No acquisition cost ULR diagnostic data is available.")
+        return None
+
+    x_min, x_max = _padded_range(long_df[WEIGHTED_ULR_PCT_COLUMN], 0.25, fallback=2)
+    y_min, y_max = _padded_range(long_df[RATIO_PCT_COLUMN], 0.20, fallback=1)
+    x_min = min(0, x_min) if x_min > 0 else x_min
+    y_min = min(0, y_min) if y_min > 0 else y_min
+
+    period_order = (
+        long_df[[PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, PERIOD_LABEL_COLUMN]]
+        .drop_duplicates()
+        .sort_values(PERIOD_DATE_COLUMN)
+    )
+    period_labels = dict(
+        zip(period_order[PERIOD_STR_COLUMN], period_order[PERIOD_LABEL_COLUMN])
+    )
+    long_df["ANIMATION_PERIOD"] = long_df[PERIOD_STR_COLUMN].map(period_labels)
+
+    fig = px.scatter(
+        long_df,
+        x=WEIGHTED_ULR_PCT_COLUMN,
+        y=RATIO_PCT_COLUMN,
+        animation_frame="ANIMATION_PERIOD",
+        animation_group=ULR_TYPE_COLUMN,
+        facet_col=ULR_TYPE_COLUMN,
+        facet_col_wrap=2,
+        size=ULR_PREMIUM_COLUMN,
+        color=ACQ_COST_SPEND_M_COLUMN,
+        hover_name=PERIOD_LABEL_COLUMN,
+        hover_data={
+            PERIOD_STR_COLUMN: True,
+            ULR_TYPE_COLUMN: True,
+            ULR_PREMIUM_COLUMN: ":,.0f",
+            ULR_PREMIUM_M_COLUMN: ":,.2f",
+            SPEND_COLUMN: ":,.0f",
+            ACQ_COST_SPEND_M_COLUMN: ":,.2f",
+            WEIGHTED_ULR_PCT_COLUMN: ":.2f",
+            RATIO_PCT_COLUMN: ":.2f",
+            "ANIMATION_PERIOD": False,
+        },
+        category_orders={
+            ULR_TYPE_COLUMN: [label for label in ULR_LABELS.values() if label in selected],
+            "ANIMATION_PERIOD": period_order[PERIOD_LABEL_COLUMN].tolist(),
+        },
+        size_max=45,
+        range_x=[x_min, x_max],
+        range_y=[y_min, y_max],
+        title="Portfolio Acquisition Cost Ratio vs Weighted ULR Over Time",
+    )
+    fig.update_layout(
+        height=900,
+        template="plotly_white",
+        title=dict(
+            text="Portfolio Acquisition Cost Ratio vs Weighted ULR Over Time",
+            x=0.02,
+            y=0.98,
+            xanchor="left",
+            yanchor="top",
+            font=dict(size=18, color="#111827"),
+        ),
+        margin=dict(l=120, r=190, t=130, b=165),
+        font=dict(size=13, color="#111827"),
+        coloraxis_colorbar=dict(title="Acq Cost Spend ($m)", x=1.03, y=0.55, len=0.75),
+        plot_bgcolor="white",
+        paper_bgcolor="white",
+    )
+    fig.update_xaxes(
+        title_text="Weighted ULR (%)",
+        ticksuffix="%",
+        showgrid=True,
+        gridcolor="#e5e7eb",
+        zeroline=True,
+        zerolinecolor="#d1d5db",
+        title_standoff=20,
+        matches=None,
+        range=[x_min, x_max],
+    )
+    fig.update_yaxes(
+        title_text="Acquisition Cost Ratio (%)",
+        ticksuffix="%",
+        showgrid=True,
+        gridcolor="#e5e7eb",
+        zeroline=True,
+        zerolinecolor="#d1d5db",
+        title_standoff=20,
+        matches=None,
+        range=[y_min, y_max],
+    )
+    fig.for_each_annotation(
+        lambda annotation: annotation.update(
+            text=annotation.text.replace(f"{ULR_TYPE_COLUMN}=", ""),
+            font=dict(size=14, color="#111827"),
+        )
+    )
+    fig.update_traces(
+        marker=dict(
+            sizemode="area",
+            opacity=0.75,
+            line=dict(width=0.7, color="DarkSlateGrey"),
+        )
+    )
+    if fig.layout.sliders:
+        fig.layout.sliders[0].pad = {"t": 75, "b": 20}
+        fig.layout.sliders[0].currentvalue = {
+            "prefix": "Accounting Period: ",
+            "font": {"size": 13, "color": "#111827"},
+        }
+        fig.layout.sliders[0].x = 0.08
+        fig.layout.sliders[0].len = 0.86
+    if fig.layout.updatemenus:
+        fig.layout.updatemenus[0].x = 0.02
+        fig.layout.updatemenus[0].y = -0.08
+        fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = 900
+        fig.layout.updatemenus[0].buttons[0].args[1]["transition"]["duration"] = 400
+    return fig
+
+
+def format_money(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    value = float(value)
+    abs_value = abs(value)
+    if abs_value >= 1_000_000_000:
+        return f"${value / 1_000_000_000:.2f}bn"
+    if abs_value >= 1_000_000:
+        return f"${value / 1_000_000:.0f}m"
+    if abs_value >= 1_000:
+        return f"${value / 1_000:.0f}k"
+    return f"${value:,.0f}"
+
+
+def format_pct(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    return f"{float(value):.1f}%"
+
+
+def _uppercase_columns(df):
+    cleaned = df.copy()
+    cleaned.columns = [str(col).upper().strip() for col in cleaned.columns]
+    return cleaned
+
+
+def _missing_columns(df, columns):
+    return [col for col in columns if col not in df.columns]
+
+
+def _coerce_numeric_columns(df, columns):
+    for col in columns:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+
+
+def _ensure_numeric_columns(df, columns):
+    for col in columns:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0)
+        else:
+            df[col] = 0
+
+
+def _clean_text_series(series, default_value):
+    cleaned = series.astype("string").str.strip()
+    unknown = cleaned.fillna("").str.upper().isin(UNKNOWN_TEXT_VALUES)
+    return cleaned.mask(unknown, default_value).fillna(default_value)
+
+
+def _normalise_reserving_segment_column(df):
+    if RESERVING_SEGMENT_COLUMN in df.columns:
+        df[RESERVING_SEGMENT_COLUMN] = _clean_text_series(
+            df[RESERVING_SEGMENT_COLUMN], "Unknown"
+        )
+
+
+def _safe_ratio(numerator, denominator):
+    denominator = denominator.replace({0: np.nan})
+    return numerator / denominator
+
+
+def _ratio_to_pct_series(series):
+    numeric = pd.to_numeric(series, errors="coerce")
+    return numeric.where(numeric.abs() > 3, numeric * 100)
+
+
+def _filter_period(df, period):
+    if df.empty or period is None or PERIOD_STR_COLUMN not in df.columns:
+        return df.copy() if not df.empty else df
+    return df[df[PERIOD_STR_COLUMN] == period].copy()
+
+
+def _filter_reserving_segment(df, selected_reserving_segment):
+    if (
+        df.empty
+        or selected_reserving_segment is None
+        or RESERVING_SEGMENT_COLUMN not in df.columns
+    ):
+        return df.copy()
+    return df[df[RESERVING_SEGMENT_COLUMN] == selected_reserving_segment].copy()
+
+
+def _filter_currency(df, selected_currency):
+    if df.empty or selected_currency is None or CURRENCY_COLUMN not in df.columns:
+        return df.copy()
+    return df[df[CURRENCY_COLUMN] == selected_currency].copy()
+
+
+def _filter_unmapped_risk_codes(df):
+    if df.empty or RISK_CODE_COLUMN not in df.columns:
+        return df.copy()
+    return df[
+        ~df[RISK_CODE_COLUMN].astype("string").str.upper().isin(UNMAPPED_RISK_CODE_VALUES)
+    ].copy()
+
+
+def _reserving_segment_options(*dfs):
+    values = []
+    for df in dfs:
+        if not df.empty and RESERVING_SEGMENT_COLUMN in df.columns:
+            values.extend(
+                df[RESERVING_SEGMENT_COLUMN]
+                .dropna()
+                .astype(str)
+                .str.strip()
+                .loc[lambda series: series != ""]
+                .unique()
+                .tolist()
+            )
+    return sorted(set(values))
+
+
+def _currency_options(df):
+    if df.empty or CURRENCY_COLUMN not in df.columns:
+        return []
+    return sorted(
+        df[CURRENCY_COLUMN]
+        .dropna()
+        .astype(str)
+        .str.strip()
+        .loc[lambda series: series != ""]
+        .unique()
+        .tolist()
+    )
+
+
+def _available_ulr_labels(df):
+    if df.empty:
+        return []
+    labels = []
+    mapping = _ulr_source_mapping(df)
+    for label in ULR_LABELS.values():
+        if label in mapping and df[mapping[label]].notna().any():
+            labels.append(label)
+    return labels
+
+
+def _ulr_source_mapping(df):
+    mapping = {}
+    for ulr_col, ulr_label in ULR_LABELS.items():
+        pct_col = f"{ulr_col}_PCT"
+        if pct_col in df.columns:
+            mapping[ulr_label] = pct_col
+        elif ulr_col in df.columns:
+            mapping[ulr_label] = ulr_col
+    return mapping
+
+
+def _period_options(*dfs):
+    rows = []
+    for df in dfs:
+        if df.empty or PERIOD_STR_COLUMN not in df.columns:
+            continue
+        period_df = df[[PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, PERIOD_LABEL_COLUMN]].dropna(
+            subset=[PERIOD_STR_COLUMN]
+        )
+        rows.append(period_df)
+    if not rows:
+        return []
+    periods = (
+        pd.concat(rows, ignore_index=True)
+        .drop_duplicates(subset=[PERIOD_STR_COLUMN])
+        .sort_values(PERIOD_DATE_COLUMN)
+    )
+    return list(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_LABEL_COLUMN]))
+
+
+def _latest_period(df):
+    if df.empty or PERIOD_STR_COLUMN not in df.columns:
+        return None
+    period_df = (
+        df[[PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN]]
+        .dropna(subset=[PERIOD_STR_COLUMN])
+        .drop_duplicates()
+        .sort_values(PERIOD_DATE_COLUMN)
+    )
+    if period_df.empty:
+        return None
+    return period_df.iloc[-1][PERIOD_STR_COLUMN]
+
+
+def _first_available_period_source(period, sources):
+    for df, premium_col, spend_col in sources:
+        period_df = _filter_period(df, period)
+        if not period_df.empty and premium_col in period_df.columns and spend_col in period_df.columns:
+            return period_df, premium_col, spend_col
+    return pd.DataFrame(), PREMIUM_COLUMN, SPEND_COLUMN
+
+
+def _segment_suffix(selected_reserving_segment):
+    return selected_reserving_segment or "All Reserving Segments"
+
+
+def _money_tick_values(axis_max):
+    max_value = axis_max / 1.25 if axis_max else 0
+    if max_value <= 10_000_000:
+        tick_step = 1_000_000
+    elif max_value <= 50_000_000:
+        tick_step = 5_000_000
+    elif max_value <= 100_000_000:
+        tick_step = 10_000_000
+    elif max_value <= 500_000_000:
+        tick_step = 50_000_000
+    elif max_value <= 1_000_000_000:
+        tick_step = 100_000_000
+    elif max_value <= 5_000_000_000:
+        tick_step = 250_000_000
+    else:
+        tick_step = 500_000_000
+
+    tick_vals = np.arange(0, axis_max + tick_step, tick_step)
+    tick_text = ["0" if value == 0 else format_money(value) for value in tick_vals]
+    return tick_vals, tick_text
+
+
+def _ranking_frame_df(
+    df,
+    period,
+    dimension_column,
+    premium_column,
+    spend_column,
+    top_n,
+):
+    frame_df = df[df[PERIOD_STR_COLUMN] == period].copy()
+    frame_df = (
+        frame_df.sort_values(spend_column, ascending=False)
+        .head(top_n)
+        .sort_values(spend_column, ascending=True)
+        .reset_index(drop=True)
+    )
+    frame_df["PREMIUM_LABEL"] = frame_df[premium_column].apply(
+        lambda value: f"Prem: {format_money(value)}"
+    )
+    frame_df["ACQ_SPEND_LABEL"] = frame_df[spend_column].apply(
+        lambda value: f"Acq Cost: {format_money(value)}"
+    )
+    frame_df["ACQ_RATIO_LABEL"] = frame_df[RATIO_PCT_COLUMN].apply(
+        lambda value: f"Ratio: {format_pct(value)}"
+    )
+    frame_df[dimension_column] = frame_df[dimension_column].astype(str)
+    return frame_df
+
+
+def _ranking_customdata(
+    frame_df,
+    dimension_column,
+    premium_column,
+    raw_column,
+    spend_column,
+    magnitude_column,
+):
+    customdata_cols = [
+        frame_df[dimension_column],
+        frame_df[PERIOD_LABEL_COLUMN],
+        frame_df[premium_column],
+        frame_df[raw_column],
+        frame_df[spend_column],
+        frame_df[magnitude_column],
+        frame_df[RATIO_PCT_COLUMN],
+        frame_df["PERIOD_AVG_ACQ_COST_SPEND"],
+        frame_df[POLICY_COUNT_COLUMN],
+        frame_df[ROW_COUNT_COLUMN],
+    ]
+    if (
+        MAPPED_POLICY_COUNT_COLUMN in frame_df.columns
+        and UNMAPPED_POLICY_COUNT_COLUMN in frame_df.columns
+        and frame_df[MAPPED_POLICY_COUNT_COLUMN].sum()
+        + frame_df[UNMAPPED_POLICY_COUNT_COLUMN].sum()
+        > 0
+    ):
+        customdata_cols.extend(
+            [
+                frame_df[MAPPED_POLICY_COUNT_COLUMN],
+                frame_df[UNMAPPED_POLICY_COUNT_COLUMN],
+            ]
+        )
+    if NEGATIVE_COST_ROW_COUNT_COLUMN in frame_df.columns:
+        customdata_cols.extend(
+            [
+                frame_df[NEGATIVE_COST_ROW_COUNT_COLUMN],
+                frame_df[ZERO_COST_ROW_COUNT_COLUMN],
+                frame_df[POSITIVE_COST_ROW_COUNT_COLUMN],
+                frame_df[NULL_COST_ROW_COUNT_COLUMN],
+            ]
+        )
+    return np.stack(customdata_cols, axis=-1)
+
+
+def _ranking_hovertemplate(
+    entity_label,
+    premium_hover_label,
+    raw_hover_label,
+    spend_hover_label,
+    magnitude_hover_label,
+    portfolio_avg_ratio_pct,
+    include_mapping_counts=False,
+):
+    hovertemplate = (
+        f"{entity_label}: %{{customdata[0]}}<br>"
+        "Period: %{customdata[1]}<br>"
+        f"{premium_hover_label}: $%{{customdata[2]:,.0f}}<br>"
+        f"{raw_hover_label}: $%{{customdata[3]:,.0f}}<br>"
+        f"{spend_hover_label}: $%{{customdata[4]:,.0f}}<br>"
+        f"{magnitude_hover_label}: $%{{customdata[5]:,.0f}}<br>"
+        "Acquisition Cost Ratio: %{customdata[6]:.1f}%<br>"
+        "Period Avg Acq Cost Spend: $%{customdata[7]:,.0f}<br>"
+        f"Portfolio Avg Acq Cost Ratio: {format_pct(portfolio_avg_ratio_pct)}<br>"
+        "Policy Count: %{customdata[8]:,.0f}<br>"
+        "Row Count: %{customdata[9]:,.0f}"
+    )
+    next_index = 10
+    if include_mapping_counts:
+        hovertemplate += (
+            f"<br>Mapped Policy Count: %{{customdata[{next_index}]:,.0f}}"
+            f"<br>Unmapped Policy Count: %{{customdata[{next_index + 1}]:,.0f}}"
+        )
+        next_index += 2
+    hovertemplate += (
+        f"<br>Negative Cost Rows: %{{customdata[{next_index}]:,.0f}}"
+        f"<br>Zero Cost Rows: %{{customdata[{next_index + 1}]:,.0f}}"
+        f"<br>Positive Adjustment Rows: %{{customdata[{next_index + 2}]:,.0f}}"
+        f"<br>Null Cost Rows: %{{customdata[{next_index + 3}]:,.0f}}"
+        "<extra></extra>"
+    )
+    return hovertemplate
+
+
+def _period_watermark(period_label, x=0.72, y=0.10, size=76):
+    return dict(
+        text=period_label,
+        x=x,
+        y=y,
+        xref="paper",
+        yref="paper",
+        showarrow=False,
+        font=dict(size=size, color="rgba(120,120,120,0.18)"),
+    )
+
+
+def _animation_buttons(periods, y=-0.12):
+    return {
+        "type": "buttons",
+        "showactive": False,
+        "x": 0.02,
+        "y": y,
+        "buttons": [
+            {
+                "label": "Play",
+                "method": "animate",
+                "args": [
+                    [str(period) for period in periods],
+                    {
+                        "frame": {"duration": 700, "redraw": True},
+                        "transition": {"duration": 350, "easing": "linear"},
+                        "fromcurrent": True,
+                        "mode": "immediate",
+                    },
+                ],
+            },
+            {
+                "label": "Pause",
+                "method": "animate",
+                "args": [
+                    [None],
+                    {
+                        "frame": {"duration": 0, "redraw": False},
+                        "mode": "immediate",
+                        "transition": {"duration": 0},
+                    },
+                ],
+            },
+        ],
+    }
+
+
+def _animation_slider(steps, prefix, pad_top=65):
+    return {
+        "active": 0,
+        "currentvalue": {
+            "prefix": prefix,
+            "font": {"size": 15, "color": "#1f2937"},
+        },
+        "pad": {"t": pad_top},
+        "x": 0.08,
+        "len": 0.86,
+        "font": {"size": 12, "color": "#111827"},
+        "steps": steps,
+    }
+
+
+def _padded_range(series, padding_share, fallback):
+    clean = pd.to_numeric(series, errors="coerce").dropna()
+    if clean.empty:
+        return 0, fallback
+    data_min = clean.min()
+    data_max = clean.max()
+    spread = data_max - data_min
+    padding = spread * padding_share
+    if pd.isna(padding) or padding == 0:
+        padding = fallback
+    return data_min - padding, data_max + padding
+
+
+def _acq_cost_insight_text(
+    portfolio_df,
+    broker_df,
+    country_df,
+    placing_basis_df,
+    risk_code_df,
+    selected_period,
+    selected_reserving_segment,
+    selected_currency,
+):
+    period_label = selected_period or "the selected period"
+    period_source = _filter_period(portfolio_df, selected_period)
+    if period_source.empty:
+        period_source = _filter_period(broker_df, selected_period)
+    if not period_source.empty and PERIOD_LABEL_COLUMN in period_source.columns:
+        period_label = period_source.iloc[0][PERIOD_LABEL_COLUMN]
+
+    source_df, premium_col, spend_col = _first_available_period_source(
+        selected_period,
+        [
+            (portfolio_df, PREMIUM_COLUMN, SPEND_COLUMN),
+            (broker_df, PREMIUM_COLUMN, SPEND_COLUMN),
+            (country_df, PREMIUM_COLUMN, SPEND_COLUMN),
+            (placing_basis_df, PREMIUM_COLUMN, SPEND_COLUMN),
+            (risk_code_df, RISK_PREMIUM_COLUMN, RISK_SPEND_COLUMN),
+        ],
+    )
+    total_premium = source_df[premium_col].sum() if not source_df.empty else 0
+    total_spend = source_df[spend_col].sum() if not source_df.empty else 0
+    ratio = total_spend / total_premium * 100 if total_premium else np.nan
+
+    context_bits = []
+    if selected_reserving_segment:
+        context_bits.append(f"reserving segment {selected_reserving_segment}")
+    if selected_currency:
+        context_bits.append(f"currency {selected_currency}")
+    context = " for " + " and ".join(context_bits) if context_bits else ""
+
+    bullets = [
+        (
+            f"In {period_label}{context}, gross acquisition cost spend is "
+            f"{format_money(total_spend)} against {format_money(total_premium)} "
+            f"of premium, giving an acquisition cost ratio of {format_pct(ratio)}."
+        )
+    ]
+
+    driver_specs = [
+        (broker_df, BROKER_GROUP_COLUMN, SPEND_COLUMN, "Broker group"),
+        (country_df, COUNTRY_COLUMN, SPEND_COLUMN, "Country"),
+        (placing_basis_df, PLACING_BASIS_COLUMN, SPEND_COLUMN, "Placing basis"),
+        (risk_code_df, RISK_CODE_COLUMN, RISK_SPEND_COLUMN, "Risk code"),
+    ]
+    for df, dimension_col, spend_column, label in driver_specs:
+        period_df = _filter_period(df, selected_period)
+        if period_df.empty:
+            continue
+        total = period_df[spend_column].sum()
+        if not total:
+            continue
+        top_row = (
+            period_df.groupby(dimension_col, as_index=False)[spend_column]
+            .sum()
+            .sort_values(spend_column, ascending=False)
+            .iloc[0]
+        )
+        share = top_row[spend_column] / total * 100 if total else np.nan
+        bullets.append(
+            f"{label} driver: {top_row[dimension_col]} contributes "
+            f"{format_money(top_row[spend_column])}, or {format_pct(share)} of visible spend."
+        )
+
+    return "\n\n".join(f"- {bullet}" for bullet in bullets)
+
+
+def _apply_page_style():
+    st.markdown(
+        """
+        <style>
+        .stApp {
+            background: #ffffff;
+            color: #111827;
+        }
+        .stApp header {
+            background: #ffffff;
+        }
+        section[data-testid="stSidebar"] {
+            background: #f8fafc;
+            border-right: 1px solid #e5e7eb;
+        }
+        h1, h2, h3, h4, h5, h6, p, span, label, div {
+            color: #111827;
+        }
+        section[data-testid="stSidebar"] h1,
+        section[data-testid="stSidebar"] h2,
+        section[data-testid="stSidebar"] h3,
+        section[data-testid="stSidebar"] label,
+        section[data-testid="stSidebar"] p {
+            color: #111827 !important;
+        }
+        section[data-testid="stSidebar"] div[data-baseweb="select"] > div,
+        section[data-testid="stSidebar"] div[data-baseweb="input"] > div {
+            background: #ffffff;
+            color: #111827;
+            border-color: #d1d5db;
+        }
+        section[data-testid="stSidebar"] div[data-baseweb="select"] span {
+            color: #111827;
+        }
+        div[data-testid="stMetric"] {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 12px;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
