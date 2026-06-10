@@ -1874,7 +1874,7 @@ def _money_tick_values(axis_max):
     elif max_value <= 5_000_000_000:
         tick_step = 250_000_000
     else:
-        tick_step = 500_000_000
+        tick_step = 2_500_000_000
 
     tick_vals = np.arange(0, axis_max + tick_step, tick_step)
     tick_text = ["0" if value == 0 else format_money(value) for value in tick_vals]
