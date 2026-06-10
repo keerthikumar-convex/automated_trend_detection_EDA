@@ -49,6 +49,14 @@
     {
       "objectId": "compute_ACQ_COST_BY_RISK_CODE_PERIOD",
       "objectType": "RECIPE"
+    },
+    {
+      "objectId": "ACQ_COST_ULR_PORTFOLIO_BY_PERIOD",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "compute_ACQ_COST_ULR_PORTFOLIO_BY_PERIOD",
+      "objectType": "RECIPE"
     }
   ],
   "shared": [],
