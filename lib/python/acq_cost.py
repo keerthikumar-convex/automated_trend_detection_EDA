@@ -284,6 +284,9 @@ def render_acq_cost_page():
     country_period_df = aggregate_standard_acq_cost_period_metrics(
         filtered_country_df, COUNTRY_COLUMN
     )
+    country_chart_period_df = _filter_unknown_dimension(
+        country_period_df, COUNTRY_COLUMN
+    )
     placing_basis_period_df = aggregate_standard_acq_cost_period_metrics(
         filtered_placing_basis_df, PLACING_BASIS_COLUMN
     )
@@ -339,7 +342,7 @@ def render_acq_cost_page():
         st.subheader("Country Acquisition Cost Spend Ranking Over Time")
         country_suffix = _segment_suffix(selected_reserving_segment)
         country_fig = plot_acq_cost_ranking_bar_race(
-            country_period_df,
+            country_chart_period_df,
             dimension_column=COUNTRY_COLUMN,
             title="Country Acquisition Cost Spend Ranking Over Time",
             entity_label="Assured Country",
@@ -355,7 +358,7 @@ def render_acq_cost_page():
         if country_fig:
             st.plotly_chart(country_fig, use_container_width=True)
         st.caption(
-            "Shows which assured countries drive acquisition cost spend over accounting periods."
+            "Shows which known assured countries drive acquisition cost spend over accounting periods. Unknown country rows are excluded from this chart and its period average line."
         )
 
     with st.container():
@@ -1599,8 +1602,6 @@ def plot_acq_cost_ulr_bubble(df, selected_ulr_labels=None):
 
     x_min, x_max = _padded_range(long_df[WEIGHTED_ULR_PCT_COLUMN], 0.25, fallback=2)
     y_min, y_max = _padded_range(long_df[RATIO_PCT_COLUMN], 0.20, fallback=1)
-    x_min = min(0, x_min) if x_min > 0 else x_min
-    y_min = min(0, y_min) if y_min > 0 else y_min
 
     period_order = (
         long_df[[PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, PERIOD_LABEL_COLUMN]]
@@ -1620,6 +1621,8 @@ def plot_acq_cost_ulr_bubble(df, selected_ulr_labels=None):
         animation_group=ULR_TYPE_COLUMN,
         facet_col=ULR_TYPE_COLUMN,
         facet_col_wrap=2,
+        facet_row_spacing=0.16,
+        facet_col_spacing=0.08,
         size=ULR_PREMIUM_COLUMN,
         color=ACQ_COST_SPEND_M_COLUMN,
         hover_name=PERIOD_LABEL_COLUMN,
@@ -1644,7 +1647,7 @@ def plot_acq_cost_ulr_bubble(df, selected_ulr_labels=None):
         title="Portfolio Acquisition Cost Ratio vs Weighted ULR Over Time",
     )
     fig.update_layout(
-        height=900,
+        height=1000,
         template="plotly_white",
         title=dict(
             text="Portfolio Acquisition Cost Ratio vs Weighted ULR Over Time",
@@ -1654,7 +1657,7 @@ def plot_acq_cost_ulr_bubble(df, selected_ulr_labels=None):
             yanchor="top",
             font=dict(size=18, color="#111827"),
         ),
-        margin=dict(l=120, r=190, t=130, b=165),
+        margin=dict(l=125, r=205, t=135, b=185),
         font=dict(size=13, color="#000000"),
         coloraxis_colorbar=dict(
             title=dict(text="Acq Cost Spend ($m)", font=dict(size=13, color="#000000")),
@@ -1682,7 +1685,8 @@ def plot_acq_cost_ulr_bubble(df, selected_ulr_labels=None):
         tickcolor="#000000",
         ticks="outside",
         title_font=dict(size=13, color="#000000"),
-        title_standoff=20,
+        title_standoff=32,
+        automargin=True,
         matches=None,
         range=[x_min, x_max],
     )
@@ -1700,10 +1704,22 @@ def plot_acq_cost_ulr_bubble(df, selected_ulr_labels=None):
         tickcolor="#000000",
         ticks="outside",
         title_font=dict(size=13, color="#000000"),
-        title_standoff=20,
+        title_standoff=28,
+        automargin=True,
         matches=None,
         range=[y_min, y_max],
     )
+    # Keep the faceted ULR chart readable: only show X-axis titles on the
+    # bottom row and Y-axis titles on the left column. This avoids the middle
+    # overlap when all four ULR panels are selected.
+    try:
+        fig.update_xaxes(title_text="", row=1)
+        fig.update_xaxes(title_text="Weighted ULR (%)", row=2)
+        fig.update_yaxes(title_text="Acquisition Cost Ratio (%)", col=1)
+        fig.update_yaxes(title_text="", col=2)
+    except Exception:
+        pass
+
     fig.for_each_annotation(
         lambda annotation: annotation.update(
             text=annotation.text.replace(f"{ULR_TYPE_COLUMN}=", ""),
@@ -1861,6 +1877,23 @@ def _top_spend_driver(
     if pd.isna(driver_name) or str(driver_name).strip() == "":
         driver_name = "Unknown"
     return str(driver_name), top_row[spend_column]
+
+
+def _is_unknown_dimension_value(series):
+    return (
+        series.astype("string")
+        .fillna("")
+        .str.strip()
+        .str.upper()
+        .isin({*UNKNOWN_TEXT_VALUES, "UNKNOWN", "UNK"})
+    )
+
+
+def _filter_unknown_dimension(df, dimension_column):
+    """Remove Unknown/blank dimension rows from visual-only datasets."""
+    if df.empty or dimension_column not in df.columns:
+        return df.copy()
+    return df[~_is_unknown_dimension_value(df[dimension_column])].copy()
 
 
 def _filter_reserving_segment(df, selected_reserving_segment):
