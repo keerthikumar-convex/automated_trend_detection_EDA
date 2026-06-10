@@ -882,27 +882,45 @@ def create_acq_cost_kpis(
     )
 
     driver_sources = [
-        ("Top Broker Spend Driver", broker_df, BROKER_GROUP_COLUMN, SPEND_COLUMN),
-        ("Top Country Spend Driver", country_df, COUNTRY_COLUMN, SPEND_COLUMN),
+        (
+            "Top Broker Spend Driver",
+            broker_df,
+            BROKER_GROUP_COLUMN,
+            SPEND_COLUMN,
+            False,
+        ),
+        ("Top Country Spend Driver", country_df, COUNTRY_COLUMN, SPEND_COLUMN, True),
         (
             "Top Placing Basis Spend Driver",
             placing_basis_df,
             PLACING_BASIS_COLUMN,
             SPEND_COLUMN,
+            False,
         ),
         (
             "Top Risk Code Spend Driver",
             risk_code_df,
             RISK_CODE_COLUMN,
             RISK_SPEND_COLUMN,
+            False,
         ),
     ]
     driver_cols = st.columns(4)
-    for col, (label, source_df, dimension_col, source_spend_col) in zip(
+    for col, (
+        label,
+        source_df,
+        dimension_col,
+        source_spend_col,
+        exclude_unknown,
+    ) in zip(
         driver_cols, driver_sources
     ):
         driver_name, driver_spend = _top_spend_driver(
-            source_df, period, dimension_col, source_spend_col
+            source_df,
+            period,
+            dimension_col,
+            source_spend_col,
+            exclude_unknown=exclude_unknown,
         )
         col.metric(
             label,
@@ -1775,7 +1793,9 @@ def _period_label_for_period(period, *dfs):
     return period
 
 
-def _top_spend_driver(df, period, dimension_column, spend_column):
+def _top_spend_driver(
+    df, period, dimension_column, spend_column, exclude_unknown=False
+):
     if (
         df.empty
         or period is None
@@ -1787,6 +1807,16 @@ def _top_spend_driver(df, period, dimension_column, spend_column):
     period_df = _filter_period(df, period)
     if period_df.empty:
         return "N/A", None
+    if exclude_unknown:
+        period_df = period_df[
+            ~period_df[dimension_column]
+            .astype("string")
+            .str.strip()
+            .str.upper()
+            .eq("UNKNOWN")
+        ].copy()
+        if period_df.empty:
+            return "N/A", None
 
     grouped = (
         period_df.groupby(dimension_column, dropna=False, as_index=False)[spend_column]
