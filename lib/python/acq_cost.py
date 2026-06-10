@@ -319,7 +319,7 @@ def render_acq_cost_page():
         st.subheader("Portfolio Premium vs Acquisition Cost Spend and Ratio Over Time")
         portfolio_fig = plot_portfolio_acq_cost_trend(portfolio_df)
         if portfolio_fig:
-            st.plotly_chart(portfolio_fig, use_container_width=True)
+            st.plotly_chart(portfolio_fig, use_container_width=True, theme=None)
         st.caption(
             "Shows portfolio premium, acquisition cost spend, and acquisition cost ratio over accounting periods."
         )
@@ -921,7 +921,7 @@ def plot_portfolio_acq_cost_trend(df):
     if pd.isna(ratio_min) or pd.isna(ratio_max):
         ratio_min, ratio_max = 0, 1
     ratio_padding = max((ratio_max - ratio_min) * 0.30, 0.5)
-    ratio_axis_min = min(0, ratio_min - ratio_padding)
+    ratio_axis_min = max(0, ratio_min - ratio_padding)
     ratio_axis_max = ratio_max + ratio_padding
 
     frames = []
@@ -1033,47 +1033,89 @@ def plot_portfolio_acq_cost_trend(df):
     initial_label = chart_df.iloc[0][PERIOD_LABEL_COLUMN]
     fig = go.Figure(data=frames[0].data, frames=frames)
     fig.update_layout(
-        title=(
-            "Portfolio Premium vs Acquisition Cost Spend and Ratio Over Time "
-            f"- {initial_label}"
+        title=dict(
+            text=(
+                "Portfolio Premium vs Acquisition Cost Spend and Ratio Over Time "
+                f"- {initial_label}"
+            ),
+            x=0.01,
+            y=0.97,
+            xanchor="left",
+            yanchor="top",
+            font=dict(size=18, color="#000000"),
         ),
         autosize=True,
         height=760,
         plot_bgcolor="#f3f6fb",
         paper_bgcolor="white",
+        font=dict(color="#000000", size=13),
         margin=dict(l=90, r=120, t=105, b=130),
         xaxis=dict(
-            title="Accounting Period",
+            title=dict(
+                text="Accounting Period",
+                font=dict(size=14, color="#000000"),
+                standoff=18,
+            ),
             tickformat="%b %Y",
             range=[
                 chart_df[PERIOD_DATE_COLUMN].min() - pd.DateOffset(days=20),
                 chart_df[PERIOD_DATE_COLUMN].max() + pd.DateOffset(days=20),
             ],
+            showline=True,
+            linecolor="#000000",
+            linewidth=1.5,
+            mirror=False,
             showgrid=False,
-            tickfont=dict(size=12),
+            tickfont=dict(size=12, color="#000000"),
+            tickcolor="#000000",
         ),
         yaxis=dict(
-            title="Gross Written Premium / Acquisition Cost Spend",
+            title=dict(
+                text="Gross Written Premium / Acquisition Cost Spend",
+                font=dict(size=14, color="#000000"),
+                standoff=18,
+            ),
             tickvals=tick_vals,
             ticktext=tick_text,
             range=[0, money_axis_max],
             showgrid=True,
             gridcolor="white",
-            zeroline=False,
-            tickfont=dict(size=12),
+            zeroline=True,
+            zerolinecolor="#000000",
+            showline=True,
+            linecolor="#000000",
+            linewidth=1.5,
+            tickfont=dict(size=12, color="#000000"),
+            tickcolor="#000000",
         ),
         yaxis2=dict(
-            title="Acquisition Cost Ratio",
+            title=dict(
+                text="Acquisition Cost Ratio",
+                font=dict(size=14, color="#000000"),
+                standoff=18,
+            ),
             overlaying="y",
             side="right",
             ticksuffix="%",
             range=[ratio_axis_min, ratio_axis_max],
             showgrid=False,
             zeroline=False,
-            tickfont=dict(size=12),
+            showline=True,
+            linecolor="#000000",
+            linewidth=1.5,
+            tickfont=dict(size=12, color="#000000"),
+            tickcolor="#000000",
         ),
         annotations=[_period_watermark(initial_label, x=0.83, y=0.16, size=72)],
-        legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="right", x=1),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.03,
+            xanchor="right",
+            x=1,
+            font=dict(size=12, color="#000000"),
+            bgcolor="rgba(255,255,255,0.85)",
+        ),
         updatemenus=[_animation_buttons(chart_df[PERIOD_STR_COLUMN].tolist(), y=-0.13)],
         sliders=[_animation_slider(slider_steps, prefix="Accounting Period: ", pad_top=65)],
         bargap=0.25,
