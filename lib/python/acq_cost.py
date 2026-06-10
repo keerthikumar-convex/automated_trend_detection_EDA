@@ -815,7 +815,17 @@ def create_acq_cost_kpis(
 ):
     """Render acquisition cost KPI cards for the selected period and filters."""
     period = selected_period or _latest_period(portfolio_df)
-    if selected_reserving_segment or selected_currency:
+    if selected_currency:
+        kpi_df, premium_col, spend_col = _first_available_period_source(
+            period,
+            [
+                (country_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (broker_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (placing_basis_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (risk_code_df, RISK_PREMIUM_COLUMN, RISK_SPEND_COLUMN),
+            ],
+        )
+    elif selected_reserving_segment:
         kpi_df, premium_col, spend_col = _first_available_period_source(
             period,
             [
@@ -840,57 +850,69 @@ def create_acq_cost_kpis(
     total_premium = kpi_df[premium_col].sum() if not kpi_df.empty else 0
     total_spend = kpi_df[spend_col].sum() if not kpi_df.empty else 0
     acq_cost_ratio = total_spend / total_premium if total_premium else np.nan
-    policy_count = (
-        kpi_df[POLICY_COUNT_COLUMN].sum()
-        if not kpi_df.empty and POLICY_COUNT_COLUMN in kpi_df.columns
-        else 0
+
+    period_label = _period_label_for_period(
+        period,
+        portfolio_df,
+        broker_df,
+        country_df,
+        placing_basis_df,
+        risk_code_df,
     )
-    negative_rows = (
-        kpi_df[NEGATIVE_COST_ROW_COUNT_COLUMN].sum()
-        if not kpi_df.empty and NEGATIVE_COST_ROW_COUNT_COLUMN in kpi_df.columns
-        else 0
+    context_parts = [period_label or "the selected accounting period"]
+    if selected_reserving_segment:
+        context_parts.append(f"reserving segment {selected_reserving_segment}")
+    if selected_currency:
+        context_parts.append(f"country currency {selected_currency}")
+    context = " | ".join(context_parts)
+
+    summary_cols = st.columns(3)
+    summary_cols[0].metric(
+        "Period Gross Written Premium", format_money(total_premium)
+    )
+    summary_cols[1].metric(
+        "Period Gross Acquisition Cost Spend", format_money(total_spend)
+    )
+    summary_cols[2].metric(
+        "Period Gross Acquisition Cost Ratio", format_pct(acq_cost_ratio * 100)
+    )
+    st.caption(
+        "Period spend is the gross acquisition cost spend for "
+        f"{context}. Period ratio = gross acquisition cost spend / gross written premium."
     )
 
-    top_driver_label = "N/A"
-    top_driver_value = None
-    top_source = [
-        (broker_df, BROKER_GROUP_COLUMN, PREMIUM_COLUMN, SPEND_COLUMN, "Broker"),
-        (country_df, COUNTRY_COLUMN, PREMIUM_COLUMN, SPEND_COLUMN, "Country"),
+    driver_sources = [
+        ("Top Broker Spend Driver", broker_df, BROKER_GROUP_COLUMN, SPEND_COLUMN),
+        ("Top Country Spend Driver", country_df, COUNTRY_COLUMN, SPEND_COLUMN),
         (
+            "Top Placing Basis Spend Driver",
             placing_basis_df,
             PLACING_BASIS_COLUMN,
-            PREMIUM_COLUMN,
             SPEND_COLUMN,
-            "Placing Basis",
         ),
-        (risk_code_df, RISK_CODE_COLUMN, RISK_PREMIUM_COLUMN, RISK_SPEND_COLUMN, "Risk Code"),
+        (
+            "Top Risk Code Spend Driver",
+            risk_code_df,
+            RISK_CODE_COLUMN,
+            RISK_SPEND_COLUMN,
+        ),
     ]
-    for source_df, dimension_col, _, source_spend_col, source_label in top_source:
-        period_df = _filter_period(source_df, period)
-        if not period_df.empty and source_spend_col in period_df.columns:
-            top_row = (
-                period_df.groupby(dimension_col, as_index=False)[source_spend_col]
-                .sum()
-                .sort_values(source_spend_col, ascending=False)
-                .iloc[0]
-            )
-            top_driver_label = f"{source_label}: {top_row[dimension_col]}"
-            top_driver_value = top_row[source_spend_col]
-            break
-
-    col1, col2, col3, col4, col5 = st.columns(5)
-    col1.metric("Gross Written Premium", format_money(total_premium))
-    col2.metric("Gross Acq Cost Spend", format_money(total_spend))
-    col3.metric("Acq Cost Ratio", format_pct(acq_cost_ratio * 100))
-    col4.metric("Policy Count", f"{policy_count:,.0f}")
-    col5.metric(
-        "Top Spend Driver",
-        top_driver_label,
-        delta=format_money(top_driver_value) if top_driver_value is not None else None,
-    )
-
-    if negative_rows:
-        st.caption(f"Rows with negative raw acquisition cost in scope: {negative_rows:,.0f}.")
+    driver_cols = st.columns(4)
+    for col, (label, source_df, dimension_col, source_spend_col) in zip(
+        driver_cols, driver_sources
+    ):
+        driver_name, driver_spend = _top_spend_driver(
+            source_df, period, dimension_col, source_spend_col
+        )
+        col.metric(
+            label,
+            driver_name,
+            delta=(
+                f"{format_money(driver_spend)} period spend"
+                if driver_spend is not None
+                else None
+            ),
+        )
 
 
 def plot_portfolio_acq_cost_trend(df):
@@ -1736,6 +1758,50 @@ def _filter_period(df, period):
     if df.empty or period is None or PERIOD_STR_COLUMN not in df.columns:
         return df.copy() if not df.empty else df
     return df[df[PERIOD_STR_COLUMN] == period].copy()
+
+
+def _period_label_for_period(period, *dfs):
+    for df in dfs:
+        if (
+            df.empty
+            or period is None
+            or PERIOD_STR_COLUMN not in df.columns
+            or PERIOD_LABEL_COLUMN not in df.columns
+        ):
+            continue
+        period_df = df[df[PERIOD_STR_COLUMN] == period]
+        if not period_df.empty:
+            return period_df[PERIOD_LABEL_COLUMN].iloc[0]
+    return period
+
+
+def _top_spend_driver(df, period, dimension_column, spend_column):
+    if (
+        df.empty
+        or period is None
+        or dimension_column not in df.columns
+        or spend_column not in df.columns
+    ):
+        return "N/A", None
+
+    period_df = _filter_period(df, period)
+    if period_df.empty:
+        return "N/A", None
+
+    grouped = (
+        period_df.groupby(dimension_column, dropna=False, as_index=False)[spend_column]
+        .sum()
+        .dropna(subset=[spend_column])
+        .sort_values(spend_column, ascending=False)
+    )
+    if grouped.empty:
+        return "N/A", None
+
+    top_row = grouped.iloc[0]
+    driver_name = top_row[dimension_column]
+    if pd.isna(driver_name) or str(driver_name).strip() == "":
+        driver_name = "Unknown"
+    return str(driver_name), top_row[spend_column]
 
 
 def _filter_reserving_segment(df, selected_reserving_segment):
