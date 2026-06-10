@@ -1,5 +1,6 @@
 import streamlit as st
 
+from acq_cost import render_acq_cost_page
 from broker import render_broker_page
 from country import render_country_page
 from currency import render_currency_page
@@ -23,6 +24,7 @@ page = st.sidebar.radio(
         "Currency Analysis",
         "Risk Code Analysis",
         "Reserving Segment Analysis",
+        "Acquisition Cost Analysis",
     ],
 )
 
@@ -38,3 +40,5 @@ elif page == "Risk Code Analysis":
     render_risk_code_page()
 elif page == "Reserving Segment Analysis":
     render_reserve_segment_page()
+elif page == "Acquisition Cost Analysis":
+    render_acq_cost_page()
