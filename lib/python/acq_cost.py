@@ -1,5 +1,3 @@
-import html
-
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -868,86 +866,53 @@ def create_acq_cost_kpis(
         context_parts.append(f"country currency {selected_currency}")
     context = " | ".join(context_parts)
 
+    summary_cols = st.columns(3)
+    summary_cols[0].metric(
+        "Period Gross Written Premium", format_money(total_premium)
+    )
+    summary_cols[1].metric(
+        "Period Gross Acquisition Cost Spend", format_money(total_spend)
+    )
+    summary_cols[2].metric(
+        "Period Gross Acquisition Cost Ratio", format_pct(acq_cost_ratio * 100)
+    )
+    st.caption(
+        "Period spend is the gross acquisition cost spend for "
+        f"{context}. Period ratio = gross acquisition cost spend / gross written premium."
+    )
+
     driver_sources = [
-        ("Top Broker", broker_df, BROKER_GROUP_COLUMN, SPEND_COLUMN),
-        ("Top Country", country_df, COUNTRY_COLUMN, SPEND_COLUMN),
+        ("Top Broker Spend Driver", broker_df, BROKER_GROUP_COLUMN, SPEND_COLUMN),
+        ("Top Country Spend Driver", country_df, COUNTRY_COLUMN, SPEND_COLUMN),
         (
-            "Top Placing Basis",
+            "Top Placing Basis Spend Driver",
             placing_basis_df,
             PLACING_BASIS_COLUMN,
             SPEND_COLUMN,
         ),
         (
-            "Top Risk Code",
+            "Top Risk Code Spend Driver",
             risk_code_df,
             RISK_CODE_COLUMN,
             RISK_SPEND_COLUMN,
         ),
     ]
-    driver_cards = []
-    for label, source_df, dimension_col, source_spend_col in driver_sources:
+    driver_cols = st.columns(4)
+    for col, (label, source_df, dimension_col, source_spend_col) in zip(
+        driver_cols, driver_sources
+    ):
         driver_name, driver_spend = _top_spend_driver(
             source_df, period, dimension_col, source_spend_col
         )
-        driver_cards.append(
-            {
-                "label": label,
-                "value": driver_name,
-                "detail": (
-                    f"{format_money(driver_spend)} spend"
-                    if driver_spend is not None
-                    else "No known value"
-                ),
-            }
+        col.metric(
+            label,
+            driver_name,
+            delta=(
+                f"{format_money(driver_spend)} period spend"
+                if driver_spend is not None
+                else None
+            ),
         )
-
-    _render_acq_cost_kpi_grid(
-        [
-            {
-                "label": "Period GWP",
-                "value": format_money(total_premium),
-                "detail": period_label or "Selected period",
-            },
-            {
-                "label": "Period Acq Cost Spend",
-                "value": format_money(total_spend),
-                "detail": "Gross spend",
-            },
-            {
-                "label": "Period Acq Cost Ratio",
-                "value": format_pct(acq_cost_ratio * 100),
-                "detail": "Spend / GWP",
-            },
-            *driver_cards,
-        ]
-    )
-    st.caption(
-        "Period spend is the gross acquisition cost spend for "
-        f"{context}. Period ratio = gross acquisition cost spend / gross written premium. "
-        "Top drivers exclude unknown or blank values."
-    )
-
-
-def _render_acq_cost_kpi_grid(cards):
-    card_html = []
-    for card in cards:
-        card_html.append(
-            """
-            <div class="acq-kpi-card">
-                <div class="acq-kpi-label">{label}</div>
-                <div class="acq-kpi-value">{value}</div>
-                <div class="acq-kpi-detail">{detail}</div>
-            </div>
-            """.format(
-                label=html.escape(str(card["label"])),
-                value=html.escape(str(card["value"])),
-                detail=html.escape(str(card["detail"])),
-            )
-        )
-    st.markdown(
-        '<div class="acq-kpi-grid">' + "".join(card_html) + "</div>",
-        unsafe_allow_html=True,
-    )
 
 
 def plot_portfolio_acq_cost_trend(df):
@@ -1823,10 +1788,6 @@ def _top_spend_driver(df, period, dimension_column, spend_column):
     if period_df.empty:
         return "N/A", None
 
-    period_df = _known_dimension_period_df(period_df, dimension_column)
-    if period_df.empty:
-        return "N/A", None
-
     grouped = (
         period_df.groupby(dimension_column, dropna=False, as_index=False)[spend_column]
         .sum()
@@ -1837,26 +1798,10 @@ def _top_spend_driver(df, period, dimension_column, spend_column):
         return "N/A", None
 
     top_row = grouped.iloc[0]
-    return str(top_row[dimension_column]), top_row[spend_column]
-
-
-def _known_dimension_period_df(period_df, dimension_column):
-    dimension_values = period_df[dimension_column].astype("string").str.strip()
-    driver_unknown_values = UNKNOWN_TEXT_VALUES | {
-        "UNKNOWN",
-        "UNSPECIFIED",
-        "UNMAPPED",
-    }
-    unknown_mask = (
-        dimension_values.fillna("").str.upper().isin(driver_unknown_values)
-        | dimension_values.isna()
-        | dimension_values.eq("")
-    )
-    period_df = period_df.loc[~unknown_mask].copy()
-    if period_df.empty:
-        return period_df
-    period_df[dimension_column] = dimension_values.loc[~unknown_mask]
-    return period_df
+    driver_name = top_row[dimension_column]
+    if pd.isna(driver_name) or str(driver_name).strip() == "":
+        driver_name = "Unknown"
+    return str(driver_name), top_row[spend_column]
 
 
 def _filter_reserving_segment(df, selected_reserving_segment):
@@ -2246,9 +2191,6 @@ def _acq_cost_insight_text(
         period_df = _filter_period(df, selected_period)
         if period_df.empty:
             continue
-        period_df = _known_dimension_period_df(period_df, dimension_col)
-        if period_df.empty:
-            continue
         total = period_df[spend_column].sum()
         if not total:
             continue
@@ -2307,52 +2249,6 @@ def _apply_page_style():
             border-radius: 8px;
             padding: 12px;
             box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-        }
-        .acq-kpi-grid {
-            display: grid;
-            grid-template-columns: repeat(7, minmax(112px, 1fr));
-            gap: 10px;
-            margin: 0.35rem 0 0.45rem;
-        }
-        .acq-kpi-card {
-            min-height: 78px;
-            background: #ffffff;
-            border: 1px solid #dbe2ea;
-            border-radius: 6px;
-            padding: 9px 10px;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
-            overflow: hidden;
-        }
-        .acq-kpi-label {
-            color: #4b5563 !important;
-            font-size: 11px;
-            font-weight: 650;
-            line-height: 1.2;
-            margin-bottom: 6px;
-        }
-        .acq-kpi-value {
-            color: #111827 !important;
-            font-size: 21px;
-            font-weight: 700;
-            line-height: 1.1;
-            overflow-wrap: anywhere;
-        }
-        .acq-kpi-detail {
-            color: #047857 !important;
-            font-size: 11px;
-            line-height: 1.25;
-            margin-top: 7px;
-            overflow-wrap: anywhere;
-        }
-        @media (max-width: 1500px) {
-            .acq-kpi-grid {
-                grid-template-columns: repeat(4, minmax(150px, 1fr));
-            }
-        }
-        @media (max-width: 900px) {
-            .acq-kpi-grid {
-                grid-template-columns: repeat(2, minmax(150px, 1fr));
-            }
         }
         </style>
         """,
