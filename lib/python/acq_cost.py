@@ -201,6 +201,27 @@ def render_acq_cost_page():
 
     st.sidebar.header("Acq Cost Filters")
 
+    period_options = _period_options(
+        portfolio_df,
+        broker_df,
+        country_df,
+        placing_basis_df,
+        risk_code_df,
+        ulr_df,
+    )
+    latest_period = period_options[-1][0] if period_options else None
+    period_labels = {period: label for period, label in period_options}
+
+    selected_period = latest_period
+    if period_options:
+        selected_period = st.sidebar.selectbox(
+            "Accounting period",
+            options=[period for period, _ in period_options],
+            index=len(period_options) - 1,
+            format_func=lambda period: period_labels.get(period, period),
+            key="acq_cost_accounting_period",
+        )
+
     reserving_segment_options = _reserving_segment_options(
         broker_df, country_df, placing_basis_df, risk_code_df
     )
@@ -215,17 +236,7 @@ def render_acq_cost_page():
         if selected_reserving_segment == "All reserving segments":
             selected_reserving_segment = None
 
-    currency_options = _currency_options(country_df)
     selected_currency = None
-    if currency_options:
-        selected_currency = st.sidebar.selectbox(
-            "Country currency",
-            options=["All currencies", *currency_options],
-            index=0,
-            key="acq_cost_country_currency",
-        )
-        if selected_currency == "All currencies":
-            selected_currency = None
 
     top_n_brokers = st.sidebar.slider(
         "Top N broker groups", min_value=5, max_value=30, value=15
@@ -255,9 +266,8 @@ def render_acq_cost_page():
     filtered_broker_df = _filter_reserving_segment(
         broker_df, selected_reserving_segment
     )
-    filtered_country_df = _filter_currency(
-        _filter_reserving_segment(country_df, selected_reserving_segment),
-        selected_currency,
+    filtered_country_df = _filter_reserving_segment(
+        country_df, selected_reserving_segment
     )
     filtered_placing_basis_df = _filter_reserving_segment(
         placing_basis_df, selected_reserving_segment
@@ -280,27 +290,6 @@ def render_acq_cost_page():
     risk_code_period_df = aggregate_risk_code_acq_cost_period_metrics(
         filtered_risk_code_df
     )
-
-    period_options = _period_options(
-        portfolio_df,
-        broker_period_df,
-        country_period_df,
-        placing_basis_period_df,
-        risk_code_period_df,
-        ulr_df,
-    )
-    latest_period = period_options[-1][0] if period_options else None
-    period_labels = {period: label for period, label in period_options}
-
-    selected_period = latest_period
-    if period_options:
-        selected_period = st.sidebar.selectbox(
-            "Accounting period",
-            options=[period for period, _ in period_options],
-            index=len(period_options) - 1,
-            format_func=lambda period: period_labels.get(period, period),
-            key="acq_cost_accounting_period",
-        )
 
     with st.container():
         st.subheader("Key Metrics")
@@ -349,8 +338,6 @@ def render_acq_cost_page():
     with st.container():
         st.subheader("Country Acquisition Cost Spend Ranking Over Time")
         country_suffix = _segment_suffix(selected_reserving_segment)
-        if selected_currency:
-            country_suffix = f"{country_suffix} | {selected_currency}"
         country_fig = plot_acq_cost_ranking_bar_race(
             country_period_df,
             dimension_column=COUNTRY_COLUMN,
@@ -2261,24 +2248,104 @@ def _apply_page_style():
         section[data-testid="stSidebar"] h2,
         section[data-testid="stSidebar"] h3,
         section[data-testid="stSidebar"] label,
-        section[data-testid="stSidebar"] p {
+        section[data-testid="stSidebar"] p,
+        section[data-testid="stSidebar"] span {
             color: #111827 !important;
         }
+
+        /* Sidebar select boxes: keep the closed control white/readable. */
         section[data-testid="stSidebar"] div[data-baseweb="select"] > div,
-        section[data-testid="stSidebar"] div[data-baseweb="input"] > div {
-            background: #ffffff;
-            color: #111827;
-            border-color: #d1d5db;
+        section[data-testid="stSidebar"] div[data-baseweb="input"] > div,
+        section[data-testid="stSidebar"] div[data-baseweb="select"] input {
+            background: #ffffff !important;
+            color: #111827 !important;
+            border-color: #d1d5db !important;
         }
-        section[data-testid="stSidebar"] div[data-baseweb="select"] span {
-            color: #111827;
+        section[data-testid="stSidebar"] div[data-baseweb="select"] span,
+        section[data-testid="stSidebar"] div[data-baseweb="select"] div,
+        section[data-testid="stSidebar"] div[data-baseweb="select"] input {
+            color: #111827 !important;
+            -webkit-text-fill-color: #111827 !important;
         }
+        section[data-testid="stSidebar"] div[data-baseweb="select"] svg {
+            fill: #111827 !important;
+            color: #111827 !important;
+        }
+
+        /* Streamlit/BaseWeb dropdown menus are rendered outside the sidebar,
+           so style the popover globally to avoid the dark unreadable menu. */
+        div[data-baseweb="popover"],
+        div[data-baseweb="popover"] > div,
+        div[data-baseweb="menu"],
+        div[data-baseweb="menu"] > div,
+        div[data-testid="stSelectboxVirtualDropdown"],
+        ul[role="listbox"],
+        div[role="listbox"] {
+            background: #ffffff !important;
+            color: #111827 !important;
+            border: 1px solid #d1d5db !important;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16) !important;
+        }
+        div[data-baseweb="popover"] *,
+        div[data-baseweb="menu"] *,
+        div[data-testid="stSelectboxVirtualDropdown"] *,
+        ul[role="listbox"] *,
+        div[role="listbox"] * {
+            color: #111827 !important;
+            -webkit-text-fill-color: #111827 !important;
+        }
+        ul[role="listbox"] li,
+        div[role="option"],
+        li[role="option"],
+        div[data-testid="stSelectboxVirtualDropdown"] div[role="option"] {
+            background: #ffffff !important;
+            color: #111827 !important;
+        }
+        ul[role="listbox"] li:hover,
+        div[role="option"]:hover,
+        li[role="option"]:hover,
+        div[data-testid="stSelectboxVirtualDropdown"] div[role="option"]:hover {
+            background: #e5e7eb !important;
+            color: #111827 !important;
+        }
+        div[aria-selected="true"],
+        li[aria-selected="true"],
+        div[role="option"][aria-selected="true"],
+        li[role="option"][aria-selected="true"] {
+            background: #f3f4f6 !important;
+            color: #111827 !important;
+            font-weight: 600 !important;
+        }
+        div[data-baseweb="popover"] svg,
+        div[data-baseweb="menu"] svg,
+        div[data-testid="stSelectboxVirtualDropdown"] svg {
+            fill: #111827 !important;
+            color: #111827 !important;
+        }
+
         div[data-testid="stMetric"] {
             background: #ffffff;
             border: 1px solid #e5e7eb;
             border-radius: 8px;
             padding: 12px;
             box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        }
+        div[data-testid="stMetric"] label,
+        div[data-testid="stMetric"] div {
+            color: #111827 !important;
+        }
+        div[data-testid="stCaptionContainer"] {
+            color: #374151;
+        }
+        div[data-testid="stExpander"] {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
+        }
+        .stAlert {
+            background: #eff6ff;
+            color: #111827;
+            border: 1px solid #bfdbfe;
         }
         </style>
         """,
