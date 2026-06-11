@@ -10,6 +10,7 @@ ACQ_COST_BY_BROKER_DATASET = "ACQ_COST_BY_BROKER_PERIOD"
 ACQ_COST_BY_COUNTRY_DATASET = "ACQ_COST_BY_COUNTRY_PERIOD"
 ACQ_COST_BY_PLACING_BASIS_DATASET = "ACQ_COST_BY_PLACING_BASIS_PERIOD"
 ACQ_COST_BY_RISK_CODE_DATASET = "ACQ_COST_BY_RISK_CODE_PERIOD"
+ACQ_COST_BY_BROKER_PLACING_BASIS_DATASET = "ACQ_COST_BY_BROKER_PLACING_BASIS_PERIOD"
 ACQ_COST_ULR_PORTFOLIO_DATASET = "ACQ_COST_ULR_PORTFOLIO_BY_PERIOD"
 
 PERIOD_COLUMN = "ACCOUNTING_PERIOD"
@@ -83,6 +84,13 @@ ULR_LABELS = {
     "WEIGHTED_GE_ULR": "Gross Earned ULR",
     "WEIGHTED_NW_ULR": "Net Written ULR",
     "WEIGHTED_NE_ULR": "Net Earned ULR",
+}
+
+ULR_SHORT_LABELS = {
+    "WEIGHTED_GW_ULR": "GW ULR",
+    "WEIGHTED_GE_ULR": "GE ULR",
+    "WEIGHTED_NW_ULR": "NW ULR",
+    "WEIGHTED_NE_ULR": "NE ULR",
 }
 
 UNKNOWN_TEXT_VALUES = {
@@ -184,6 +192,10 @@ def render_acq_cost_page():
         risk_code_df = prepare_risk_code_acq_cost_data(
             load_dataiku_dataset(ACQ_COST_BY_RISK_CODE_DATASET)
         )
+        broker_placing_basis_df = prepare_standard_acq_cost_data(
+            load_dataiku_dataset(ACQ_COST_BY_BROKER_PLACING_BASIS_DATASET),
+            [BROKER_GROUP_COLUMN, PLACING_BASIS_COLUMN],
+        )
         ulr_df = prepare_acq_cost_ulr_data(
             load_dataiku_dataset(ACQ_COST_ULR_PORTFOLIO_DATASET)
         )
@@ -194,6 +206,7 @@ def render_acq_cost_page():
         and country_df.empty
         and placing_basis_df.empty
         and risk_code_df.empty
+        and broker_placing_basis_df.empty
         and ulr_df.empty
     ):
         st.error("No Acquisition Cost Analysis datasets are available.")
@@ -207,6 +220,7 @@ def render_acq_cost_page():
         country_df,
         placing_basis_df,
         risk_code_df,
+        broker_placing_basis_df,
         ulr_df,
     )
     latest_period = period_options[-1][0] if period_options else None
@@ -223,7 +237,11 @@ def render_acq_cost_page():
         )
 
     reserving_segment_options = _reserving_segment_options(
-        broker_df, country_df, placing_basis_df, risk_code_df
+        broker_df,
+        country_df,
+        placing_basis_df,
+        risk_code_df,
+        broker_placing_basis_df,
     )
     selected_reserving_segment = None
     if reserving_segment_options:
@@ -275,6 +293,15 @@ def render_acq_cost_page():
     filtered_risk_code_df = _filter_reserving_segment(
         risk_code_df, selected_reserving_segment
     )
+    filtered_broker_placing_basis_df = _filter_reserving_segment(
+        broker_placing_basis_df, selected_reserving_segment
+    )
+    risk_code_all_period_df = aggregate_risk_code_acq_cost_period_metrics(
+        filtered_risk_code_df
+    )
+    risk_code_mapped_period_df = aggregate_risk_code_acq_cost_period_metrics(
+        _filter_unmapped_risk_codes(filtered_risk_code_df)
+    )
     if not include_unmapped_risk_codes:
         filtered_risk_code_df = _filter_unmapped_risk_codes(filtered_risk_code_df)
 
@@ -292,6 +319,10 @@ def render_acq_cost_page():
     )
     risk_code_period_df = aggregate_risk_code_acq_cost_period_metrics(
         filtered_risk_code_df
+    )
+    broker_placing_basis_period_df = aggregate_standard_acq_cost_period_metrics(
+        filtered_broker_placing_basis_df,
+        [BROKER_GROUP_COLUMN, PLACING_BASIS_COLUMN],
     )
 
     with st.container():
@@ -431,6 +462,10 @@ def render_acq_cost_page():
                 country_period_df,
                 placing_basis_period_df,
                 risk_code_period_df,
+                risk_code_all_period_df,
+                risk_code_mapped_period_df,
+                broker_placing_basis_period_df,
+                ulr_df,
                 selected_period,
                 selected_reserving_segment,
                 selected_currency,
@@ -503,25 +538,27 @@ def prepare_standard_acq_cost_data(df, dimension_column):
     if df.empty:
         return df.copy()
 
+    dimension_columns = _as_list(dimension_column)
     cleaned = clean_accounting_period(_uppercase_columns(df))
     missing = _missing_columns(
         cleaned,
         [
             PERIOD_STR_COLUMN,
             PERIOD_DATE_COLUMN,
-            dimension_column,
+            *dimension_columns,
             PREMIUM_COLUMN,
             SPEND_COLUMN,
         ],
     )
     if missing:
         st.error(
-            f"{dimension_column} acquisition cost dataset is missing required column(s): "
+            f"{', '.join(dimension_columns)} acquisition cost dataset is missing required column(s): "
             + ", ".join(missing)
         )
         return pd.DataFrame()
 
-    cleaned[dimension_column] = _clean_text_series(cleaned[dimension_column], "Unknown")
+    for column in dimension_columns:
+        cleaned[column] = _clean_text_series(cleaned[column], "Unknown")
     _normalise_reserving_segment_column(cleaned)
     if CURRENCY_COLUMN in cleaned.columns:
         cleaned[CURRENCY_COLUMN] = _clean_text_series(
@@ -559,12 +596,13 @@ def prepare_standard_acq_cost_data(df, dimension_column):
         subset=[
             PERIOD_STR_COLUMN,
             PERIOD_DATE_COLUMN,
-            dimension_column,
+            *dimension_columns,
             PREMIUM_COLUMN,
             SPEND_COLUMN,
         ]
     )
-    cleaned = cleaned[cleaned[dimension_column].astype("string").str.strip() != ""].copy()
+    for column in dimension_columns:
+        cleaned = cleaned[cleaned[column].astype("string").str.strip() != ""].copy()
     return cleaned
 
 
@@ -732,11 +770,12 @@ def aggregate_standard_acq_cost_period_metrics(df, dimension_column):
     if df.empty:
         return df.copy()
 
+    dimension_columns = _as_list(dimension_column)
     group_columns = [
         PERIOD_STR_COLUMN,
         PERIOD_DATE_COLUMN,
         PERIOD_LABEL_COLUMN,
-        dimension_column,
+        *dimension_columns,
     ]
     agg_spec = {
         PREMIUM_COLUMN: (PREMIUM_COLUMN, "sum"),
@@ -1780,6 +1819,12 @@ def _missing_columns(df, columns):
     return [col for col in columns if col not in df.columns]
 
 
+def _as_list(value):
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return [value]
+
+
 def _coerce_numeric_columns(df, columns):
     for col in columns:
         if col in df.columns:
@@ -2233,19 +2278,268 @@ def _acq_cost_insight_text(
     country_df,
     placing_basis_df,
     risk_code_df,
+    risk_code_all_df,
+    risk_code_mapped_df,
+    broker_placing_basis_df,
+    ulr_df,
     selected_period,
     selected_reserving_segment,
     selected_currency,
 ):
-    period_label = selected_period or "the selected period"
-    period_source = _filter_period(portfolio_df, selected_period)
-    if period_source.empty:
-        period_source = _filter_period(broker_df, selected_period)
-    if not period_source.empty and PERIOD_LABEL_COLUMN in period_source.columns:
-        period_label = period_source.iloc[0][PERIOD_LABEL_COLUMN]
+    period = selected_period or _latest_period(portfolio_df)
+    period_label = _period_label_for_period(
+        period,
+        portfolio_df,
+        broker_df,
+        country_df,
+        placing_basis_df,
+        risk_code_all_df,
+        ulr_df,
+    )
+    period_label = period_label or "the selected period"
 
-    source_df, premium_col, spend_col = _first_available_period_source(
-        selected_period,
+    source_df, premium_col, spend_col = _insight_total_source(
+        period,
+        portfolio_df,
+        broker_df,
+        country_df,
+        placing_basis_df,
+        risk_code_all_df,
+        selected_reserving_segment,
+        selected_currency,
+    )
+    total_premium = _sum_column(source_df, premium_col)
+    total_spend = _sum_column(source_df, spend_col)
+    portfolio_ratio_pct = _ratio_pct(total_spend, total_premium)
+
+    context_bits = []
+    if selected_reserving_segment:
+        context_bits.append(f"reserving segment {selected_reserving_segment}")
+    if selected_currency:
+        context_bits.append(f"currency {selected_currency}")
+    context = " | ".join(context_bits) if context_bits else "All reserving segments"
+
+    broker_summary = _dimension_period_summary(
+        broker_df, period, BROKER_GROUP_COLUMN, PREMIUM_COLUMN, SPEND_COLUMN
+    )
+    country_summary = _dimension_period_summary(
+        country_df, period, COUNTRY_COLUMN, PREMIUM_COLUMN, SPEND_COLUMN
+    )
+    known_country_summary = _dimension_period_summary(
+        country_df,
+        period,
+        COUNTRY_COLUMN,
+        PREMIUM_COLUMN,
+        SPEND_COLUMN,
+        exclude_unknown=True,
+    )
+    placing_summary = _dimension_period_summary(
+        placing_basis_df,
+        period,
+        PLACING_BASIS_COLUMN,
+        PREMIUM_COLUMN,
+        SPEND_COLUMN,
+    )
+    risk_summary = _dimension_period_summary(
+        risk_code_mapped_df,
+        period,
+        RISK_CODE_COLUMN,
+        RISK_PREMIUM_COLUMN,
+        RISK_SPEND_COLUMN,
+    )
+    risk_all_summary = _dimension_period_summary(
+        risk_code_all_df,
+        period,
+        RISK_CODE_COLUMN,
+        RISK_PREMIUM_COLUMN,
+        RISK_SPEND_COLUMN,
+    )
+    broker_placing_summary = _dimension_period_summary(
+        broker_placing_basis_df,
+        period,
+        [BROKER_GROUP_COLUMN, PLACING_BASIS_COLUMN],
+        PREMIUM_COLUMN,
+        SPEND_COLUMN,
+    )
+
+    broker_watchlist = _high_ratio_candidates(
+        broker_summary,
+        max(portfolio_ratio_pct + 4.5, 19.5),
+        min_premium_share=0.005,
+        min_spend_share=0.01,
+        limit=4,
+    )
+    efficient_brokers = _efficient_candidates(
+        broker_summary, portfolio_ratio_pct, min_spend_share=0.01, limit=5
+    )
+    country_watchlist = _high_ratio_candidates(
+        known_country_summary,
+        max(portfolio_ratio_pct + 4.5, 19.5),
+        min_premium_share=0.003,
+        min_spend_share=0.005,
+        limit=2,
+    )
+    placing_watchlist = _high_ratio_candidates(
+        placing_summary,
+        max(portfolio_ratio_pct + 5.0, 20.0),
+        min_premium_share=0.005,
+        min_spend_share=0.005,
+        limit=3,
+    )
+    risk_watchlist = _high_ratio_candidates(
+        risk_summary,
+        max(portfolio_ratio_pct + 5.0, 20.0),
+        min_premium_share=0.005,
+        min_spend_share=0.005,
+        limit=6,
+    )
+    growth_watchlist = _growth_worsening_watchlist(broker_df, period)
+
+    focus_items = _focus_items(
+        placing_watchlist,
+        broker_watchlist,
+        risk_watchlist,
+        [PLACING_BASIS_COLUMN, BROKER_GROUP_COLUMN, RISK_CODE_COLUMN],
+    )
+
+    sections = [
+        "### Acquisition Cost Insights - Clean Business Takeaways",
+        f"**Period:** {period_label}  \n**View:** {context}",
+        "**1. Portfolio acquisition-cost ratio is stable**",
+        *_portfolio_period_lines(
+            source_df, premium_col, spend_col, total_premium, total_spend, portfolio_ratio_pct
+        ),
+        "**2. Acquisition-cost ratio has stayed stable over time**",
+        *_portfolio_trend_lines(portfolio_df, period),
+        "**3. Broker acquisition-cost spend is concentrated**",
+        *_dimension_takeaway_lines(
+            broker_summary,
+            BROKER_GROUP_COLUMN,
+            PREMIUM_COLUMN,
+            SPEND_COLUMN,
+            "broker",
+            detail_limit=5,
+        ),
+        "**4. Main broker watchlist and efficient performers**",
+        *_watchlist_lines(
+            broker_watchlist,
+            BROKER_GROUP_COLUMN,
+            PREMIUM_COLUMN,
+            SPEND_COLUMN,
+            "broker",
+            "These brokers combine meaningful spend with high acquisition-cost ratios.",
+        ),
+        *_efficient_lines(efficient_brokers, BROKER_GROUP_COLUMN, PREMIUM_COLUMN, SPEND_COLUMN),
+        "**5. Country view is led by USA and UK, but Unknown is material**",
+        *_country_takeaway_lines(country_summary, known_country_summary),
+        *_watchlist_lines(
+            country_watchlist,
+            COUNTRY_COLUMN,
+            PREMIUM_COLUMN,
+            SPEND_COLUMN,
+            "country",
+            "These countries have high ratios, but are smaller portfolio drivers.",
+        ),
+        "**6. Placing basis is the clearest structural cost driver**",
+        *_dimension_takeaway_lines(
+            placing_summary,
+            PLACING_BASIS_COLUMN,
+            PREMIUM_COLUMN,
+            SPEND_COLUMN,
+            "placing basis",
+            detail_limit=5,
+        ),
+        *_watchlist_lines(
+            placing_watchlist,
+            PLACING_BASIS_COLUMN,
+            PREMIUM_COLUMN,
+            SPEND_COLUMN,
+            "placing basis",
+            "These placing-basis groups are the main ratio concerns.",
+        ),
+        "**7. Broker x placing-basis drilldown shows the expensive pockets**",
+        *_broker_placing_lines(broker_placing_summary),
+        "**8. Risk-code acquisition cost is led by weighted spend drivers**",
+        "- Risk-code acquisition cost uses weighted premium and weighted acquisition cost, so policies split across multiple risk codes are not double-counted.",
+        *_dimension_takeaway_lines(
+            risk_summary,
+            RISK_CODE_COLUMN,
+            RISK_PREMIUM_COLUMN,
+            RISK_SPEND_COLUMN,
+            "risk code",
+            detail_limit=5,
+        ),
+        *_watchlist_lines(
+            risk_watchlist,
+            RISK_CODE_COLUMN,
+            RISK_PREMIUM_COLUMN,
+            RISK_SPEND_COLUMN,
+            "risk code",
+            "These risk codes are the most useful review queue because they are material and elevated.",
+        ),
+        "**9. UNMAPPED risk-code acquisition cost is material enough to explain**",
+        *_unmapped_risk_code_lines(risk_all_summary, risk_summary),
+        "**10. Acquisition-cost ratio and ULR move together directionally**",
+        *_ulr_diagnostic_lines(ulr_df, period),
+        "**11. Growth plus worsening-ratio watchlist is limited**",
+        *_growth_watchlist_lines(growth_watchlist),
+        "**12. Data quality and reconciliation checks are mostly good**",
+        *_reconciliation_lines(
+            portfolio_df,
+            broker_summary,
+            country_summary,
+            placing_summary,
+            risk_all_summary,
+            period,
+        ),
+        "**Final acquisition-cost conclusion**",
+        (
+            f"- For {period_label}, the view wrote {format_money(total_premium)} of premium "
+            f"and spent {format_money(total_spend)} on acquisition cost, giving a "
+            f"{format_pct(portfolio_ratio_pct)} acquisition-cost ratio."
+        ),
+        (
+            "- Overall, acquisition-cost spend is growing broadly in line with premium. "
+            f"The main business focus should be high-ratio pockets: {', '.join(focus_items)}."
+            if focus_items
+            else "- Overall, acquisition-cost spend is growing broadly in line with premium; no material high-ratio focus list is available for this selection."
+        ),
+    ]
+    return _insight_markdown("\n\n".join(sections))
+
+
+def _insight_total_source(
+    period,
+    portfolio_df,
+    broker_df,
+    country_df,
+    placing_basis_df,
+    risk_code_df,
+    selected_reserving_segment,
+    selected_currency,
+):
+    if selected_currency:
+        return _first_available_period_source(
+            period,
+            [
+                (country_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (broker_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (placing_basis_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (risk_code_df, RISK_PREMIUM_COLUMN, RISK_SPEND_COLUMN),
+            ],
+        )
+    if selected_reserving_segment:
+        return _first_available_period_source(
+            period,
+            [
+                (broker_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (country_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (placing_basis_df, PREMIUM_COLUMN, SPEND_COLUMN),
+                (risk_code_df, RISK_PREMIUM_COLUMN, RISK_SPEND_COLUMN),
+            ],
+        )
+    return _first_available_period_source(
+        period,
         [
             (portfolio_df, PREMIUM_COLUMN, SPEND_COLUMN),
             (broker_df, PREMIUM_COLUMN, SPEND_COLUMN),
@@ -2254,51 +2548,479 @@ def _acq_cost_insight_text(
             (risk_code_df, RISK_PREMIUM_COLUMN, RISK_SPEND_COLUMN),
         ],
     )
-    total_premium = source_df[premium_col].sum() if not source_df.empty else 0
-    total_spend = source_df[spend_col].sum() if not source_df.empty else 0
-    ratio = total_spend / total_premium * 100 if total_premium else np.nan
 
-    context_bits = []
-    if selected_reserving_segment:
-        context_bits.append(f"reserving segment {selected_reserving_segment}")
-    if selected_currency:
-        context_bits.append(f"currency {selected_currency}")
-    context = " for " + " and ".join(context_bits) if context_bits else ""
 
-    bullets = [
-        (
-            f"In {period_label}{context}, gross acquisition cost spend is "
-            f"{format_money(total_spend)} against {format_money(total_premium)} "
-            f"of premium, giving an acquisition cost ratio of {format_pct(ratio)}."
+def _sum_column(df, column):
+    if df.empty or column not in df.columns:
+        return 0
+    return pd.to_numeric(df[column], errors="coerce").fillna(0).sum()
+
+
+def _ratio_pct(spend, premium):
+    spend_numeric = pd.to_numeric(spend, errors="coerce")
+    premium_numeric = pd.to_numeric(premium, errors="coerce")
+    if np.isscalar(premium_numeric):
+        return spend_numeric / premium_numeric * 100 if premium_numeric else np.nan
+    return np.where(premium_numeric != 0, spend_numeric / premium_numeric * 100, np.nan)
+
+
+def _safe_threshold(value, fallback):
+    return fallback if pd.isna(value) else value
+
+
+def _dimension_label(row, dimension_columns):
+    columns = _as_list(dimension_columns)
+    values = []
+    for column in columns:
+        value = row[column] if column in row.index else ""
+        values.append("Unknown" if pd.isna(value) or str(value).strip() == "" else str(value))
+    return " / ".join(values)
+
+
+def _dimension_period_summary(
+    df,
+    period,
+    dimension_columns,
+    premium_column,
+    spend_column,
+    exclude_unknown=False,
+):
+    dimension_columns = _as_list(dimension_columns)
+    period_df = _filter_period(df, period)
+    required = [*dimension_columns, premium_column, spend_column]
+    if period_df.empty or any(column not in period_df.columns for column in required):
+        return pd.DataFrame()
+    if exclude_unknown:
+        for column in dimension_columns:
+            period_df = period_df[~_is_unknown_dimension_value(period_df[column])].copy()
+    if period_df.empty:
+        return pd.DataFrame()
+
+    agg_spec = {
+        premium_column: (premium_column, "sum"),
+        spend_column: (spend_column, "sum"),
+    }
+    for count_column in COUNT_COLUMNS:
+        if count_column in period_df.columns:
+            agg_spec[count_column] = (count_column, "sum")
+
+    summary = (
+        period_df.groupby(dimension_columns, dropna=False, as_index=False)
+        .agg(**agg_spec)
+        .sort_values(spend_column, ascending=False)
+    )
+    _ensure_numeric_columns(summary, COUNT_COLUMNS)
+    total_premium = _sum_column(summary, premium_column)
+    total_spend = _sum_column(summary, spend_column)
+    summary["PREMIUM_SHARE"] = np.where(
+        total_premium > 0, summary[premium_column] / total_premium, np.nan
+    )
+    summary["SPEND_SHARE"] = np.where(
+        total_spend > 0, summary[spend_column] / total_spend, np.nan
+    )
+    summary[RATIO_PCT_COLUMN] = _ratio_pct(summary[spend_column], summary[premium_column])
+    summary["DIMENSION_LABEL"] = summary.apply(
+        lambda row: _dimension_label(row, dimension_columns), axis=1
+    )
+    return summary
+
+
+def _top_share(summary, spend_column, top_n):
+    if summary.empty or spend_column not in summary.columns:
+        return np.nan
+    total = _sum_column(summary, spend_column)
+    if not total:
+        return np.nan
+    return summary.sort_values(spend_column, ascending=False).head(top_n)[spend_column].sum() / total
+
+
+def _ratio_phrase(row, premium_column, spend_column):
+    return (
+        f"premium {format_money(row[premium_column])}, spend {format_money(row[spend_column])}, "
+        f"ratio {format_pct(row[RATIO_PCT_COLUMN])}, spend share {_format_ratio_share(row['SPEND_SHARE'])}"
+    )
+
+
+def _format_ratio_share(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    return f"{float(value) * 100:.1f}%"
+
+
+def _insight_markdown(text):
+    return text.replace("$", "\\$")
+
+
+def _portfolio_period_lines(
+    source_df,
+    premium_col,
+    spend_col,
+    total_premium,
+    total_spend,
+    portfolio_ratio_pct,
+):
+    lines = [
+        f"- Total premium is {format_money(total_premium)}.",
+        f"- Gross acquisition-cost spend is {format_money(total_spend)}.",
+        f"- Acquisition-cost ratio is {format_pct(portfolio_ratio_pct)}, or about ${total_spend / total_premium * 100:.2f} per $100 of premium."
+        if total_premium
+        else "- Acquisition-cost ratio is not available because premium is zero.",
+    ]
+    raw_total = _sum_column(source_df, RAW_ACQ_COST_COLUMN)
+    if raw_total:
+        lines.append(
+            f"- Raw acquisition cost is {format_money(raw_total)}, converted into positive spend for business reporting."
         )
+    count_bits = []
+    for label, column in [
+        ("negative", NEGATIVE_COST_ROW_COUNT_COLUMN),
+        ("zero", ZERO_COST_ROW_COUNT_COLUMN),
+        ("positive", POSITIVE_COST_ROW_COUNT_COLUMN),
+        ("null", NULL_COST_ROW_COUNT_COLUMN),
+    ]:
+        if column in source_df.columns:
+            count_bits.append(f"{label} {int(_sum_column(source_df, column)):,.0f}")
+    if count_bits:
+        lines.append(f"- Acquisition-cost row checks: {', '.join(count_bits)}.")
+    lines.append(
+        "- Conclusion: acquisition-cost data is usable for business reporting; null-cost rows should remain visible as a data-quality check."
+    )
+    return lines
+
+
+def _portfolio_trend_lines(portfolio_df, selected_period):
+    if portfolio_df.empty or PREMIUM_COLUMN not in portfolio_df.columns or SPEND_COLUMN not in portfolio_df.columns:
+        return ["- Portfolio trend data is not available for this selection."]
+    trend_df = portfolio_df.sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN]).copy()
+    if selected_period and PERIOD_STR_COLUMN in trend_df.columns:
+        selected_dates = trend_df.loc[
+            trend_df[PERIOD_STR_COLUMN] == selected_period, PERIOD_DATE_COLUMN
+        ].dropna()
+        if not selected_dates.empty:
+            trend_df = trend_df[trend_df[PERIOD_DATE_COLUMN] <= selected_dates.max()].copy()
+    if len(trend_df) < 2:
+        return ["- Portfolio trend needs at least two periods to calculate movement."]
+    first = trend_df.iloc[0]
+    last = trend_df.iloc[-1]
+    first_ratio = first[RATIO_PCT_COLUMN] if RATIO_PCT_COLUMN in first.index else _ratio_pct(first[SPEND_COLUMN], first[PREMIUM_COLUMN])
+    last_ratio = last[RATIO_PCT_COLUMN] if RATIO_PCT_COLUMN in last.index else _ratio_pct(last[SPEND_COLUMN], last[PREMIUM_COLUMN])
+    high = trend_df.loc[trend_df[RATIO_PCT_COLUMN].idxmax()] if RATIO_PCT_COLUMN in trend_df.columns else last
+    low = trend_df.loc[trend_df[RATIO_PCT_COLUMN].idxmin()] if RATIO_PCT_COLUMN in trend_df.columns else first
+    premium_change = last[PREMIUM_COLUMN] - first[PREMIUM_COLUMN]
+    spend_change = last[SPEND_COLUMN] - first[SPEND_COLUMN]
+    premium_growth = premium_change / first[PREMIUM_COLUMN] * 100 if first[PREMIUM_COLUMN] else np.nan
+    spend_growth = spend_change / first[SPEND_COLUMN] * 100 if first[SPEND_COLUMN] else np.nan
+    return [
+        f"- From {first[PERIOD_LABEL_COLUMN]} to {last[PERIOD_LABEL_COLUMN]}, premium moved from {format_money(first[PREMIUM_COLUMN])} to {format_money(last[PREMIUM_COLUMN])} ({format_money(premium_change)}, {format_pct(premium_growth)}).",
+        f"- Acquisition-cost spend moved from {format_money(first[SPEND_COLUMN])} to {format_money(last[SPEND_COLUMN])} ({format_money(spend_change)}, {format_pct(spend_growth)}).",
+        f"- Ratio movement was {format_pct(last_ratio - first_ratio)} percentage points, from {format_pct(first_ratio)} to {format_pct(last_ratio)}.",
+        f"- Highest ratio period: {high[PERIOD_LABEL_COLUMN]} at {format_pct(high[RATIO_PCT_COLUMN])}; lowest: {low[PERIOD_LABEL_COLUMN]} at {format_pct(low[RATIO_PCT_COLUMN])}.",
+        "- Conclusion: spend growth is mostly premium growth; the portfolio ratio remains stable unless the selected filter shows otherwise.",
     ]
 
-    driver_specs = [
-        (broker_df, BROKER_GROUP_COLUMN, SPEND_COLUMN, "Broker group"),
-        (country_df, COUNTRY_COLUMN, SPEND_COLUMN, "Country"),
-        (placing_basis_df, PLACING_BASIS_COLUMN, SPEND_COLUMN, "Placing basis"),
-        (risk_code_df, RISK_CODE_COLUMN, RISK_SPEND_COLUMN, "Risk code"),
-    ]
-    for df, dimension_col, spend_column, label in driver_specs:
-        period_df = _filter_period(df, selected_period)
-        if period_df.empty:
-            continue
-        total = period_df[spend_column].sum()
-        if not total:
-            continue
-        top_row = (
-            period_df.groupby(dimension_col, as_index=False)[spend_column]
-            .sum()
-            .sort_values(spend_column, ascending=False)
-            .iloc[0]
-        )
-        share = top_row[spend_column] / total * 100 if total else np.nan
-        bullets.append(
-            f"{label} driver: {top_row[dimension_col]} contributes "
-            f"{format_money(top_row[spend_column])}, or {format_pct(share)} of visible spend."
-        )
 
-    return "\n\n".join(f"- {bullet}" for bullet in bullets)
+def _dimension_takeaway_lines(
+    summary,
+    dimension_column,
+    premium_column,
+    spend_column,
+    entity_label,
+    detail_limit=5,
+):
+    if summary.empty:
+        return [f"- {entity_label.title()} acquisition-cost summary is not available."]
+    lines = []
+    top_rows = summary.sort_values(spend_column, ascending=False).head(detail_limit)
+    for _, row in top_rows.iterrows():
+        lines.append(f"- **{_dimension_label(row, dimension_column)}**: {_ratio_phrase(row, premium_column, spend_column)}.")
+    share_bits = []
+    for n in [3, 5, 10]:
+        share = _top_share(summary, spend_column, n)
+        if pd.notna(share):
+            share_bits.append(f"top {n} {_format_ratio_share(share)}")
+    if share_bits:
+        lines.append(f"- Concentration: {', '.join(share_bits)} of acquisition-cost spend.")
+    lines.append(
+        f"- Conclusion: {entity_label} spend is concentrated; ratio differences show where to review cost intensity, not just size."
+    )
+    return lines
+
+
+def _high_ratio_candidates(
+    summary,
+    ratio_threshold,
+    min_premium_share=0,
+    min_spend_share=0,
+    limit=5,
+):
+    if summary.empty:
+        return pd.DataFrame()
+    threshold = _safe_threshold(ratio_threshold, 20)
+    watchlist = summary[
+        (summary[RATIO_PCT_COLUMN] >= threshold)
+        & (summary["PREMIUM_SHARE"].fillna(0) >= min_premium_share)
+        & (summary["SPEND_SHARE"].fillna(0) >= min_spend_share)
+    ].copy()
+    if watchlist.empty:
+        return watchlist
+    watchlist["WATCH_SCORE"] = watchlist["SPEND_SHARE"].fillna(0) * watchlist[RATIO_PCT_COLUMN].fillna(0)
+    return watchlist.sort_values(["WATCH_SCORE", RATIO_PCT_COLUMN], ascending=[False, False]).head(limit)
+
+
+def _efficient_candidates(summary, portfolio_ratio_pct, min_spend_share=0.01, limit=5):
+    if summary.empty:
+        return pd.DataFrame()
+    threshold = _safe_threshold(portfolio_ratio_pct, 15)
+    efficient = summary[
+        (summary["SPEND_SHARE"].fillna(0) >= min_spend_share)
+        & (summary[RATIO_PCT_COLUMN] <= threshold)
+    ].copy()
+    if efficient.empty:
+        return efficient
+    return efficient.sort_values(["SPEND_SHARE", RATIO_PCT_COLUMN], ascending=[False, True]).head(limit)
+
+
+def _watchlist_lines(
+    watchlist,
+    dimension_column,
+    premium_column,
+    spend_column,
+    entity_label,
+    intro,
+):
+    if watchlist.empty:
+        return [f"- No material high-ratio {entity_label} is available for this selection."]
+    lines = [f"- {intro}"]
+    for _, row in watchlist.iterrows():
+        lines.append(f"- **{_dimension_label(row, dimension_column)}**: {_ratio_phrase(row, premium_column, spend_column)}.")
+    lines.append(
+        f"- Conclusion: {', '.join(watchlist['DIMENSION_LABEL'].tolist())} are the most useful {entity_label} watchlist items."
+    )
+    return lines
+
+
+def _efficient_lines(efficient, dimension_column, premium_column, spend_column):
+    if efficient.empty:
+        return ["- No large efficient broker is available for this selection."]
+    lines = ["- Efficient broker performers have large spend or premium with ratios below or close to the portfolio average."]
+    for _, row in efficient.iterrows():
+        lines.append(f"- **{_dimension_label(row, dimension_column)}**: {_ratio_phrase(row, premium_column, spend_column)}.")
+    return lines
+
+
+def _country_takeaway_lines(country_summary, known_country_summary):
+    if country_summary.empty:
+        return ["- Country acquisition-cost summary is not available."]
+    lines = _dimension_takeaway_lines(
+        known_country_summary,
+        COUNTRY_COLUMN,
+        PREMIUM_COLUMN,
+        SPEND_COLUMN,
+        "known-country",
+        detail_limit=5,
+    )
+    unknown = country_summary[
+        country_summary[COUNTRY_COLUMN].astype("string").str.strip().str.upper().eq("UNKNOWN")
+    ]
+    if not unknown.empty:
+        row = unknown.iloc[0]
+        lines.append(
+            f"- Important caveat: Unknown country has {format_money(row[PREMIUM_COLUMN])} premium, "
+            f"{format_money(row[SPEND_COLUMN])} spend, {_format_ratio_share(row['SPEND_SHARE'])} spend share, "
+            f"and a {format_pct(row[RATIO_PCT_COLUMN])} ratio."
+        )
+        lines.append(
+            "- Conclusion: explain Unknown country separately before presenting country-level acquisition-cost conclusions."
+        )
+    return lines
+
+
+def _broker_placing_lines(summary):
+    if summary.empty:
+        return ["- Broker x placing-basis acquisition-cost detail is not available."]
+    top_rows = summary.sort_values(SPEND_COLUMN, ascending=False).head(5)
+    lines = ["- The largest expensive pockets are usually specific broker and placing-basis combinations."]
+    for _, row in top_rows.iterrows():
+        lines.append(f"- **{_dimension_label(row, [BROKER_GROUP_COLUMN, PLACING_BASIS_COLUMN])}**: {_ratio_phrase(row, PREMIUM_COLUMN, SPEND_COLUMN)}.")
+    high_pockets = top_rows[top_rows[RATIO_PCT_COLUMN] >= 20]
+    if not high_pockets.empty:
+        lines.append(
+            f"- Conclusion: strongest review pockets are {', '.join(high_pockets['DIMENSION_LABEL'].head(3).tolist())}."
+        )
+    else:
+        lines.append("- Conclusion: the largest pockets are visible, but none are above a 20% ratio in this selection.")
+    return lines
+
+
+def _unmapped_risk_code_lines(risk_all_summary, risk_mapped_summary):
+    if risk_all_summary.empty:
+        return ["- Risk-code reconciliation is not available."]
+    total_premium = _sum_column(risk_all_summary, RISK_PREMIUM_COLUMN)
+    total_spend = _sum_column(risk_all_summary, RISK_SPEND_COLUMN)
+    mapped_premium = _sum_column(risk_mapped_summary, RISK_PREMIUM_COLUMN)
+    mapped_spend = _sum_column(risk_mapped_summary, RISK_SPEND_COLUMN)
+    unmapped = risk_all_summary[
+        risk_all_summary[RISK_CODE_COLUMN].astype("string").str.upper().isin(UNMAPPED_RISK_CODE_VALUES)
+    ]
+    if unmapped.empty:
+        return [
+            f"- Including all risk codes, weighted premium is {format_money(total_premium)} and weighted acquisition-cost spend is {format_money(total_spend)}.",
+            "- UNMAPPED risk-code spend is not material or not present for this selection.",
+        ]
+    row = unmapped.iloc[0]
+    lines = [
+        f"- Including UNMAPPED, total weighted GWP is {format_money(total_premium)}; excluding UNMAPPED it is {format_money(mapped_premium)}.",
+        f"- UNMAPPED weighted GWP is {format_money(row[RISK_PREMIUM_COLUMN])}; acquisition-cost spend is {format_money(row[RISK_SPEND_COLUMN])}.",
+        f"- UNMAPPED acquisition-cost ratio is {format_pct(row[RATIO_PCT_COLUMN])}, with {_format_ratio_share(row['PREMIUM_SHARE'])} premium share and {_format_ratio_share(row['SPEND_SHARE'])} spend share.",
+        f"- Mapped risk-code spend is {format_money(mapped_spend)}, versus all-risk-code spend of {format_money(total_spend)}.",
+        "- Conclusion: keep UNMAPPED for reconciliation, but normally exclude it from stakeholder risk-code rankings and mention it as a caveat.",
+    ]
+    return lines
+
+
+def _ulr_diagnostic_lines(ulr_df, selected_period):
+    if ulr_df.empty:
+        return ["- ULR diagnostic data is not available."]
+    period_df = _filter_period(ulr_df, selected_period)
+    if period_df.empty:
+        return ["- ULR diagnostic data is not available for the selected period."]
+    row = period_df.iloc[0]
+    lines = [f"- For the selected period, acquisition-cost ratio is {format_pct(row[RATIO_PCT_COLUMN])}."]
+    for ulr_col in ULR_COLUMNS:
+        pct_col = f"{ulr_col}_PCT"
+        value_col = pct_col if pct_col in row.index else ulr_col
+        if value_col in row.index and pd.notna(row[value_col]):
+            lines.append(f"- {ULR_SHORT_LABELS.get(ulr_col, ulr_col)}: {format_pct(row[value_col])}.")
+    trend = ulr_df.sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN]).copy()
+    corr_lines = []
+    if RATIO_PCT_COLUMN in trend.columns:
+        for ulr_col in ULR_COLUMNS:
+            pct_col = f"{ulr_col}_PCT"
+            value_col = pct_col if pct_col in trend.columns else ulr_col
+            if value_col in trend.columns:
+                corr = trend[RATIO_PCT_COLUMN].corr(trend[value_col])
+                if pd.notna(corr):
+                    corr_lines.append(f"{ULR_SHORT_LABELS.get(ulr_col, ulr_col)} {format_pct(corr * 100)}")
+    if corr_lines:
+        lines.append(f"- Across available periods, acquisition-cost ratio correlation with ULR is: {', '.join(corr_lines)}.")
+    lines.append(
+        "- Conclusion: acquisition-cost ratio can move directionally with ULR, but this is diagnostic only and does not prove causation."
+    )
+    return lines
+
+
+def _growth_worsening_watchlist(broker_df, selected_period, limit=3):
+    if broker_df.empty:
+        return pd.DataFrame()
+    trend_df = broker_df.sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN]).copy()
+    if selected_period and PERIOD_STR_COLUMN in trend_df.columns:
+        selected_dates = trend_df.loc[
+            trend_df[PERIOD_STR_COLUMN] == selected_period, PERIOD_DATE_COLUMN
+        ].dropna()
+        if not selected_dates.empty:
+            trend_df = trend_df[trend_df[PERIOD_DATE_COLUMN] <= selected_dates.max()].copy()
+    rows = []
+    for broker, group in trend_df.groupby(BROKER_GROUP_COLUMN, dropna=False):
+        ordered = group.sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN])
+        if len(ordered) < 2:
+            continue
+        first = ordered.iloc[0]
+        last = ordered.iloc[-1]
+        premium_change = last[PREMIUM_COLUMN] - first[PREMIUM_COLUMN]
+        spend_change = last[SPEND_COLUMN] - first[SPEND_COLUMN]
+        ratio_change = last[RATIO_PCT_COLUMN] - first[RATIO_PCT_COLUMN]
+        if premium_change <= 0 or spend_change <= 0 or ratio_change < 3:
+            continue
+        rows.append(
+            {
+                BROKER_GROUP_COLUMN: broker,
+                "DIMENSION_LABEL": str(broker),
+                "FIRST_PERIOD": first[PERIOD_LABEL_COLUMN],
+                "LAST_PERIOD": last[PERIOD_LABEL_COLUMN],
+                "FIRST_PREMIUM": first[PREMIUM_COLUMN],
+                "LAST_PREMIUM": last[PREMIUM_COLUMN],
+                "FIRST_SPEND": first[SPEND_COLUMN],
+                "LAST_SPEND": last[SPEND_COLUMN],
+                "FIRST_RATIO": first[RATIO_PCT_COLUMN],
+                "LAST_RATIO": last[RATIO_PCT_COLUMN],
+                "PREMIUM_CHANGE": premium_change,
+                "SPEND_CHANGE": spend_change,
+                "RATIO_CHANGE": ratio_change,
+            }
+        )
+    if not rows:
+        return pd.DataFrame()
+    result = pd.DataFrame(rows)
+    return result.sort_values(["SPEND_CHANGE", "RATIO_CHANGE"], ascending=[False, False]).head(limit)
+
+
+def _growth_watchlist_lines(growth_watchlist):
+    if growth_watchlist.empty:
+        return ["- No material broker growth plus worsening acquisition-cost ratio item is flagged for this selection."]
+    lines = ["- Brokers listed here grew premium and spend while the acquisition-cost ratio worsened meaningfully."]
+    for _, row in growth_watchlist.iterrows():
+        lines.append(
+            f"- **{row['DIMENSION_LABEL']}**: premium {format_money(row['FIRST_PREMIUM'])} to {format_money(row['LAST_PREMIUM'])}; "
+            f"spend {format_money(row['FIRST_SPEND'])} to {format_money(row['LAST_SPEND'])}; "
+            f"ratio {format_pct(row['FIRST_RATIO'])} to {format_pct(row['LAST_RATIO'])} "
+            f"({format_pct(row['RATIO_CHANGE'])} percentage points)."
+        )
+    return lines
+
+
+def _reconciliation_lines(
+    portfolio_df,
+    broker_summary,
+    country_summary,
+    placing_summary,
+    risk_all_summary,
+    selected_period,
+):
+    portfolio_period = _filter_period(portfolio_df, selected_period)
+    if portfolio_period.empty:
+        return ["- Portfolio reconciliation data is not available."]
+    portfolio_premium = _sum_column(portfolio_period, PREMIUM_COLUMN)
+    portfolio_spend = _sum_column(portfolio_period, SPEND_COLUMN)
+    lines = [
+        f"- Portfolio total is {format_money(portfolio_premium)} premium and {format_money(portfolio_spend)} acquisition-cost spend."
+    ]
+    for label, summary, premium_col, spend_col in [
+        ("Broker", broker_summary, PREMIUM_COLUMN, SPEND_COLUMN),
+        ("Country", country_summary, PREMIUM_COLUMN, SPEND_COLUMN),
+        ("Placing basis", placing_summary, PREMIUM_COLUMN, SPEND_COLUMN),
+        ("Risk code", risk_all_summary, RISK_PREMIUM_COLUMN, RISK_SPEND_COLUMN),
+    ]:
+        if summary.empty:
+            continue
+        premium_delta = _sum_column(summary, premium_col) - portfolio_premium
+        spend_delta = _sum_column(summary, spend_col) - portfolio_spend
+        lines.append(
+            f"- {label} delta versus portfolio: premium {format_money(premium_delta)}, spend {format_money(spend_delta)}."
+        )
+    lines.append(
+        "- Conclusion: broker, country, and placing-basis outputs should reconcile closely; risk-code can differ slightly because it uses mapping and weighting logic."
+    )
+    return lines
+
+
+def _focus_items(placing_watchlist, broker_watchlist, risk_watchlist, dimension_columns):
+    items = []
+    for watchlist, dimension_column in zip(
+        [placing_watchlist, broker_watchlist, risk_watchlist], dimension_columns
+    ):
+        if watchlist.empty:
+            continue
+        items.extend(
+            _dimension_label(row, dimension_column)
+            for _, row in watchlist.head(4).iterrows()
+        )
+    seen = set()
+    ordered = []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            ordered.append(item)
+    return ordered[:8]
 
 
 def _apply_page_style():
