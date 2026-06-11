@@ -10,11 +10,11 @@
     {
       "versionId": "v1",
       "versionTag": {
-        "versionNumber": 0,
+        "versionNumber": 1,
         "lastModifiedBy": {
           "login": "keerthi.kumar"
         },
-        "lastModifiedOn": 1781167014133
+        "lastModifiedOn": 1781167047377
       },
       "creationTag": {
         "versionNumber": 0,
@@ -64,6 +64,8 @@
       },
       "toolsUsingAgentSettings": {
         "tools": [],
+        "llmId": "azureopenai:GPT-4o:gpt-4o",
+        "systemPromptAppend": "you are helpful assistant in insurance",
         "completionSettings": {
           "stopSequences": [],
           "outputTrajectory": true
