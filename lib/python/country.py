@@ -635,7 +635,7 @@ def plot_risk_country_map(risk_df, selected_ulr_column):
 
     lr_label = RISK_ULR_LABELS.get(selected_ulr_column, selected_ulr_column)
     chart_df["LR_PERCENT"] = chart_df[selected_ulr_column] * 100
-    color_min = max(0, float(chart_df["LR_PERCENT"].min()))
+    color_min = 0
     color_max = max(float(chart_df["LR_PERCENT"].max()), 120)
     if color_max <= color_min:
         color_max = color_min + 1
@@ -648,7 +648,9 @@ def plot_risk_country_map(risk_df, selected_ulr_column):
         [stop(30), "#31a354"],
         [stop(40), "#addd8e"],
         [stop(50), "#ffffbf"],
+        [stop(55), "#fed976"],
         [stop(60), "#fee08b"],
+        [stop(70), "#fdae61"],
         [stop(80), "#fdae61"],
         [stop(90), "#f46d43"],
         [stop(100), "#d73027"],
@@ -656,6 +658,10 @@ def plot_risk_country_map(risk_df, selected_ulr_column):
     ]
     chart_df["TOTAL_PREMIUM_M"] = chart_df[LR_PREMIUM_COLUMN]
     chart_df, period_order = _add_ordered_animation_period(chart_df)
+    chart_df = chart_df.sort_values(
+        ["ANIMATION_PERIOD", RISK_COUNTRY_COLUMN],
+        kind="mergesort",
+    )
 
     fig = px.choropleth(
         chart_df,
@@ -663,6 +669,7 @@ def plot_risk_country_map(risk_df, selected_ulr_column):
         locationmode="country names",
         color="LR_PERCENT",
         animation_frame="ANIMATION_PERIOD",
+        animation_group=RISK_COUNTRY_COLUMN,
         hover_name=RISK_COUNTRY_COLUMN,
         hover_data={
             "TOTAL_PREMIUM_M": ":.2f",
@@ -678,6 +685,28 @@ def plot_risk_country_map(risk_df, selected_ulr_column):
         range_color=(color_min, color_max),
         title=f"Risk Country Map by {lr_label} and Written Premium Over Time",
     )
+    trace_colorbar = dict(
+        title=dict(text=f"{lr_label} (%)", font=dict(size=14, color="#111827")),
+        ticksuffix="%",
+        tickfont=dict(size=13, color="#111827"),
+    )
+    for trace in fig.data:
+        trace.update(
+            coloraxis=None,
+            colorscale=custom_lr_scale,
+            zmin=color_min,
+            zmax=color_max,
+            colorbar=trace_colorbar,
+        )
+    for frame in fig.frames:
+        for trace in frame.data:
+            trace.update(
+                coloraxis=None,
+                colorscale=custom_lr_scale,
+                zmin=color_min,
+                zmax=color_max,
+                colorbar=trace_colorbar,
+            )
     fig.update_layout(
         template="plotly_white",
         height=800,
