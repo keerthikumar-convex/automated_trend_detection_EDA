@@ -2322,6 +2322,39 @@ def _acq_cost_insight_text(
     broker_summary = _dimension_period_summary(
         broker_df, period, BROKER_GROUP_COLUMN, PREMIUM_COLUMN, SPEND_COLUMN
     )
+    country_summary = _dimension_period_summary(
+        country_df, period, COUNTRY_COLUMN, PREMIUM_COLUMN, SPEND_COLUMN
+    )
+    known_country_summary = _dimension_period_summary(
+        country_df,
+        period,
+        COUNTRY_COLUMN,
+        PREMIUM_COLUMN,
+        SPEND_COLUMN,
+        exclude_unknown=True,
+    )
+    placing_summary = _dimension_period_summary(
+        placing_basis_df,
+        period,
+        PLACING_BASIS_COLUMN,
+        PREMIUM_COLUMN,
+        SPEND_COLUMN,
+    )
+    risk_summary = _dimension_period_summary(
+        risk_code_mapped_df,
+        period,
+        RISK_CODE_COLUMN,
+        RISK_PREMIUM_COLUMN,
+        RISK_SPEND_COLUMN,
+    )
+    risk_all_summary = _dimension_period_summary(
+        risk_code_all_df,
+        period,
+        RISK_CODE_COLUMN,
+        RISK_PREMIUM_COLUMN,
+        RISK_SPEND_COLUMN,
+    )
+
     broker_watchlist = _high_ratio_candidates(
         broker_summary,
         max(portfolio_ratio_pct + 4.5, 19.5),
@@ -2332,17 +2365,46 @@ def _acq_cost_insight_text(
     efficient_brokers = _efficient_candidates(
         broker_summary, portfolio_ratio_pct, min_spend_share=0.01, limit=5
     )
+    country_watchlist = _high_ratio_candidates(
+        known_country_summary,
+        max(portfolio_ratio_pct + 4.5, 19.5),
+        min_premium_share=0.003,
+        min_spend_share=0.005,
+        limit=2,
+    )
+    placing_watchlist = _high_ratio_candidates(
+        placing_summary,
+        max(portfolio_ratio_pct + 5.0, 20.0),
+        min_premium_share=0.005,
+        min_spend_share=0.005,
+        limit=3,
+    )
+    risk_watchlist = _high_ratio_candidates(
+        risk_summary,
+        max(portfolio_ratio_pct + 5.0, 20.0),
+        min_premium_share=0.005,
+        min_spend_share=0.005,
+        limit=6,
+    )
+
+    focus_items = _focus_items_from_watchlists(
+        [
+            (broker_watchlist, BROKER_GROUP_COLUMN),
+            (country_watchlist, COUNTRY_COLUMN),
+            (placing_watchlist, PLACING_BASIS_COLUMN),
+            (risk_watchlist, RISK_CODE_COLUMN),
+        ]
+    )
 
     sections = [
         "### Acquisition Cost Insights - Clean Business Takeaways",
         f"**Period:** {period_label}  \n**View:** {context}",
-        "**1. Portfolio acquisition-cost ratio is stable**",
+        "**1. Portfolio trend: premium, acquisition-cost spend, and ratio**",
         *_portfolio_period_lines(
             source_df, premium_col, spend_col, total_premium, total_spend, portfolio_ratio_pct
         ),
-        "**2. Acquisition-cost ratio has stayed stable over time**",
         *_portfolio_trend_lines(portfolio_df, period),
-        "**3. Broker acquisition-cost spend is concentrated**",
+        "**2. Broker ranking: spend is concentrated in the largest brokers**",
         *_dimension_takeaway_lines(
             broker_summary,
             BROKER_GROUP_COLUMN,
@@ -2351,7 +2413,6 @@ def _acq_cost_insight_text(
             "broker",
             detail_limit=5,
         ),
-        "**4. Main broker high-ratio watchlist**",
         *_watchlist_lines(
             broker_watchlist,
             BROKER_GROUP_COLUMN,
@@ -2360,11 +2421,56 @@ def _acq_cost_insight_text(
             "broker",
             "These brokers combine meaningful spend with high acquisition-cost ratios.",
         ),
-        "**5. Strong / efficient broker performers**",
-        *_efficient_lines(
-            efficient_brokers, BROKER_GROUP_COLUMN, PREMIUM_COLUMN, SPEND_COLUMN
+        *_efficient_lines(efficient_brokers, BROKER_GROUP_COLUMN, PREMIUM_COLUMN, SPEND_COLUMN),
+        "**3. Country ranking: known countries plus Unknown caveat**",
+        *_country_takeaway_lines(country_summary, known_country_summary),
+        *_watchlist_lines(
+            country_watchlist,
+            COUNTRY_COLUMN,
+            PREMIUM_COLUMN,
+            SPEND_COLUMN,
+            "country",
+            "These countries have high ratios, but are smaller portfolio drivers.",
         ),
-        "**Final stakeholder message**",
+        "**4. Placing-basis ranking: structural cost mix**",
+        *_dimension_takeaway_lines(
+            placing_summary,
+            PLACING_BASIS_COLUMN,
+            PREMIUM_COLUMN,
+            SPEND_COLUMN,
+            "placing basis",
+            detail_limit=5,
+        ),
+        *_watchlist_lines(
+            placing_watchlist,
+            PLACING_BASIS_COLUMN,
+            PREMIUM_COLUMN,
+            SPEND_COLUMN,
+            "placing basis",
+            "These placing-basis groups are the main ratio concerns.",
+        ),
+        "**5. Risk-code ranking: weighted acquisition-cost drivers**",
+        "- Risk-code acquisition cost uses weighted premium and weighted acquisition cost, so policies split across multiple risk codes are not double-counted.",
+        *_dimension_takeaway_lines(
+            risk_summary,
+            RISK_CODE_COLUMN,
+            RISK_PREMIUM_COLUMN,
+            RISK_SPEND_COLUMN,
+            "risk code",
+            detail_limit=5,
+        ),
+        *_watchlist_lines(
+            risk_watchlist,
+            RISK_CODE_COLUMN,
+            RISK_PREMIUM_COLUMN,
+            RISK_SPEND_COLUMN,
+            "risk code",
+            "These risk codes are the most useful review queue because they are material and elevated.",
+        ),
+        *_unmapped_risk_code_lines(risk_all_summary, risk_summary),
+        "**6. Portfolio ratio vs weighted ULR: diagnostic context**",
+        *_ulr_diagnostic_lines(ulr_df, period),
+        "**7. Final stakeholder message**",
         (
             f"- For {period_label}, the view wrote {format_money(total_premium)} of premium "
             f"and spent {format_money(total_spend)} on acquisition cost, giving a "
@@ -2372,8 +2478,8 @@ def _acq_cost_insight_text(
         ),
         (
             "- Overall, acquisition-cost spend is growing broadly in line with premium. "
-            f"The main broker review items are {', '.join(broker_watchlist['DIMENSION_LABEL'].tolist())}."
-            if not broker_watchlist.empty
+            f"The main business focus should be high-ratio pockets: {', '.join(focus_items)}."
+            if focus_items
             else "- Overall, acquisition-cost spend is growing broadly in line with premium; no material high-ratio focus list is available for this selection."
         ),
     ]
@@ -2777,20 +2883,8 @@ def _ulr_diagnostic_lines(ulr_df, selected_period):
         value_col = pct_col if pct_col in row.index else ulr_col
         if value_col in row.index and pd.notna(row[value_col]):
             lines.append(f"- {ULR_SHORT_LABELS.get(ulr_col, ulr_col)}: {format_pct(row[value_col])}.")
-    trend = ulr_df.sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN]).copy()
-    corr_lines = []
-    if RATIO_PCT_COLUMN in trend.columns:
-        for ulr_col in ULR_COLUMNS:
-            pct_col = f"{ulr_col}_PCT"
-            value_col = pct_col if pct_col in trend.columns else ulr_col
-            if value_col in trend.columns:
-                corr = trend[RATIO_PCT_COLUMN].corr(trend[value_col])
-                if pd.notna(corr):
-                    corr_lines.append(f"{ULR_SHORT_LABELS.get(ulr_col, ulr_col)} {format_pct(corr * 100)}")
-    if corr_lines:
-        lines.append(f"- Across available periods, acquisition-cost ratio correlation with ULR is: {', '.join(corr_lines)}.")
     lines.append(
-        "- Conclusion: acquisition-cost ratio can move directionally with ULR, but this is diagnostic only and does not prove causation."
+        "- Conclusion: use this graph as context for whether higher acquisition-cost periods line up with higher ULR periods; it is diagnostic, not proof of causation."
     )
     return lines
 
@@ -2907,6 +3001,25 @@ def _focus_items(placing_watchlist, broker_watchlist, risk_watchlist, dimension_
             seen.add(item)
             ordered.append(item)
     return ordered[:8]
+
+
+def _focus_items_from_watchlists(watchlist_specs, limit=8):
+    items = []
+    for watchlist, dimension_column in watchlist_specs:
+        if watchlist.empty:
+            continue
+        items.extend(
+            _dimension_label(row, dimension_column)
+            for _, row in watchlist.head(3).iterrows()
+        )
+    seen = set()
+    ordered = []
+    for item in items:
+        if item in seen:
+            continue
+        seen.add(item)
+        ordered.append(item)
+    return ordered[:limit]
 
 
 def _apply_page_style():
