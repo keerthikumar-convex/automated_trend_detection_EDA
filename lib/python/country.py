@@ -635,6 +635,25 @@ def plot_risk_country_map(risk_df, selected_ulr_column):
 
     lr_label = RISK_ULR_LABELS.get(selected_ulr_column, selected_ulr_column)
     chart_df["LR_PERCENT"] = chart_df[selected_ulr_column] * 100
+    color_min = max(0, float(chart_df["LR_PERCENT"].min()))
+    color_max = max(float(chart_df["LR_PERCENT"].max()), 120)
+    if color_max <= color_min:
+        color_max = color_min + 1
+
+    def stop(value):
+        return min(max((value - color_min) / (color_max - color_min), 0), 1)
+
+    custom_lr_scale = [
+        [0.00, "#006837"],
+        [stop(30), "#31a354"],
+        [stop(40), "#addd8e"],
+        [stop(50), "#ffffbf"],
+        [stop(60), "#fee08b"],
+        [stop(80), "#fdae61"],
+        [stop(90), "#f46d43"],
+        [stop(100), "#d73027"],
+        [1.00, "#7f0000"],
+    ]
     chart_df["TOTAL_PREMIUM_M"] = chart_df[LR_PREMIUM_COLUMN]
     chart_df, period_order = _add_ordered_animation_period(chart_df)
 
@@ -655,7 +674,8 @@ def plot_risk_country_map(risk_df, selected_ulr_column):
             "ANIMATION_PERIOD": False,
         },
         category_orders={"ANIMATION_PERIOD": period_order},
-        color_continuous_scale="RdYlGn_r",
+        color_continuous_scale=custom_lr_scale,
+        range_color=(color_min, color_max),
         title=f"Risk Country Map by {lr_label} and Written Premium Over Time",
     )
     fig.update_layout(
