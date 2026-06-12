@@ -356,12 +356,15 @@ def plot_portfolio_health_trend(acq_ulr_df, selected_ulr_col, trend_view="Absolu
 
 
 def _plot_portfolio_health_absolute(chart_df, selected_ulr_col):
-    fig = go.Figure()
-    fig.add_trace(
+    premium_fig = go.Figure()
+    premium_fig.add_trace(
         go.Bar(
             x=chart_df[PERIOD_DATE_COLUMN],
             y=chart_df[TOTAL_PREMIUM],
             name="Total premium",
+            text=[money_format(value) for value in chart_df[TOTAL_PREMIUM]],
+            textposition="auto",
+            textfont=dict(size=12, color=PAGE_TEXT_COLOR),
             customdata=np.stack(
                 [
                     chart_df[PERIOD_LABEL_COLUMN],
@@ -381,31 +384,68 @@ def _plot_portfolio_health_absolute(chart_df, selected_ulr_col):
             ),
         )
     )
-    fig.add_trace(
+    _apply_light_chart_style(premium_fig, height=420, margin=dict(l=80, r=60, t=80, b=80))
+    premium_fig.update_layout(
+        title="Premium Growth Over Time",
+        xaxis_title="Accounting period",
+        yaxis=dict(title="Total premium"),
+        showlegend=False,
+        bargap=0.25,
+    )
+
+    ratio_fig = go.Figure()
+    ratio_customdata = np.stack(
+        [
+            chart_df[PERIOD_LABEL_COLUMN],
+            chart_df[ACQ_COST_RATIO],
+            chart_df[selected_ulr_col],
+            chart_df[GROSS_ACQ_COST_SPEND],
+            chart_df[TOTAL_PREMIUM],
+        ],
+        axis=-1,
+    )
+    ratio_fig.add_trace(
         go.Scatter(
             x=chart_df[PERIOD_DATE_COLUMN],
             y=chart_df[ACQ_COST_RATIO],
             name="Acquisition-cost ratio",
             mode="lines+markers",
-            yaxis="y3",
-            hovertemplate="Acq-cost ratio=%{y:.1%}<extra></extra>",
+            customdata=ratio_customdata,
+            hovertemplate=(
+                "Period=%{customdata[0]}<br>"
+                "Acq-cost ratio=%{customdata[1]:.1%}<br>"
+                f"{ULR_LABELS.get(selected_ulr_col, selected_ulr_col)}=%{{customdata[2]:.1%}}<br>"
+                "Acq-cost spend=%{customdata[3]:$,.0f}<br>"
+                "Premium=%{customdata[4]:$,.0f}<extra></extra>"
+            ),
         )
     )
-    fig.add_trace(
+    ratio_fig.add_trace(
         go.Scatter(
             x=chart_df[PERIOD_DATE_COLUMN],
             y=chart_df[selected_ulr_col],
             name=ULR_LABELS.get(selected_ulr_col, selected_ulr_col),
             mode="lines+markers",
             yaxis="y2",
-            hovertemplate=f"{ULR_LABELS.get(selected_ulr_col, selected_ulr_col)}=%{{y:.1%}}<extra></extra>",
+            customdata=ratio_customdata,
+            hovertemplate=(
+                "Period=%{customdata[0]}<br>"
+                "Acq-cost ratio=%{customdata[1]:.1%}<br>"
+                f"{ULR_LABELS.get(selected_ulr_col, selected_ulr_col)}=%{{customdata[2]:.1%}}<br>"
+                "Acq-cost spend=%{customdata[3]:$,.0f}<br>"
+                "Premium=%{customdata[4]:$,.0f}<extra></extra>"
+            ),
         )
     )
-    _apply_light_chart_style(fig, height=640, margin=dict(l=80, r=150, t=95, b=95))
-    fig.update_layout(
-        title="Portfolio Health Trend - Absolute Values",
+    _apply_light_chart_style(ratio_fig, height=470, margin=dict(l=90, r=100, t=85, b=85))
+    ratio_fig.update_layout(
+        title="Acquisition-Cost Ratio vs Selected ULR",
         xaxis_title="Accounting period",
-        yaxis=dict(title="Premium"),
+        yaxis=dict(
+            title="Acquisition-cost ratio",
+            range=_padded_numeric_range(chart_df[ACQ_COST_RATIO], floor=0),
+            tickformat=".0%",
+        ),
         yaxis2=dict(
             title=ULR_LABELS.get(selected_ulr_col, selected_ulr_col),
             overlaying="y",
@@ -417,22 +457,8 @@ def _plot_portfolio_health_absolute(chart_df, selected_ulr_col):
             showgrid=False,
             zeroline=False,
         ),
-        yaxis3=dict(
-            title="Acquisition-cost ratio",
-            overlaying="y",
-            side="right",
-            anchor="free",
-            position=0.94,
-            range=_padded_numeric_range(chart_df[ACQ_COST_RATIO], floor=0),
-            tickformat=".0%",
-            tickfont=dict(size=13, color=PAGE_TEXT_COLOR),
-            title_font=dict(size=15, color=PAGE_TEXT_COLOR),
-            showgrid=False,
-            zeroline=False,
-        ),
-        bargap=0.25,
     )
-    return fig
+    return [premium_fig, ratio_fig]
 
 
 def _plot_portfolio_health_indexed(chart_df, selected_ulr_col):
@@ -452,31 +478,6 @@ def _plot_portfolio_health_indexed(chart_df, selected_ulr_col):
     )
 
     fig = go.Figure()
-    fig.add_trace(
-        go.Bar(
-            x=indexed_df[PERIOD_DATE_COLUMN],
-            y=indexed_df[TOTAL_PREMIUM],
-            name="Total premium",
-            opacity=0.22,
-            customdata=np.stack(
-                [
-                    indexed_df[PERIOD_LABEL_COLUMN],
-                    indexed_df[GROSS_ACQ_COST_SPEND],
-                    indexed_df[ACQ_COST_RATIO],
-                    indexed_df[selected_ulr_col],
-                ],
-                axis=-1,
-            ),
-            hovertemplate=(
-                "Period=%{customdata[0]}<br>"
-                "Premium=%{y:$,.0f}<br>"
-                "Acq-cost spend=%{customdata[1]:$,.0f}<br>"
-                "Acq-cost ratio=%{customdata[2]:.1%}<br>"
-                f"{ULR_LABELS.get(selected_ulr_col, selected_ulr_col)}=%{{customdata[3]:.1%}}"
-                "<extra></extra>"
-            ),
-        )
-    )
     fig.add_trace(
         go.Scatter(
             x=indexed_df[PERIOD_DATE_COLUMN],
@@ -511,26 +512,17 @@ def _plot_portfolio_health_indexed(chart_df, selected_ulr_col):
             ),
         )
     )
-    _apply_light_chart_style(fig, height=640, margin=dict(l=80, r=110, t=95, b=95))
+    _apply_light_chart_style(fig, height=470, margin=dict(l=90, r=80, t=85, b=85))
     fig.update_layout(
-        title="Portfolio Health Trend - Indexed Movement from First Period",
+        title="Indexed Movement from First Period",
         xaxis_title="Accounting period",
-        yaxis=dict(title="Premium", showgrid=False),
-        yaxis2=dict(
+        yaxis=dict(
             title="Index (first available period = 100)",
-            overlaying="y",
-            side="right",
             range=_padded_numeric_range(
                 pd.concat([indexed_df["ACQ_COST_RATIO_INDEX"], indexed_df["ULR_INDEX"]]),
                 floor=0,
             ),
-            tickfont=dict(size=13, color=PAGE_TEXT_COLOR),
-            title_font=dict(size=15, color=PAGE_TEXT_COLOR),
-            showgrid=True,
-            gridcolor=GRID_COLOR,
-            zeroline=False,
         ),
-        bargap=0.25,
     )
     return fig
 
@@ -1097,7 +1089,11 @@ def render_executive_insights_page():
         st.subheader("Portfolio Health Trend")
         trend_fig = plot_portfolio_health_trend(acq_ulr_df, selected_ulr_col, portfolio_trend_view)
         if trend_fig is not None:
-            st.plotly_chart(trend_fig, use_container_width=True)
+            if isinstance(trend_fig, (list, tuple)):
+                for fig in trend_fig:
+                    st.plotly_chart(fig, use_container_width=True)
+            else:
+                st.plotly_chart(trend_fig, use_container_width=True)
         else:
             st.warning("Portfolio health trend cannot render because required portfolio ULR columns are missing.")
         st.caption("Shows whether portfolio growth is happening with stable acquisition-cost ratio and stable ULR.")
