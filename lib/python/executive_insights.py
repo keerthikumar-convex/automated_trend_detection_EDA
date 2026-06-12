@@ -838,6 +838,7 @@ def plot_risk_code_segment_priority_matrix(
         + " / "
         + matrix_df.loc[label_index, RESERVING_SEGMENT_COLUMN].astype(str)
     )
+    summary = _risk_code_segment_priority_summary(matrix_df, selected_ulr_col)
 
     period_label = _selected_period_label(matrix_df, selected_period)
     title = "Risk Code x Reserving Segment Priority Matrix"
@@ -921,6 +922,7 @@ def plot_risk_code_segment_priority_matrix(
         title=title,
         xaxis_title=ULR_LABELS.get(selected_ulr_col, selected_ulr_col),
         yaxis_title="Acquisition-cost ratio",
+        meta={"priority_matrix_summary": summary},
     )
     fig.update_xaxes(tickformat=".0%", range=x_range)
     fig.update_yaxes(tickformat=".0%", range=y_range)
@@ -1039,6 +1041,117 @@ def _add_priority_matrix_quadrant_labels(fig, x_range, y_range, portfolio_ratio)
             bordercolor="#d1d5db",
             borderwidth=1,
         )
+
+
+def _risk_code_segment_priority_summary(matrix_df, selected_ulr_col):
+    review_df = matrix_df[matrix_df["PRIORITY_CATEGORY"] != "Controlled"]
+    controlled_df = matrix_df[matrix_df["PRIORITY_CATEGORY"] == "Controlled"]
+
+    total_premium = pd.to_numeric(matrix_df[WEIGHTED_GWP], errors="coerce").sum()
+    review_premium = pd.to_numeric(review_df[WEIGHTED_GWP], errors="coerce").sum()
+    total_spend = pd.to_numeric(matrix_df["WEIGHTED_ACQ_COST_SPEND"], errors="coerce").sum()
+    review_spend = pd.to_numeric(review_df["WEIGHTED_ACQ_COST_SPEND"], errors="coerce").sum()
+
+    category_rows = []
+    category_order = ["Priority review", "Underwriting review", "Commercial cost review", "Controlled"]
+    for category in category_order:
+        category_df = matrix_df[matrix_df["PRIORITY_CATEGORY"] == category]
+        if category_df.empty:
+            category_rows.append(
+                {
+                    "PRIORITY_CATEGORY": category,
+                    "POCKETS": 0,
+                    "RISK_CODES": 0,
+                    "WEIGHTED_GWP": 0.0,
+                    "WEIGHTED_ACQ_COST_SPEND": 0.0,
+                    "ACQ_COST_RATIO": np.nan,
+                    "ULR": np.nan,
+                }
+            )
+            continue
+        category_rows.append(
+            {
+                "PRIORITY_CATEGORY": category,
+                "POCKETS": int(len(category_df)),
+                "RISK_CODES": int(category_df[RISK_CODE_COLUMN].nunique()),
+                "WEIGHTED_GWP": float(pd.to_numeric(category_df[WEIGHTED_GWP], errors="coerce").sum()),
+                "WEIGHTED_ACQ_COST_SPEND": float(
+                    pd.to_numeric(category_df["WEIGHTED_ACQ_COST_SPEND"], errors="coerce").sum()
+                ),
+                "ACQ_COST_RATIO": weighted_average(category_df, ACQ_COST_RATIO, WEIGHTED_GWP),
+                "ULR": weighted_average(category_df, selected_ulr_col, WEIGHTED_GWP),
+            }
+        )
+
+    return {
+        "total_pockets": int(len(matrix_df)),
+        "total_risk_codes": int(matrix_df[RISK_CODE_COLUMN].nunique()),
+        "controlled_pockets": int(len(controlled_df)),
+        "controlled_risk_codes": int(controlled_df[RISK_CODE_COLUMN].nunique()),
+        "review_pockets": int(len(review_df)),
+        "review_risk_codes": int(review_df[RISK_CODE_COLUMN].nunique()),
+        "priority_review_pockets": int((matrix_df["PRIORITY_CATEGORY"] == "Priority review").sum()),
+        "review_premium": float(review_premium),
+        "review_premium_share": float(review_premium / total_premium) if total_premium else np.nan,
+        "review_spend": float(review_spend),
+        "review_spend_share": float(review_spend / total_spend) if total_spend else np.nan,
+        "category_rows": category_rows,
+    }
+
+
+def _render_priority_matrix_summary(matrix_fig):
+    if matrix_fig is None:
+        return
+
+    meta = getattr(getattr(matrix_fig, "layout", None), "meta", None)
+    if not isinstance(meta, dict):
+        return
+    summary = meta.get("priority_matrix_summary")
+    if not isinstance(summary, dict):
+        return
+
+    metric_cols = st.columns(5)
+    metric_cols[0].metric("Pockets shown", f"{summary.get('total_pockets', 0):,}")
+    metric_cols[1].metric("Risk codes shown", f"{summary.get('total_risk_codes', 0):,}")
+    metric_cols[2].metric(
+        "Controlled pockets",
+        f"{summary.get('controlled_pockets', 0):,}",
+        delta=f"{summary.get('controlled_risk_codes', 0):,} risk codes",
+        delta_color="off",
+    )
+    metric_cols[3].metric(
+        "Review pockets",
+        f"{summary.get('review_pockets', 0):,}",
+        delta=f"{summary.get('review_risk_codes', 0):,} risk codes",
+        delta_color="off",
+    )
+    metric_cols[4].metric(
+        "Review premium",
+        money_format(summary.get("review_premium")),
+        delta=f"{pct_format(summary.get('review_premium_share'))} of shown GWP",
+        delta_color="off",
+    )
+
+    category_rows = summary.get("category_rows", [])
+    if not category_rows:
+        return
+
+    display_df = pd.DataFrame(category_rows).rename(
+        columns={
+            "PRIORITY_CATEGORY": "Category",
+            "POCKETS": "Pockets",
+            "RISK_CODES": "Risk codes",
+            "WEIGHTED_GWP": "Weighted GWP",
+            "WEIGHTED_ACQ_COST_SPEND": "Acq-cost spend",
+            "ACQ_COST_RATIO": "Avg acq-cost ratio",
+            "ULR": "Avg selected ULR",
+        }
+    )
+    display_df["Weighted GWP"] = display_df["Weighted GWP"].apply(money_format)
+    display_df["Acq-cost spend"] = display_df["Acq-cost spend"].apply(money_format)
+    display_df["Avg acq-cost ratio"] = display_df["Avg acq-cost ratio"].apply(pct_format)
+    display_df["Avg selected ULR"] = display_df["Avg selected ULR"].apply(pct_format)
+    st.dataframe(display_df, use_container_width=True, hide_index=True)
 
 
 def plot_broker_placing_basis_heatmap(bp_df, selected_period, top_n=10):
@@ -1434,6 +1547,7 @@ def render_executive_insights_page():
         )
         if matrix_fig is not None:
             st.plotly_chart(matrix_fig, use_container_width=True)
+            _render_priority_matrix_summary(matrix_fig)
         st.caption(
             "Shows whether each material risk-code/reserving-segment pocket is controlled, "
             "a commercial cost review, an underwriting review, or a priority review."
