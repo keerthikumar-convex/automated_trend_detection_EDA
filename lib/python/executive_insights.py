@@ -14,8 +14,6 @@ import streamlit as st
 ACQ_COST_PORTFOLIO_DATASET = "ACQ_COST_PORTFOLIO_BY_PERIOD"
 ACQ_COST_ULR_PORTFOLIO_DATASET = "ACQ_COST_ULR_PORTFOLIO_BY_PERIOD"
 ACQ_COST_BY_PLACING_BASIS_DATASET = "ACQ_COST_BY_PLACING_BASIS_PERIOD"
-ACQ_COST_BY_BROKER_PLACING_BASIS_DATASET = "ACQ_COST_BY_BROKER_PLACING_BASIS_PERIOD"
-ACQ_COST_BY_BROKER_DATASET = "ACQ_COST_BY_BROKER_PERIOD"
 ACQ_COST_BY_COUNTRY_DATASET = "ACQ_COST_BY_COUNTRY_PERIOD"
 ACQ_COST_BY_RISK_CODE_DATASET = "ACQ_COST_BY_RISK_CODE_PERIOD"
 PLACING_BASIS_LR_DATASET = "PLACING_BASIS_PREMIUM_LR_ANALYSIS"
@@ -26,8 +24,6 @@ DATASET_NAMES = [
     ACQ_COST_PORTFOLIO_DATASET,
     ACQ_COST_ULR_PORTFOLIO_DATASET,
     ACQ_COST_BY_PLACING_BASIS_DATASET,
-    ACQ_COST_BY_BROKER_PLACING_BASIS_DATASET,
-    ACQ_COST_BY_BROKER_DATASET,
     ACQ_COST_BY_COUNTRY_DATASET,
     ACQ_COST_BY_RISK_CODE_DATASET,
     PLACING_BASIS_LR_DATASET,
@@ -38,7 +34,6 @@ DATASET_NAMES = [
 PERIOD_COLUMN = "ACCOUNTING_PERIOD"
 PERIOD_DATE_COLUMN = "ACCOUNTING_PERIOD_DATE"
 PERIOD_LABEL_COLUMN = "ACCOUNTING_PERIOD_LABEL"
-BROKER_GROUP_COLUMN = "BROKER_GROUP"
 PLACING_BASIS_COLUMN = "PLACING_BASIS_INRISK"
 RISK_CODE_COLUMN = "FINAL_RISK_CODE"
 RESERVING_SEGMENT_COLUMN = "RESERVING_SEGMENT"
@@ -77,8 +72,6 @@ HIGH_ULR = 0.70
 RISK_CODE_SEGMENT_MIN_WEIGHTED_GWP = 25_000_000
 RISK_CODE_SEGMENT_TOP_GWP_FALLBACK = 30
 RISK_CODE_SEGMENT_LABEL_COUNT = 12
-TOP_RISK_CODES = 15
-TOP_SEGMENTS = 10
 
 INVALID_RISK_CODES = {"", "NAN", "NONE", "NULL", "UNKNOWN"}
 UNMAPPED_RISK_CODES = {"UNMAPPED", "NO RISK CODE", "NO CODE", "NOT AVAILABLE"}
@@ -1154,147 +1147,8 @@ def _render_priority_matrix_summary(matrix_fig):
     st.dataframe(display_df, use_container_width=True, hide_index=True)
 
 
-def plot_broker_placing_basis_heatmap(bp_df, selected_period, top_n=10):
-    if bp_df is None or bp_df.empty:
-        return None
-
-    period_df = filter_latest_period(bp_df, selected_period)
-    required = [BROKER_GROUP_COLUMN, PLACING_BASIS_COLUMN, GROSS_ACQ_COST_SPEND, GROSS_WRITTEN_PREMIUM]
-    if period_df.empty or not _has_columns(period_df, required):
-        return None
-
-    period_df = period_df.copy()
-    period_df[GROSS_ACQ_COST_SPEND] = pd.to_numeric(period_df[GROSS_ACQ_COST_SPEND], errors="coerce")
-    period_df[GROSS_WRITTEN_PREMIUM] = pd.to_numeric(period_df[GROSS_WRITTEN_PREMIUM], errors="coerce")
-
-    top_brokers = (
-        period_df.groupby(BROKER_GROUP_COLUMN)[GROSS_ACQ_COST_SPEND]
-        .sum()
-        .sort_values(ascending=False)
-        .head(top_n)
-        .index
-    )
-    top_placing = (
-        period_df.groupby(PLACING_BASIS_COLUMN)[GROSS_ACQ_COST_SPEND]
-        .sum()
-        .sort_values(ascending=False)
-        .head(top_n)
-        .index
-    )
-    heat_df = period_df[
-        period_df[BROKER_GROUP_COLUMN].isin(top_brokers)
-        & period_df[PLACING_BASIS_COLUMN].isin(top_placing)
-    ].copy()
-    if heat_df.empty:
-        return None
-
-    grouped = (
-        heat_df.groupby([BROKER_GROUP_COLUMN, PLACING_BASIS_COLUMN], dropna=False)
-        .agg(
-            premium=(GROSS_WRITTEN_PREMIUM, "sum"),
-            spend=(GROSS_ACQ_COST_SPEND, "sum"),
-        )
-        .reset_index()
-    )
-    grouped[ACQ_COST_RATIO] = grouped["spend"] / grouped["premium"].replace({0: np.nan})
-
-    ratio_pivot = grouped.pivot(index=BROKER_GROUP_COLUMN, columns=PLACING_BASIS_COLUMN, values=ACQ_COST_RATIO)
-    premium_pivot = grouped.pivot(index=BROKER_GROUP_COLUMN, columns=PLACING_BASIS_COLUMN, values="premium")
-    spend_pivot = grouped.pivot(index=BROKER_GROUP_COLUMN, columns=PLACING_BASIS_COLUMN, values="spend")
-
-    customdata = np.dstack(
-        [
-            premium_pivot.reindex_like(ratio_pivot).fillna(0).to_numpy(),
-            spend_pivot.reindex_like(ratio_pivot).fillna(0).to_numpy(),
-        ]
-    )
-    fig = go.Figure(
-        data=go.Heatmap(
-            z=ratio_pivot.to_numpy(),
-            x=ratio_pivot.columns,
-            y=ratio_pivot.index,
-            customdata=customdata,
-            colorbar=dict(title="Acq-cost ratio", tickformat=".0%"),
-            hovertemplate=(
-                "Broker=%{y}<br>"
-                "Placing basis=%{x}<br>"
-                "Premium=%{customdata[0]:$,.0f}<br>"
-                "Acq-cost spend=%{customdata[1]:$,.0f}<br>"
-                "Acq-cost ratio=%{z:.1%}<extra></extra>"
-            ),
-        )
-    )
-    fig.update_layout(
-        title="Broker x Placing Basis Cost Heatmap",
-        xaxis_title="Placing basis",
-        yaxis_title="Broker group",
-    )
-    _apply_light_chart_style(
-        fig,
-        height=max(560, 120 + 38 * len(ratio_pivot.index)),
-        margin=dict(l=150, r=90, t=95, b=150),
-    )
-    fig.update_xaxes(tickangle=30)
-    return fig
-
-
-def plot_risk_code_segment_hotspot_matrix(segment_risk_df, selected_period, selected_ulr_col, include_unmapped=False):
-    if segment_risk_df is None or segment_risk_df.empty:
-        return None
-
-    period_df = filter_latest_period(segment_risk_df, selected_period)
-    required = [RISK_CODE_COLUMN, RESERVING_SEGMENT_COLUMN, WEIGHTED_GWP, selected_ulr_col]
-    if period_df.empty or not _has_columns(period_df, required):
-        return None
-
-    period_df = period_df.copy()
-    period_df[RISK_CODE_COLUMN] = period_df[RISK_CODE_COLUMN].astype("string").str.strip().str.upper()
-    invalid_codes = INVALID_RISK_CODES.copy()
-    if not include_unmapped:
-        invalid_codes = invalid_codes | UNMAPPED_RISK_CODES
-    period_df = period_df[~period_df[RISK_CODE_COLUMN].fillna("").isin(invalid_codes)].copy()
-    if period_df.empty:
-        return None
-
-    period_df[WEIGHTED_GWP] = pd.to_numeric(period_df[WEIGHTED_GWP], errors="coerce")
-    period_df[selected_ulr_col] = pd.to_numeric(period_df[selected_ulr_col], errors="coerce")
-    top_risks = period_df.groupby(RISK_CODE_COLUMN)[WEIGHTED_GWP].sum().nlargest(TOP_RISK_CODES).index
-    top_segments = period_df.groupby(RESERVING_SEGMENT_COLUMN)[WEIGHTED_GWP].sum().nlargest(TOP_SEGMENTS).index
-    plot_df = period_df[
-        period_df[RISK_CODE_COLUMN].isin(top_risks)
-        & period_df[RESERVING_SEGMENT_COLUMN].isin(top_segments)
-    ].copy()
-    if plot_df.empty:
-        return None
-
-    hover_cols = [col for col in ULR_COLUMNS if col in plot_df.columns]
-    fig = px.scatter(
-        plot_df,
-        x=RESERVING_SEGMENT_COLUMN,
-        y=RISK_CODE_COLUMN,
-        size=WEIGHTED_GWP,
-        color=selected_ulr_col,
-        hover_data={WEIGHTED_GWP: ":$,.0f", **{col: ":.1%" for col in hover_cols}},
-        labels={
-            RESERVING_SEGMENT_COLUMN: "Reserving segment",
-            RISK_CODE_COLUMN: "Final risk code",
-            WEIGHTED_GWP: "Weighted GWP",
-            selected_ulr_col: ULR_LABELS.get(selected_ulr_col, selected_ulr_col),
-        },
-        title="Risk Code x Reserving Segment ULR Hotspot Matrix",
-    )
-    _apply_light_chart_style(
-        fig,
-        height=max(620, 160 + 32 * plot_df[RISK_CODE_COLUMN].nunique()),
-        margin=dict(l=120, r=90, t=95, b=140),
-    )
-    fig.update_xaxes(tickangle=25)
-    return fig
-
-
 def build_executive_action_queue(
     acq_placing_df,
-    bp_df,
     country_acq_df,
     risk_acq_df,
     placing_lr_df,
@@ -1317,7 +1171,6 @@ def build_executive_action_queue(
             material_threshold,
         )
     )
-    rows.extend(_broker_placing_basis_watchlist(bp_df, selected_period, material_threshold))
     rows.extend(
         _risk_code_watchlist(
             risk_acq_df,
@@ -1379,7 +1232,7 @@ def render_executive_insights_page():
     st.title("Executive Insights")
     st.caption(
         "Portfolio premium, acquisition-cost pressure, ULR diagnostics, placing-basis pockets, "
-        "broker-placement pockets, and a compact action queue."
+        "risk-code hotspots, and a compact action queue."
     )
 
     with st.spinner("Loading executive insight datasets..."):
@@ -1398,15 +1251,13 @@ def render_executive_insights_page():
     portfolio_df = datasets[ACQ_COST_PORTFOLIO_DATASET]
     acq_ulr_df = datasets[ACQ_COST_ULR_PORTFOLIO_DATASET]
     acq_placing_df = datasets[ACQ_COST_BY_PLACING_BASIS_DATASET]
-    bp_df = datasets[ACQ_COST_BY_BROKER_PLACING_BASIS_DATASET]
-    broker_df = datasets[ACQ_COST_BY_BROKER_DATASET]
     country_acq_df = datasets[ACQ_COST_BY_COUNTRY_DATASET]
     risk_acq_df = datasets[ACQ_COST_BY_RISK_CODE_DATASET]
     placing_lr_df = datasets[PLACING_BASIS_LR_DATASET]
     risk_ulr_df = datasets[RISK_CODE_ULR_DATASET]
     segment_risk_df = datasets[SEGMENT_RISK_CODE_ULR_DATASET]
 
-    if portfolio_df.empty and acq_ulr_df.empty and acq_placing_df.empty and bp_df.empty:
+    if portfolio_df.empty and acq_ulr_df.empty and acq_placing_df.empty:
         st.error("No acquisition-cost datasets are available. The executive dashboard cannot render.")
         return
 
@@ -1414,7 +1265,7 @@ def render_executive_insights_page():
     if selected_default_period is None:
         selected_default_period = latest_period(acq_ulr_df)
 
-    period_options = _period_options(portfolio_df, acq_ulr_df, acq_placing_df, bp_df, risk_acq_df)
+    period_options = _period_options(portfolio_df, acq_ulr_df, acq_placing_df, risk_acq_df)
     if not period_options:
         st.error("No usable ACCOUNTING_PERIOD values were found.")
         return
@@ -1423,8 +1274,6 @@ def render_executive_insights_page():
     st.sidebar.header("Executive insight filters")
     reserving_segment_options = _reserving_segment_options(
         acq_placing_df,
-        bp_df,
-        broker_df,
         risk_acq_df,
         risk_ulr_df,
         segment_risk_df,
@@ -1442,8 +1291,6 @@ def render_executive_insights_page():
             selected_reserving_segment = None
 
     filtered_acq_placing_df = _filter_reserving_segment(acq_placing_df, selected_reserving_segment)
-    filtered_bp_df = _filter_reserving_segment(bp_df, selected_reserving_segment)
-    filtered_broker_df = _filter_reserving_segment(broker_df, selected_reserving_segment)
     filtered_risk_acq_df = _filter_reserving_segment(risk_acq_df, selected_reserving_segment)
     filtered_risk_ulr_df = _filter_reserving_segment(risk_ulr_df, selected_reserving_segment)
     filtered_segment_risk_df = _filter_reserving_segment(segment_risk_df, selected_reserving_segment)
@@ -1453,7 +1300,6 @@ def render_executive_insights_page():
     if selected_reserving_segment:
         period_options = _period_options(
             filtered_acq_placing_df,
-            filtered_bp_df,
             filtered_risk_acq_df,
             filtered_segment_risk_df,
             filtered_placing_lr_df,
@@ -1477,20 +1323,6 @@ def render_executive_insights_page():
         format_func=lambda col: ULR_LABELS.get(col, col),
         key="executive_insights_ulr_type",
     )
-    portfolio_trend_view = st.sidebar.radio(
-        "Portfolio trend view",
-        options=["Absolute values", "Indexed movement"],
-        index=0,
-        key="executive_insights_portfolio_trend_view",
-    )
-    top_n = st.sidebar.slider(
-        "Top N broker x placing-basis pockets",
-        min_value=5,
-        max_value=25,
-        value=10,
-        step=1,
-        key="executive_insights_top_n",
-    )
     include_unmapped = st.sidebar.checkbox(
         "Include UNMAPPED risk code in tables",
         value=False,
@@ -1499,7 +1331,6 @@ def render_executive_insights_page():
 
     action_queue = build_executive_action_queue(
         acq_placing_df=filtered_acq_placing_df,
-        bp_df=filtered_bp_df,
         country_acq_df=filtered_country_acq_df,
         risk_acq_df=filtered_risk_acq_df,
         placing_lr_df=filtered_placing_lr_df,
@@ -1515,7 +1346,6 @@ def render_executive_insights_page():
         _render_kpi_row(
             acq_ulr_df,
             filtered_acq_placing_df,
-            filtered_bp_df,
             action_queue,
             selected_period,
             selected_ulr_col,
@@ -1523,7 +1353,7 @@ def render_executive_insights_page():
 
     with st.container():
         st.subheader("Portfolio Health Trend")
-        trend_fig = plot_portfolio_health_trend(acq_ulr_df, selected_ulr_col, portfolio_trend_view)
+        trend_fig = plot_portfolio_health_trend(acq_ulr_df, selected_ulr_col)
         if trend_fig is not None:
             if isinstance(trend_fig, (list, tuple)):
                 for fig in trend_fig:
@@ -1548,46 +1378,6 @@ def render_executive_insights_page():
         if matrix_fig is not None:
             st.plotly_chart(matrix_fig, use_container_width=True)
             _render_priority_matrix_summary(matrix_fig)
-        st.caption(
-            "Shows whether each material risk-code/reserving-segment pocket is controlled, "
-            "a commercial cost review, an underwriting review, or a priority review."
-        )
-
-    with st.container():
-        st.subheader("Broker x Placing Basis Cost Pockets")
-        heatmap_fig = plot_broker_placing_basis_heatmap(filtered_bp_df, selected_period, top_n=top_n)
-        if heatmap_fig is not None:
-            st.plotly_chart(heatmap_fig, use_container_width=True)
-        else:
-            st.warning("Broker x placing-basis heatmap cannot render because required acquisition-cost columns are missing.")
-        st.caption("Shows the most actionable broker-placement cost pockets for the selected accounting period.")
-
-    with st.container():
-        st.subheader("Risk Code x Reserving Segment Hotspots")
-        hotspot_fig = plot_risk_code_segment_hotspot_matrix(
-            filtered_segment_risk_df,
-            selected_period,
-            selected_ulr_col,
-            include_unmapped=include_unmapped,
-        )
-        if hotspot_fig is not None:
-            st.plotly_chart(hotspot_fig, use_container_width=True)
-        elif not filtered_segment_risk_df.empty:
-            st.warning("Risk code x reserving segment hotspot matrix cannot render for the selected filters.")
-        st.caption("Shows technical ULR hotspots that may need underwriting review.")
-
-    st.subheader("Executive Action Queue")
-    st.dataframe(_format_action_queue_for_display(action_queue), use_container_width=True, hide_index=True)
-
-    st.info(
-        "Executive readout: portfolio acquisition-cost ratio should be assessed for stability over time; "
-        "cost pressure is diagnostic rather than assumed to be broad across the whole portfolio. "
-        "Current acquisition-cost pressure is expected to concentrate in Proportional Treaty, Binder, "
-        "and broker-placement pockets where spend and ratio are both material. Risk-code views can highlight "
-        "TR and other high-ratio codes for underwriting context. Country and risk-code mapping outputs should "
-        "remain caveated where Unknown country or UNMAPPED risk code is material. ULR correlation is diagnostic "
-        "only and is not proof of causation."
-    )
 
 
 def _prepare_dataset(df):
@@ -1680,7 +1470,7 @@ def _default_period_index(period_options, selected_default_period):
     return len(period_options) - 1
 
 
-def _render_kpi_row(acq_ulr_df, acq_placing_df, bp_df, action_queue, selected_period, selected_ulr_col):
+def _render_kpi_row(acq_ulr_df, acq_placing_df, action_queue, selected_period, selected_ulr_col):
     portfolio_period = filter_latest_period(acq_ulr_df, selected_period)
     if portfolio_period.empty:
         portfolio_period = filter_latest_period(acq_placing_df, selected_period)
@@ -1695,7 +1485,7 @@ def _render_kpi_row(acq_ulr_df, acq_placing_df, bp_df, action_queue, selected_pe
     else:
         selected_ulr = np.nan
 
-    priority_pocket = _highest_priority_pocket(action_queue, bp_df, selected_period)
+    priority_pocket = _highest_priority_queue_item(action_queue) or "n/a"
 
     kpi_cols = st.columns(5)
     kpi_cols[0].metric("Total premium", money_format(premium))
@@ -1712,27 +1502,6 @@ def _sum_first_available(df, columns):
     if not col:
         return np.nan
     return pd.to_numeric(df[col], errors="coerce").sum()
-
-
-def _highest_priority_pocket(action_queue, bp_df, selected_period):
-    queue_item = _highest_priority_queue_item(action_queue)
-    if queue_item:
-        return queue_item
-
-    if bp_df is None or bp_df.empty:
-        return "n/a"
-    period_df = filter_latest_period(bp_df, selected_period)
-    required = [BROKER_GROUP_COLUMN, PLACING_BASIS_COLUMN, GROSS_ACQ_COST_SPEND, ACQ_COST_RATIO]
-    if period_df.empty or not _has_columns(period_df, required):
-        return "n/a"
-    period_df = period_df.copy()
-    period_df[GROSS_ACQ_COST_SPEND] = pd.to_numeric(period_df[GROSS_ACQ_COST_SPEND], errors="coerce")
-    period_df[ACQ_COST_RATIO] = pd.to_numeric(period_df[ACQ_COST_RATIO], errors="coerce")
-    period_df = period_df.sort_values([ACQ_COST_RATIO, GROSS_ACQ_COST_SPEND], ascending=False)
-    if period_df.empty:
-        return "n/a"
-    row = period_df.iloc[0]
-    return f"{row[BROKER_GROUP_COLUMN]} / {row[PLACING_BASIS_COLUMN]}"
 
 
 def _highest_priority_queue_item(action_queue):
@@ -1836,45 +1605,6 @@ def _placing_basis_ulr_lookup(placing_lr_df, selected_period, selected_ulr_col):
         return {}
 
     return _weighted_lookup_by_group(period_df, placing_col, selected_ulr_col, premium_col)
-
-
-def _broker_placing_basis_watchlist(bp_df, selected_period, material_threshold):
-    period_df = filter_latest_period(bp_df, selected_period)
-    required = [BROKER_GROUP_COLUMN, PLACING_BASIS_COLUMN, GROSS_WRITTEN_PREMIUM, GROSS_ACQ_COST_SPEND]
-    if period_df.empty or not _has_columns(period_df, required):
-        return []
-
-    grouped = (
-        period_df.groupby([BROKER_GROUP_COLUMN, PLACING_BASIS_COLUMN], dropna=False)
-        .agg(
-            premium=(GROSS_WRITTEN_PREMIUM, "sum"),
-            acq_cost_spend=(GROSS_ACQ_COST_SPEND, "sum"),
-        )
-        .reset_index()
-    )
-    grouped[ACQ_COST_RATIO] = grouped["acq_cost_spend"] / grouped["premium"].replace({0: np.nan})
-    candidates = grouped[
-        (grouped["premium"] >= material_threshold)
-        & (grouped[ACQ_COST_RATIO] >= HIGH_ACQ_COST_RATIO)
-    ].sort_values("acq_cost_spend", ascending=False)
-
-    rows = []
-    for _, row in candidates.head(8).iterrows():
-        item = f"{row[BROKER_GROUP_COLUMN]} / {row[PLACING_BASIS_COLUMN]}"
-        rows.append(
-            _action_row(
-                priority="Priority 2",
-                category="Broker x placing-basis pocket",
-                item=item,
-                premium=row["premium"],
-                acq_cost_spend=row["acq_cost_spend"],
-                acq_cost_ratio=row[ACQ_COST_RATIO],
-                ulr=np.nan,
-                reason="Material broker-placement pocket with elevated acquisition-cost ratio.",
-                recommended_action="Broker-placement review",
-            )
-        )
-    return rows
 
 
 def _risk_code_watchlist(
@@ -2070,32 +1800,6 @@ def _action_row(priority, category, item, premium, acq_cost_spend, acq_cost_rati
         "REASON": reason,
         "RECOMMENDED_ACTION": recommended_action,
     }
-
-
-def _format_action_queue_for_display(action_queue):
-    if action_queue is None or action_queue.empty:
-        return pd.DataFrame(
-            [
-                {
-                    "PRIORITY": "Monitor",
-                    "CATEGORY": "No material watchlist rows",
-                    "ITEM": "Selected period",
-                    "PREMIUM": "n/a",
-                    "ACQ_COST_SPEND": "n/a",
-                    "ACQ_COST_RATIO": "n/a",
-                    "ULR": "n/a",
-                    "REASON": "No rows met the materiality and ratio thresholds.",
-                    "RECOMMENDED_ACTION": "Continue monitoring",
-                }
-            ]
-        )
-
-    display_df = action_queue.copy()
-    display_df["PREMIUM"] = display_df["PREMIUM"].apply(money_format)
-    display_df["ACQ_COST_SPEND"] = display_df["ACQ_COST_SPEND"].apply(money_format)
-    display_df["ACQ_COST_RATIO"] = display_df["ACQ_COST_RATIO"].apply(pct_format)
-    display_df["ULR"] = display_df["ULR"].apply(pct_format)
-    return display_df
 
 
 if __name__ == "__main__":
