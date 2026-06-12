@@ -74,6 +74,9 @@ ULR_ALIAS_COLUMNS = {
 MATERIAL_PREMIUM_SHARE = 0.01
 HIGH_ACQ_COST_RATIO = 0.25
 HIGH_ULR = 0.70
+RISK_CODE_SEGMENT_MIN_WEIGHTED_GWP = 25_000_000
+RISK_CODE_SEGMENT_TOP_GWP_FALLBACK = 30
+RISK_CODE_SEGMENT_LABEL_COUNT = 12
 TOP_RISK_CODES = 15
 TOP_SEGMENTS = 10
 
@@ -721,6 +724,323 @@ def _placing_basis_decision_matrix_frame(acq_period, lr_period, placing_col, lr_
     return matrix_df[matrix_df["premium"] > 0].copy()
 
 
+def plot_risk_code_segment_priority_matrix(
+    segment_risk_df,
+    risk_acq_df,
+    portfolio_df,
+    selected_period,
+    selected_ulr_col,
+    selected_segment,
+    include_unmapped=False,
+):
+    if segment_risk_df is None or segment_risk_df.empty:
+        st.warning("The risk-code/reserving-segment ULR diagnostic dataset is unavailable.")
+        return None
+
+    if risk_acq_df is None or risk_acq_df.empty:
+        st.warning("Acquisition-cost by risk code is unavailable.")
+        return None
+
+    join_keys = [PERIOD_COLUMN, RISK_CODE_COLUMN, RESERVING_SEGMENT_COLUMN]
+    segment_required = join_keys + [WEIGHTED_GWP, selected_ulr_col]
+    acq_required = join_keys + ["WEIGHTED_ACQ_COST_SPEND", ACQ_COST_RATIO]
+    if not _has_columns(segment_risk_df, segment_required):
+        st.warning("The risk-code/reserving-segment ULR diagnostic dataset is unavailable.")
+        return None
+    if not _has_columns(risk_acq_df, acq_required):
+        st.warning("Acquisition-cost by risk code is unavailable.")
+        return None
+
+    segment_period = filter_latest_period(segment_risk_df, selected_period)
+    acq_period = filter_latest_period(risk_acq_df, selected_period)
+    if segment_period.empty:
+        st.warning("The risk-code/reserving-segment ULR diagnostic dataset is unavailable for the selected period.")
+        return None
+    if acq_period.empty:
+        st.warning("Acquisition-cost by risk code is unavailable for the selected period.")
+        return None
+
+    segment_period = _filter_priority_matrix_segment(segment_period, selected_segment)
+    acq_period = _filter_priority_matrix_segment(acq_period, selected_segment)
+    if segment_period.empty or acq_period.empty:
+        return None
+
+    segment_period = _normalise_priority_matrix_keys(segment_period, include_unmapped)
+    acq_period = _normalise_priority_matrix_keys(acq_period, include_unmapped)
+    if segment_period.empty or acq_period.empty:
+        return None
+
+    segment_agg = _aggregate_segment_risk_priority_source(segment_period, selected_ulr_col)
+    acq_agg = _aggregate_risk_acq_priority_source(acq_period)
+    if segment_agg.empty or acq_agg.empty:
+        return None
+
+    matrix_df = segment_agg.merge(acq_agg, on=join_keys, how="inner")
+    if matrix_df.empty:
+        return None
+
+    matrix_df[WEIGHTED_GWP] = pd.to_numeric(matrix_df[WEIGHTED_GWP], errors="coerce")
+    matrix_df["WEIGHTED_ACQ_COST_SPEND"] = pd.to_numeric(matrix_df["WEIGHTED_ACQ_COST_SPEND"], errors="coerce")
+    matrix_df[ACQ_COST_RATIO] = pd.to_numeric(matrix_df[ACQ_COST_RATIO], errors="coerce")
+    matrix_df[selected_ulr_col] = pd.to_numeric(matrix_df[selected_ulr_col], errors="coerce")
+    for col in ULR_COLUMNS:
+        if col in matrix_df.columns:
+            matrix_df[col] = pd.to_numeric(matrix_df[col], errors="coerce")
+        else:
+            matrix_df[col] = np.nan
+
+    matrix_df = matrix_df[
+        (matrix_df[WEIGHTED_GWP] > 0)
+        & matrix_df[selected_ulr_col].notna()
+        & matrix_df[ACQ_COST_RATIO].notna()
+    ].copy()
+    if matrix_df.empty:
+        return None
+
+    top_gwp_index = matrix_df[WEIGHTED_GWP].nlargest(RISK_CODE_SEGMENT_TOP_GWP_FALLBACK).index
+    material_mask = matrix_df[WEIGHTED_GWP] >= RISK_CODE_SEGMENT_MIN_WEIGHTED_GWP
+    matrix_df = matrix_df[material_mask | matrix_df.index.isin(top_gwp_index)].copy()
+    if matrix_df.empty:
+        return None
+
+    portfolio_ratio = _portfolio_acq_cost_ratio(portfolio_df, selected_period)
+    if pd.isna(portfolio_ratio):
+        portfolio_ratio = weighted_average(matrix_df, ACQ_COST_RATIO, WEIGHTED_GWP)
+    if pd.isna(portfolio_ratio):
+        return None
+
+    matrix_df[PERIOD_LABEL_COLUMN] = _selected_period_label(segment_period, selected_period)
+    matrix_df["PRIORITY_CATEGORY"] = np.select(
+        [
+            (matrix_df[selected_ulr_col] >= HIGH_ULR) & (matrix_df[ACQ_COST_RATIO] > portfolio_ratio),
+            (matrix_df[selected_ulr_col] >= HIGH_ULR) & (matrix_df[ACQ_COST_RATIO] <= portfolio_ratio),
+            (matrix_df[selected_ulr_col] < HIGH_ULR) & (matrix_df[ACQ_COST_RATIO] > portfolio_ratio),
+        ],
+        ["Priority review", "Underwriting review", "Commercial cost review"],
+        default="Controlled",
+    )
+
+    priority_order = {
+        "Priority review": 1,
+        "Underwriting review": 2,
+        "Commercial cost review": 3,
+        "Controlled": 4,
+    }
+    matrix_df["_PRIORITY_ORDER"] = matrix_df["PRIORITY_CATEGORY"].map(priority_order)
+    matrix_df = matrix_df.sort_values(
+        ["_PRIORITY_ORDER", WEIGHTED_GWP, selected_ulr_col, ACQ_COST_RATIO],
+        ascending=[True, False, False, False],
+    )
+    label_index = matrix_df.head(RISK_CODE_SEGMENT_LABEL_COUNT).index
+    matrix_df["BUBBLE_LABEL"] = ""
+    matrix_df.loc[label_index, "BUBBLE_LABEL"] = (
+        matrix_df.loc[label_index, RISK_CODE_COLUMN].astype(str)
+        + " / "
+        + matrix_df.loc[label_index, RESERVING_SEGMENT_COLUMN].astype(str)
+    )
+
+    period_label = _selected_period_label(matrix_df, selected_period)
+    title = "Risk Code x Reserving Segment Priority Matrix"
+    if period_label:
+        title += f" - {period_label}"
+
+    fig = go.Figure()
+    color_map = {
+        "Priority review": "#b91c1c",
+        "Underwriting review": "#d97706",
+        "Commercial cost review": "#2563eb",
+        "Controlled": "#047857",
+    }
+    category_order = ["Priority review", "Underwriting review", "Commercial cost review", "Controlled"]
+    max_gwp = matrix_df[WEIGHTED_GWP].max()
+    sizeref = 2.0 * max_gwp / (58.0**2) if pd.notna(max_gwp) and max_gwp > 0 else 1
+    hover_cols = [
+        PERIOD_LABEL_COLUMN,
+        RESERVING_SEGMENT_COLUMN,
+        RISK_CODE_COLUMN,
+        WEIGHTED_GWP,
+        "WEIGHTED_ACQ_COST_SPEND",
+        ACQ_COST_RATIO,
+        WEIGHTED_GW_ULR,
+        WEIGHTED_GE_ULR,
+        WEIGHTED_NW_ULR,
+        WEIGHTED_NE_ULR,
+    ]
+
+    for category in category_order:
+        category_df = matrix_df[matrix_df["PRIORITY_CATEGORY"] == category]
+        if category_df.empty:
+            continue
+        customdata = category_df[hover_cols].to_numpy()
+        fig.add_trace(
+            go.Scatter(
+                x=category_df[selected_ulr_col],
+                y=category_df[ACQ_COST_RATIO],
+                mode="markers+text",
+                name=category,
+                text=category_df["BUBBLE_LABEL"],
+                textposition="top center",
+                textfont=dict(size=11, color=PAGE_TEXT_COLOR),
+                marker=dict(
+                    size=category_df[WEIGHTED_GWP],
+                    sizemode="area",
+                    sizeref=sizeref,
+                    sizemin=8,
+                    color=color_map[category],
+                    opacity=0.72,
+                    line=dict(width=1, color="white"),
+                ),
+                customdata=customdata,
+                hovertemplate=(
+                    "Accounting period=%{customdata[0]}<br>"
+                    "Reserving segment=%{customdata[1]}<br>"
+                    "Final risk code=%{customdata[2]}<br>"
+                    "Weighted GWP=%{customdata[3]:$,.0f}<br>"
+                    "Acq-cost spend=%{customdata[4]:$,.0f}<br>"
+                    "Acq-cost ratio=%{customdata[5]:.1%}<br>"
+                    "GW ULR=%{customdata[6]:.1%}<br>"
+                    "GE ULR=%{customdata[7]:.1%}<br>"
+                    "NW ULR=%{customdata[8]:.1%}<br>"
+                    "NE ULR=%{customdata[9]:.1%}<extra></extra>"
+                ),
+            )
+        )
+
+    x_range = _padded_numeric_range(pd.concat([matrix_df[selected_ulr_col], pd.Series([HIGH_ULR])]), floor=0)
+    y_range = _padded_numeric_range(pd.concat([matrix_df[ACQ_COST_RATIO], pd.Series([portfolio_ratio])]), floor=0)
+    fig.add_vline(x=HIGH_ULR, line_dash="dash", annotation_text="70% ULR", annotation_position="top")
+    fig.add_hline(
+        y=portfolio_ratio,
+        line_dash="dash",
+        annotation_text="Portfolio acq-cost ratio",
+        annotation_position="right",
+    )
+    _add_priority_matrix_quadrant_labels(fig, x_range, y_range, portfolio_ratio)
+
+    fig.update_layout(
+        title=title,
+        xaxis_title=ULR_LABELS.get(selected_ulr_col, selected_ulr_col),
+        yaxis_title="Acquisition-cost ratio",
+    )
+    fig.update_xaxes(tickformat=".0%", range=x_range)
+    fig.update_yaxes(tickformat=".0%", range=y_range)
+    _apply_light_chart_style(fig, height=720, margin=dict(l=90, r=90, t=105, b=110))
+    return fig
+
+
+def _filter_priority_matrix_segment(df, selected_segment):
+    if (
+        df is None
+        or df.empty
+        or not selected_segment
+        or selected_segment == ALL_RESERVING_SEGMENTS
+        or RESERVING_SEGMENT_COLUMN not in df.columns
+    ):
+        return pd.DataFrame() if df is None else df.copy()
+
+    segment_values = df[RESERVING_SEGMENT_COLUMN].astype("string").str.strip()
+    return df[segment_values == str(selected_segment).strip()].copy()
+
+
+def _normalise_priority_matrix_keys(df, include_unmapped):
+    normalised = df.copy()
+    normalised[RISK_CODE_COLUMN] = normalised[RISK_CODE_COLUMN].astype("string").str.strip().str.upper()
+    normalised[RESERVING_SEGMENT_COLUMN] = normalised[RESERVING_SEGMENT_COLUMN].astype("string").str.strip()
+
+    invalid_codes = INVALID_RISK_CODES.copy()
+    if not include_unmapped:
+        invalid_codes = invalid_codes | UNMAPPED_RISK_CODES
+    normalised = normalised[~normalised[RISK_CODE_COLUMN].fillna("").isin(invalid_codes)].copy()
+    normalised = normalised[normalised[RESERVING_SEGMENT_COLUMN].fillna("").ne("")]
+    return normalised
+
+
+def _aggregate_segment_risk_priority_source(segment_period, selected_ulr_col):
+    group_cols = [PERIOD_COLUMN, RISK_CODE_COLUMN, RESERVING_SEGMENT_COLUMN]
+    rows = []
+    for group_values, frame in segment_period.groupby(group_cols, dropna=False):
+        row = dict(zip(group_cols, group_values))
+        row[WEIGHTED_GWP] = pd.to_numeric(frame[WEIGHTED_GWP], errors="coerce").sum()
+        for col in ULR_COLUMNS:
+            if col in frame.columns:
+                row[col] = weighted_average(frame, col, WEIGHTED_GWP)
+        if selected_ulr_col not in row:
+            row[selected_ulr_col] = weighted_average(frame, selected_ulr_col, WEIGHTED_GWP)
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def _aggregate_risk_acq_priority_source(acq_period):
+    group_cols = [PERIOD_COLUMN, RISK_CODE_COLUMN, RESERVING_SEGMENT_COLUMN]
+    rows = []
+    for group_values, frame in acq_period.groupby(group_cols, dropna=False):
+        row = dict(zip(group_cols, group_values))
+        row["WEIGHTED_ACQ_COST_SPEND"] = pd.to_numeric(frame["WEIGHTED_ACQ_COST_SPEND"], errors="coerce").sum()
+        if WEIGHTED_GWP in frame.columns:
+            row[ACQ_COST_RATIO] = weighted_average(frame, ACQ_COST_RATIO, WEIGHTED_GWP)
+        else:
+            row[ACQ_COST_RATIO] = weighted_average(frame, ACQ_COST_RATIO, "WEIGHTED_ACQ_COST_SPEND")
+        if pd.isna(row[ACQ_COST_RATIO]):
+            row[ACQ_COST_RATIO] = pd.to_numeric(frame[ACQ_COST_RATIO], errors="coerce").mean()
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def _portfolio_acq_cost_ratio(portfolio_df, selected_period):
+    period_df = filter_latest_period(portfolio_df, selected_period)
+    if period_df.empty:
+        return np.nan
+
+    if ACQ_COST_RATIO in period_df.columns:
+        premium_col = _first_existing_column(period_df, [TOTAL_PREMIUM, GROSS_WRITTEN_PREMIUM, WEIGHTED_GWP])
+        if premium_col:
+            return weighted_average(period_df, ACQ_COST_RATIO, premium_col)
+        return pd.to_numeric(period_df[ACQ_COST_RATIO], errors="coerce").mean()
+
+    premium = _sum_first_available(period_df, [TOTAL_PREMIUM, GROSS_WRITTEN_PREMIUM, WEIGHTED_GWP])
+    spend = _sum_first_available(period_df, [GROSS_ACQ_COST_SPEND, "WEIGHTED_ACQ_COST_SPEND"])
+    if premium and pd.notna(premium) and pd.notna(spend):
+        return spend / premium
+    return np.nan
+
+
+def _selected_period_label(df, selected_period):
+    if df is not None and not df.empty and PERIOD_LABEL_COLUMN in df.columns:
+        labels = df[PERIOD_LABEL_COLUMN].dropna().astype(str).unique()
+        if len(labels):
+            return labels[0]
+    if selected_period is not None and hasattr(selected_period, "strftime"):
+        return selected_period.strftime("%b %Y")
+    return ""
+
+
+def _add_priority_matrix_quadrant_labels(fig, x_range, y_range, portfolio_ratio):
+    if not x_range or not y_range or pd.isna(portfolio_ratio):
+        return
+
+    x_low = (x_range[0] + min(HIGH_ULR, x_range[1])) / 2
+    x_high = (max(HIGH_ULR, x_range[0]) + x_range[1]) / 2
+    y_low = (y_range[0] + min(portfolio_ratio, y_range[1])) / 2
+    y_high = (max(portfolio_ratio, y_range[0]) + y_range[1]) / 2
+    annotations = [
+        (x_low, y_low, "Controlled"),
+        (x_low, y_high, "Commercial cost review"),
+        (x_high, y_low, "Underwriting review"),
+        (x_high, y_high, "Priority review"),
+    ]
+    for x_value, y_value, label in annotations:
+        fig.add_annotation(
+            x=x_value,
+            y=y_value,
+            text=label,
+            showarrow=False,
+            font=dict(size=13, color=PAGE_TEXT_COLOR),
+            bgcolor="rgba(255,255,255,0.72)",
+            bordercolor="#d1d5db",
+            borderwidth=1,
+        )
+
+
 def plot_broker_placing_basis_heatmap(bp_df, selected_period, top_n=10):
     if bp_df is None or bp_df.empty:
         return None
@@ -1102,16 +1422,22 @@ def render_executive_insights_page():
         st.caption("Shows whether portfolio growth is happening with stable acquisition-cost ratio and stable ULR.")
 
     with st.container():
-        st.subheader("Placing Basis Decision Matrix")
-        matrix_fig = plot_placing_basis_decision_matrix(
-            filtered_acq_placing_df,
-            filtered_placing_lr_df,
+        st.subheader("Risk Code x Reserving Segment Priority Matrix")
+        matrix_fig = plot_risk_code_segment_priority_matrix(
+            filtered_segment_risk_df,
+            filtered_risk_acq_df,
+            portfolio_df,
             selected_period,
             selected_ulr_col,
+            selected_reserving_segment,
+            include_unmapped=include_unmapped,
         )
         if matrix_fig is not None:
             st.plotly_chart(matrix_fig, use_container_width=True)
-        st.caption("Shows whether each placing basis is a cost issue, ULR issue, both, or controlled.")
+        st.caption(
+            "Shows whether each material risk-code/reserving-segment pocket is controlled, "
+            "a commercial cost review, an underwriting review, or a priority review."
+        )
 
     with st.container():
         st.subheader("Broker x Placing Basis Cost Pockets")
