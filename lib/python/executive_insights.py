@@ -356,8 +356,19 @@ def plot_portfolio_health_trend(acq_ulr_df, selected_ulr_col, trend_view="Absolu
 
 
 def _plot_portfolio_health_absolute(chart_df, selected_ulr_col):
-    premium_fig = go.Figure()
-    premium_fig.add_trace(
+    customdata = np.stack(
+        [
+            chart_df[PERIOD_LABEL_COLUMN],
+            chart_df[GROSS_ACQ_COST_SPEND],
+            chart_df[ACQ_COST_RATIO],
+            chart_df[selected_ulr_col],
+            chart_df[TOTAL_PREMIUM],
+        ],
+        axis=-1,
+    )
+
+    fig = go.Figure()
+    fig.add_trace(
         go.Bar(
             x=chart_df[PERIOD_DATE_COLUMN],
             y=chart_df[TOTAL_PREMIUM],
@@ -365,18 +376,11 @@ def _plot_portfolio_health_absolute(chart_df, selected_ulr_col):
             text=[money_format(value) for value in chart_df[TOTAL_PREMIUM]],
             textposition="auto",
             textfont=dict(size=12, color=PAGE_TEXT_COLOR),
-            customdata=np.stack(
-                [
-                    chart_df[PERIOD_LABEL_COLUMN],
-                    chart_df[GROSS_ACQ_COST_SPEND],
-                    chart_df[ACQ_COST_RATIO],
-                    chart_df[selected_ulr_col],
-                ],
-                axis=-1,
-            ),
+            marker=dict(opacity=0.76),
+            customdata=customdata,
             hovertemplate=(
                 "Period=%{customdata[0]}<br>"
-                "Premium=%{y:$,.0f}<br>"
+                "Premium=%{customdata[4]:$,.0f}<br>"
                 "Acq-cost spend=%{customdata[1]:$,.0f}<br>"
                 "Acq-cost ratio=%{customdata[2]:.1%}<br>"
                 f"{ULR_LABELS.get(selected_ulr_col, selected_ulr_col)}=%{{customdata[3]:.1%}}"
@@ -384,81 +388,80 @@ def _plot_portfolio_health_absolute(chart_df, selected_ulr_col):
             ),
         )
     )
-    _apply_light_chart_style(premium_fig, height=420, margin=dict(l=80, r=60, t=80, b=80))
-    premium_fig.update_layout(
-        title="Premium Growth Over Time",
-        xaxis_title="Accounting period",
-        yaxis=dict(title="Total premium"),
-        showlegend=False,
-        bargap=0.25,
-    )
-
-    ratio_fig = go.Figure()
-    ratio_customdata = np.stack(
-        [
-            chart_df[PERIOD_LABEL_COLUMN],
-            chart_df[ACQ_COST_RATIO],
-            chart_df[selected_ulr_col],
-            chart_df[GROSS_ACQ_COST_SPEND],
-            chart_df[TOTAL_PREMIUM],
-        ],
-        axis=-1,
-    )
-    ratio_fig.add_trace(
+    fig.add_trace(
         go.Scatter(
             x=chart_df[PERIOD_DATE_COLUMN],
             y=chart_df[ACQ_COST_RATIO],
             name="Acquisition-cost ratio",
             mode="lines+markers",
-            customdata=ratio_customdata,
+            yaxis="y2",
+            customdata=customdata,
             hovertemplate=(
                 "Period=%{customdata[0]}<br>"
-                "Acq-cost ratio=%{customdata[1]:.1%}<br>"
-                f"{ULR_LABELS.get(selected_ulr_col, selected_ulr_col)}=%{{customdata[2]:.1%}}<br>"
-                "Acq-cost spend=%{customdata[3]:$,.0f}<br>"
-                "Premium=%{customdata[4]:$,.0f}<extra></extra>"
+                "Premium=%{customdata[4]:$,.0f}<br>"
+                "Acq-cost spend=%{customdata[1]:$,.0f}<br>"
+                "Acq-cost ratio=%{customdata[2]:.1%}<br>"
+                f"{ULR_LABELS.get(selected_ulr_col, selected_ulr_col)}=%{{customdata[3]:.1%}}"
+                "<extra></extra>"
             ),
         )
     )
-    ratio_fig.add_trace(
+    fig.add_trace(
         go.Scatter(
             x=chart_df[PERIOD_DATE_COLUMN],
             y=chart_df[selected_ulr_col],
             name=ULR_LABELS.get(selected_ulr_col, selected_ulr_col),
             mode="lines+markers",
-            yaxis="y2",
-            customdata=ratio_customdata,
+            yaxis="y3",
+            customdata=customdata,
             hovertemplate=(
                 "Period=%{customdata[0]}<br>"
-                "Acq-cost ratio=%{customdata[1]:.1%}<br>"
-                f"{ULR_LABELS.get(selected_ulr_col, selected_ulr_col)}=%{{customdata[2]:.1%}}<br>"
-                "Acq-cost spend=%{customdata[3]:$,.0f}<br>"
-                "Premium=%{customdata[4]:$,.0f}<extra></extra>"
+                "Premium=%{customdata[4]:$,.0f}<br>"
+                "Acq-cost spend=%{customdata[1]:$,.0f}<br>"
+                "Acq-cost ratio=%{customdata[2]:.1%}<br>"
+                f"{ULR_LABELS.get(selected_ulr_col, selected_ulr_col)}=%{{customdata[3]:.1%}}"
+                "<extra></extra>"
             ),
         )
     )
-    _apply_light_chart_style(ratio_fig, height=470, margin=dict(l=90, r=100, t=85, b=85))
-    ratio_fig.update_layout(
-        title="Acquisition-Cost Ratio vs Selected ULR",
+    _apply_light_chart_style(fig, height=620, margin=dict(l=95, r=105, t=95, b=95))
+    fig.update_layout(
+        title="Portfolio Health Trend - Absolute Values",
         xaxis_title="Accounting period",
         yaxis=dict(
-            title="Acquisition-cost ratio",
-            range=_padded_numeric_range(chart_df[ACQ_COST_RATIO], floor=0),
-            tickformat=".0%",
+            title="",
+            range=[0, chart_df[TOTAL_PREMIUM].max() * 1.15],
+            showticklabels=False,
+            showgrid=False,
+            zeroline=False,
+            visible=False,
         ),
         yaxis2=dict(
+            title="Acquisition-cost ratio",
+            overlaying="y",
+            side="left",
+            range=_padded_numeric_range(chart_df[ACQ_COST_RATIO]),
+            tickformat=".0%",
+            tickfont=dict(size=13, color=PAGE_TEXT_COLOR),
+            title_font=dict(size=15, color=PAGE_TEXT_COLOR),
+            showgrid=True,
+            gridcolor=GRID_COLOR,
+            zeroline=False,
+        ),
+        yaxis3=dict(
             title=ULR_LABELS.get(selected_ulr_col, selected_ulr_col),
             overlaying="y",
             side="right",
-            range=_padded_numeric_range(chart_df[selected_ulr_col], floor=0),
+            range=_padded_numeric_range(chart_df[selected_ulr_col]),
             tickformat=".0%",
             tickfont=dict(size=13, color=PAGE_TEXT_COLOR),
             title_font=dict(size=15, color=PAGE_TEXT_COLOR),
             showgrid=False,
             zeroline=False,
         ),
+        bargap=0.25,
     )
-    return [premium_fig, ratio_fig]
+    return fig
 
 
 def _plot_portfolio_health_indexed(chart_df, selected_ulr_col):
