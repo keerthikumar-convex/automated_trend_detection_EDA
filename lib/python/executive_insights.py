@@ -79,6 +79,13 @@ TOP_SEGMENTS = 10
 
 INVALID_RISK_CODES = {"", "NAN", "NONE", "NULL", "UNKNOWN"}
 UNMAPPED_RISK_CODES = {"UNMAPPED", "NO RISK CODE", "NO CODE", "NOT AVAILABLE"}
+ALL_RESERVING_SEGMENTS = "All reserving segments"
+
+CHART_TEMPLATE = "plotly_white"
+PAGE_TEXT_COLOR = "#111827"
+PLOT_BACKGROUND = "#f8fafc"
+PAPER_BACKGROUND = "white"
+GRID_COLOR = "#e5e7eb"
 
 
 def load_dataset_safe(dataset_name):
@@ -203,6 +210,133 @@ def filter_latest_period(df, period):
     return df[df[PERIOD_DATE_COLUMN] == period].copy()
 
 
+def _apply_page_style():
+    st.markdown(
+        """
+        <style>
+        .stApp {
+            background: #ffffff;
+            color: #111827;
+        }
+        .stApp header {
+            background: #ffffff;
+        }
+        section[data-testid="stSidebar"] {
+            background: #f8fafc;
+            border-right: 1px solid #e5e7eb;
+        }
+        h1, h2, h3, h4, h5, h6, p, span, label, div {
+            color: #111827;
+        }
+        section[data-testid="stSidebar"] h1,
+        section[data-testid="stSidebar"] h2,
+        section[data-testid="stSidebar"] h3,
+        section[data-testid="stSidebar"] label,
+        section[data-testid="stSidebar"] p {
+            color: #111827 !important;
+        }
+        section[data-testid="stSidebar"] div[data-baseweb="select"] > div,
+        section[data-testid="stSidebar"] div[data-baseweb="input"] > div {
+            background: #ffffff;
+            color: #111827;
+            border-color: #d1d5db;
+        }
+        section[data-testid="stSidebar"] div[data-baseweb="select"] span {
+            color: inherit;
+        }
+        div[data-baseweb="popover"],
+        div[data-baseweb="popover"] > div,
+        div[data-baseweb="menu"],
+        div[data-baseweb="menu"] > div,
+        ul[role="listbox"],
+        div[role="listbox"] {
+            background: #ffffff !important;
+            color: #111827 !important;
+            border: 1px solid #d1d5db !important;
+        }
+        div[data-baseweb="popover"] *,
+        div[data-baseweb="menu"] *,
+        ul[role="listbox"] * {
+            color: #111827 !important;
+        }
+        ul[role="listbox"] li,
+        div[role="option"],
+        li[role="option"] {
+            background: #ffffff !important;
+            color: #111827 !important;
+        }
+        ul[role="listbox"] li:hover,
+        div[role="option"]:hover,
+        li[role="option"]:hover {
+            background: #e5e7eb !important;
+            color: #111827 !important;
+        }
+        div[data-baseweb="select"] svg,
+        div[data-baseweb="popover"] svg {
+            fill: #111827 !important;
+            color: #111827 !important;
+        }
+        div[data-testid="stMetric"] {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
+            padding: 14px 16px;
+        }
+        div[data-testid="stMetric"] label,
+        div[data-testid="stMetric"] div {
+            color: #111827 !important;
+        }
+        div[data-testid="stCaptionContainer"] {
+            color: #374151;
+        }
+        .stAlert {
+            background: #eff6ff;
+            color: #111827;
+            border: 1px solid #bfdbfe;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _apply_light_chart_style(fig, height=650, margin=None, legend_orientation="h"):
+    margin = margin or dict(l=80, r=80, t=95, b=95)
+    fig.update_layout(
+        template=CHART_TEMPLATE,
+        autosize=True,
+        height=height,
+        font=dict(color=PAGE_TEXT_COLOR, size=13),
+        plot_bgcolor=PLOT_BACKGROUND,
+        paper_bgcolor=PAPER_BACKGROUND,
+        margin=margin,
+        legend=dict(
+            orientation=legend_orientation,
+            yanchor="bottom",
+            y=1.02,
+            xanchor="left",
+            x=0,
+            font=dict(size=13, color=PAGE_TEXT_COLOR),
+            bgcolor="rgba(255,255,255,0.85)",
+        ),
+    )
+    fig.update_xaxes(
+        showgrid=True,
+        gridcolor=GRID_COLOR,
+        tickfont=dict(size=13, color=PAGE_TEXT_COLOR),
+        title_font=dict(size=15, color=PAGE_TEXT_COLOR),
+        zeroline=False,
+    )
+    fig.update_yaxes(
+        showgrid=True,
+        gridcolor=GRID_COLOR,
+        tickfont=dict(size=13, color=PAGE_TEXT_COLOR),
+        title_font=dict(size=15, color=PAGE_TEXT_COLOR),
+        zeroline=False,
+    )
+    return fig
+
+
 def plot_portfolio_health_trend(acq_ulr_df, selected_ulr_col):
     required = [PERIOD_DATE_COLUMN, PERIOD_LABEL_COLUMN, TOTAL_PREMIUM, GROSS_ACQ_COST_SPEND, ACQ_COST_RATIO]
     if acq_ulr_df is None or acq_ulr_df.empty or not _has_columns(acq_ulr_df, required):
@@ -265,10 +399,19 @@ def plot_portfolio_health_trend(acq_ulr_df, selected_ulr_col):
         title="Portfolio Health Trend",
         xaxis_title="Accounting period",
         yaxis=dict(title="Premium"),
-        yaxis2=dict(title="Ratio / ULR", overlaying="y", side="right", tickformat=".0%"),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+        yaxis2=dict(
+            title="Ratio / ULR",
+            overlaying="y",
+            side="right",
+            tickformat=".0%",
+            tickfont=dict(size=13, color=PAGE_TEXT_COLOR),
+            title_font=dict(size=15, color=PAGE_TEXT_COLOR),
+            showgrid=False,
+            zeroline=False,
+        ),
         bargap=0.25,
     )
+    _apply_light_chart_style(fig, height=620)
     return fig
 
 
@@ -288,48 +431,61 @@ def plot_placing_basis_decision_matrix(acq_placing_df, placing_lr_df, selected_p
     if acq_period.empty or lr_period.empty:
         return None
 
-    placing_col = _first_existing_column(acq_period, [PLACING_BASIS_COLUMN, "PLACING_BASIS", "PLACING_BASIS_GROUP"])
-    lr_placing_col = _first_existing_column(lr_period, [PLACING_BASIS_COLUMN, "PLACING_BASIS", "PLACING_BASIS_GROUP"])
-    if not placing_col or not lr_placing_col or selected_ulr_col not in lr_period.columns:
+    placing_col = _first_existing_column(acq_placing_df, [PLACING_BASIS_COLUMN, "PLACING_BASIS", "PLACING_BASIS_GROUP"])
+    lr_placing_col = _first_existing_column(placing_lr_df, [PLACING_BASIS_COLUMN, "PLACING_BASIS", "PLACING_BASIS_GROUP"])
+    if not placing_col or not lr_placing_col or selected_ulr_col not in placing_lr_df.columns:
         return None
 
+    selected_frame = _placing_basis_decision_matrix_frame(
+        acq_period,
+        lr_period,
+        placing_col,
+        lr_placing_col,
+        selected_ulr_col,
+    )
+    if selected_frame.empty:
+        return None
+
+    matrix_frames = []
+    for period, label in _period_options(acq_placing_df, placing_lr_df):
+        acq_frame = filter_latest_period(acq_placing_df, period)
+        lr_frame = filter_latest_period(placing_lr_df, period)
+        frame_df = _placing_basis_decision_matrix_frame(
+            acq_frame,
+            lr_frame,
+            placing_col,
+            lr_placing_col,
+            selected_ulr_col,
+        )
+        if frame_df.empty:
+            continue
+        frame_df[PERIOD_DATE_COLUMN] = period
+        frame_df[PERIOD_LABEL_COLUMN] = label
+        matrix_frames.append(frame_df)
+
+    if matrix_frames:
+        matrix_df = pd.concat(matrix_frames, ignore_index=True)
+    else:
+        matrix_df = selected_frame.copy()
+        matrix_df[PERIOD_DATE_COLUMN] = selected_period
+        matrix_df[PERIOD_LABEL_COLUMN] = selected_period.strftime("%b %Y") if selected_period is not None else ""
+
+    period_labels = [label for _, label in _period_options(acq_placing_df, placing_lr_df)]
+    selected_label = selected_period.strftime("%b %Y") if selected_period is not None else ""
+    selected_display_df = matrix_df[matrix_df[PERIOD_DATE_COLUMN] == selected_period]
+    if selected_display_df.empty:
+        selected_display_df = selected_frame
+    portfolio_ratio = selected_display_df["acq_cost_spend"].sum() / selected_display_df["premium"].sum()
+
+    animation_frame = PERIOD_LABEL_COLUMN if matrix_df[PERIOD_LABEL_COLUMN].nunique() > 1 else None
     acq_grouped = (
-        acq_period.groupby(placing_col, dropna=False)
-        .agg(
-            premium=(GROSS_WRITTEN_PREMIUM, "sum"),
-            acq_cost_spend=(GROSS_ACQ_COST_SPEND, "sum"),
-        )
-        .reset_index()
-        .rename(columns={placing_col: PLACING_BASIS_COLUMN})
+        matrix_df.groupby(PLACING_BASIS_COLUMN, dropna=False)["premium"]
+        .sum()
+        .sort_values(ascending=False)
+        .head(12)
+        .index
     )
-    acq_grouped[ACQ_COST_RATIO] = acq_grouped["acq_cost_spend"] / acq_grouped["premium"].replace({0: np.nan})
-
-    lr_premium_col = _first_existing_column(lr_period, [TOTAL_PREMIUM, GROSS_WRITTEN_PREMIUM, WEIGHTED_GWP])
-    lr_grouped = (
-        lr_period.groupby(lr_placing_col, dropna=False)
-        .apply(
-            lambda frame: pd.Series(
-                {
-                    "lr_premium": pd.to_numeric(frame[lr_premium_col], errors="coerce").sum()
-                    if lr_premium_col
-                    else np.nan,
-                    selected_ulr_col: weighted_average(frame, selected_ulr_col, lr_premium_col)
-                    if lr_premium_col
-                    else pd.to_numeric(frame[selected_ulr_col], errors="coerce").mean(),
-                }
-            )
-        )
-        .reset_index()
-        .rename(columns={lr_placing_col: PLACING_BASIS_COLUMN})
-    )
-
-    matrix_df = acq_grouped.merge(lr_grouped, on=PLACING_BASIS_COLUMN, how="left")
-    matrix_df = matrix_df.dropna(subset=[ACQ_COST_RATIO, selected_ulr_col, "premium"])
-    matrix_df = matrix_df[matrix_df["premium"] > 0].copy()
-    if matrix_df.empty:
-        return None
-
-    portfolio_ratio = matrix_df["acq_cost_spend"].sum() / matrix_df["premium"].sum()
+    matrix_df = matrix_df[matrix_df[PLACING_BASIS_COLUMN].isin(acq_grouped)].copy()
     fig = px.scatter(
         matrix_df,
         x=selected_ulr_col,
@@ -337,6 +493,8 @@ def plot_placing_basis_decision_matrix(acq_placing_df, placing_lr_df, selected_p
         size="premium",
         color="acq_cost_spend",
         text=PLACING_BASIS_COLUMN,
+        animation_frame=animation_frame,
+        category_orders={PERIOD_LABEL_COLUMN: period_labels},
         hover_data={
             PLACING_BASIS_COLUMN: True,
             "premium": ":$,.0f",
@@ -351,9 +509,12 @@ def plot_placing_basis_decision_matrix(acq_placing_df, placing_lr_df, selected_p
             "acq_cost_spend": "Acq-cost spend",
             PLACING_BASIS_COLUMN: "Placing basis",
         },
-        title="Placing Basis ULR vs Acquisition-Cost Decision Matrix",
+        title=(
+            "Placing Basis ULR vs Acquisition-Cost Decision Matrix"
+            + (f" - {selected_label}" if selected_label else "")
+        ),
     )
-    fig.update_traces(textposition="top center")
+    fig.update_traces(textposition="top center", textfont=dict(size=12, color=PAGE_TEXT_COLOR))
     fig.add_vline(x=HIGH_ULR, line_dash="dash", annotation_text="70% ULR", annotation_position="top")
     fig.add_hline(
         y=portfolio_ratio,
@@ -377,7 +538,47 @@ def plot_placing_basis_decision_matrix(acq_placing_df, placing_lr_df, selected_p
     )
     fig.update_xaxes(tickformat=".0%")
     fig.update_yaxes(tickformat=".0%")
+    _apply_light_chart_style(fig, height=720, margin=dict(l=90, r=90, t=105, b=110))
     return fig
+
+
+def _placing_basis_decision_matrix_frame(acq_period, lr_period, placing_col, lr_placing_col, selected_ulr_col):
+    if acq_period.empty or lr_period.empty:
+        return pd.DataFrame()
+
+    required = [placing_col, GROSS_WRITTEN_PREMIUM, GROSS_ACQ_COST_SPEND]
+    if not _has_columns(acq_period, required):
+        return pd.DataFrame()
+
+    acq_grouped = (
+        acq_period.groupby(placing_col, dropna=False)
+        .agg(
+            premium=(GROSS_WRITTEN_PREMIUM, "sum"),
+            acq_cost_spend=(GROSS_ACQ_COST_SPEND, "sum"),
+        )
+        .reset_index()
+        .rename(columns={placing_col: PLACING_BASIS_COLUMN})
+    )
+    acq_grouped[ACQ_COST_RATIO] = acq_grouped["acq_cost_spend"] / acq_grouped["premium"].replace({0: np.nan})
+
+    lr_premium_col = _first_existing_column(lr_period, [TOTAL_PREMIUM, GROSS_WRITTEN_PREMIUM, WEIGHTED_GWP])
+    if not lr_premium_col or selected_ulr_col not in lr_period.columns:
+        return pd.DataFrame()
+
+    lr_rows = []
+    for placing_basis, frame in lr_period.groupby(lr_placing_col, dropna=False):
+        lr_rows.append(
+            {
+                PLACING_BASIS_COLUMN: placing_basis,
+                "lr_premium": pd.to_numeric(frame[lr_premium_col], errors="coerce").sum(),
+                selected_ulr_col: weighted_average(frame, selected_ulr_col, lr_premium_col),
+            }
+        )
+    lr_grouped = pd.DataFrame(lr_rows)
+
+    matrix_df = acq_grouped.merge(lr_grouped, on=PLACING_BASIS_COLUMN, how="left")
+    matrix_df = matrix_df.dropna(subset=[ACQ_COST_RATIO, selected_ulr_col, "premium"])
+    return matrix_df[matrix_df["premium"] > 0].copy()
 
 
 def plot_broker_placing_basis_heatmap(bp_df, selected_period, top_n=10):
@@ -454,8 +655,13 @@ def plot_broker_placing_basis_heatmap(bp_df, selected_period, top_n=10):
         title="Broker x Placing Basis Cost Heatmap",
         xaxis_title="Placing basis",
         yaxis_title="Broker group",
-        height=max(480, 90 + 34 * len(ratio_pivot.index)),
     )
+    _apply_light_chart_style(
+        fig,
+        height=max(560, 120 + 38 * len(ratio_pivot.index)),
+        margin=dict(l=150, r=90, t=95, b=150),
+    )
+    fig.update_xaxes(tickangle=30)
     return fig
 
 
@@ -504,7 +710,12 @@ def plot_risk_code_segment_hotspot_matrix(segment_risk_df, selected_period, sele
         },
         title="Risk Code x Reserving Segment ULR Hotspot Matrix",
     )
-    fig.update_layout(height=max(560, 140 + 30 * plot_df[RISK_CODE_COLUMN].nunique()))
+    _apply_light_chart_style(
+        fig,
+        height=max(620, 160 + 32 * plot_df[RISK_CODE_COLUMN].nunique()),
+        margin=dict(l=120, r=90, t=95, b=140),
+    )
+    fig.update_xaxes(tickangle=25)
     return fig
 
 
@@ -590,6 +801,8 @@ def build_executive_action_queue(
 
 
 def render_executive_insights_page():
+    _apply_page_style()
+
     st.title("Executive Insights")
     st.caption(
         "Portfolio premium, acquisition-cost pressure, ULR diagnostics, placing-basis pockets, "
@@ -613,6 +826,7 @@ def render_executive_insights_page():
     acq_ulr_df = datasets[ACQ_COST_ULR_PORTFOLIO_DATASET]
     acq_placing_df = datasets[ACQ_COST_BY_PLACING_BASIS_DATASET]
     bp_df = datasets[ACQ_COST_BY_BROKER_PLACING_BASIS_DATASET]
+    broker_df = datasets[ACQ_COST_BY_BROKER_DATASET]
     country_acq_df = datasets[ACQ_COST_BY_COUNTRY_DATASET]
     risk_acq_df = datasets[ACQ_COST_BY_RISK_CODE_DATASET]
     placing_lr_df = datasets[PLACING_BASIS_LR_DATASET]
@@ -634,6 +848,48 @@ def render_executive_insights_page():
 
     default_index = _default_period_index(period_options, selected_default_period)
     st.sidebar.header("Executive insight filters")
+    reserving_segment_options = _reserving_segment_options(
+        acq_placing_df,
+        bp_df,
+        broker_df,
+        risk_acq_df,
+        risk_ulr_df,
+        segment_risk_df,
+        placing_lr_df,
+    )
+    selected_reserving_segment = None
+    if reserving_segment_options:
+        selected_reserving_segment = st.sidebar.selectbox(
+            "Reserving segment",
+            options=[ALL_RESERVING_SEGMENTS, *reserving_segment_options],
+            index=0,
+            key="executive_insights_reserving_segment",
+        )
+        if selected_reserving_segment == ALL_RESERVING_SEGMENTS:
+            selected_reserving_segment = None
+
+    filtered_acq_placing_df = _filter_reserving_segment(acq_placing_df, selected_reserving_segment)
+    filtered_bp_df = _filter_reserving_segment(bp_df, selected_reserving_segment)
+    filtered_broker_df = _filter_reserving_segment(broker_df, selected_reserving_segment)
+    filtered_risk_acq_df = _filter_reserving_segment(risk_acq_df, selected_reserving_segment)
+    filtered_risk_ulr_df = _filter_reserving_segment(risk_ulr_df, selected_reserving_segment)
+    filtered_segment_risk_df = _filter_reserving_segment(segment_risk_df, selected_reserving_segment)
+    filtered_placing_lr_df = _filter_reserving_segment(placing_lr_df, selected_reserving_segment)
+    filtered_country_acq_df = _filter_reserving_segment(country_acq_df, selected_reserving_segment)
+
+    if selected_reserving_segment:
+        period_options = _period_options(
+            filtered_acq_placing_df,
+            filtered_bp_df,
+            filtered_risk_acq_df,
+            filtered_segment_risk_df,
+            filtered_placing_lr_df,
+        )
+        if not period_options:
+            st.warning("No data is available for the selected reserving segment.")
+            return
+        default_index = _default_period_index(period_options, selected_default_period)
+
     selected_period = st.sidebar.selectbox(
         "Accounting period",
         options=[period for period, _ in period_options],
@@ -662,48 +918,75 @@ def render_executive_insights_page():
         key="executive_insights_include_unmapped",
     )
 
-    _render_kpi_row(acq_ulr_df, acq_placing_df, bp_df, selected_period, selected_ulr_col)
-
-    trend_fig = plot_portfolio_health_trend(acq_ulr_df, selected_ulr_col)
-    if trend_fig is not None:
-        st.plotly_chart(trend_fig, use_container_width=True)
-    else:
-        st.warning("Portfolio health trend cannot render because required portfolio ULR columns are missing.")
-
-    matrix_fig = plot_placing_basis_decision_matrix(acq_placing_df, placing_lr_df, selected_period, selected_ulr_col)
-    if matrix_fig is not None:
-        st.plotly_chart(matrix_fig, use_container_width=True)
-
-    heatmap_fig = plot_broker_placing_basis_heatmap(bp_df, selected_period, top_n=top_n)
-    if heatmap_fig is not None:
-        st.plotly_chart(heatmap_fig, use_container_width=True)
-    else:
-        st.warning("Broker x placing-basis heatmap cannot render because required acquisition-cost columns are missing.")
-
-    hotspot_fig = plot_risk_code_segment_hotspot_matrix(
-        segment_risk_df,
-        selected_period,
-        selected_ulr_col,
-        include_unmapped=include_unmapped,
-    )
-    if hotspot_fig is not None:
-        st.plotly_chart(hotspot_fig, use_container_width=True)
-    elif not segment_risk_df.empty:
-        st.warning("Risk code x reserving segment hotspot matrix cannot render for the selected filters.")
-
-    st.subheader("Executive Action Queue")
     action_queue = build_executive_action_queue(
-        acq_placing_df=acq_placing_df,
-        bp_df=bp_df,
-        country_acq_df=country_acq_df,
-        risk_acq_df=risk_acq_df,
-        placing_lr_df=placing_lr_df,
-        risk_ulr_df=risk_ulr_df,
-        segment_risk_df=segment_risk_df,
+        acq_placing_df=filtered_acq_placing_df,
+        bp_df=filtered_bp_df,
+        country_acq_df=filtered_country_acq_df,
+        risk_acq_df=filtered_risk_acq_df,
+        placing_lr_df=filtered_placing_lr_df,
+        risk_ulr_df=filtered_risk_ulr_df,
+        segment_risk_df=filtered_segment_risk_df,
         selected_period=selected_period,
         selected_ulr_col=selected_ulr_col,
         include_unmapped=include_unmapped,
     )
+
+    with st.container():
+        st.subheader("Key Metrics")
+        _render_kpi_row(
+            acq_ulr_df,
+            filtered_acq_placing_df,
+            filtered_bp_df,
+            action_queue,
+            selected_period,
+            selected_ulr_col,
+        )
+
+    with st.container():
+        st.subheader("Portfolio Health Trend")
+        trend_fig = plot_portfolio_health_trend(acq_ulr_df, selected_ulr_col)
+        if trend_fig is not None:
+            st.plotly_chart(trend_fig, use_container_width=True)
+        else:
+            st.warning("Portfolio health trend cannot render because required portfolio ULR columns are missing.")
+        st.caption("Shows whether portfolio growth is happening with stable acquisition-cost ratio and stable ULR.")
+
+    with st.container():
+        st.subheader("Placing Basis Decision Matrix")
+        matrix_fig = plot_placing_basis_decision_matrix(
+            filtered_acq_placing_df,
+            filtered_placing_lr_df,
+            selected_period,
+            selected_ulr_col,
+        )
+        if matrix_fig is not None:
+            st.plotly_chart(matrix_fig, use_container_width=True)
+        st.caption("Shows whether each placing basis is a cost issue, ULR issue, both, or controlled.")
+
+    with st.container():
+        st.subheader("Broker x Placing Basis Cost Pockets")
+        heatmap_fig = plot_broker_placing_basis_heatmap(filtered_bp_df, selected_period, top_n=top_n)
+        if heatmap_fig is not None:
+            st.plotly_chart(heatmap_fig, use_container_width=True)
+        else:
+            st.warning("Broker x placing-basis heatmap cannot render because required acquisition-cost columns are missing.")
+        st.caption("Shows the most actionable broker-placement cost pockets for the selected accounting period.")
+
+    with st.container():
+        st.subheader("Risk Code x Reserving Segment Hotspots")
+        hotspot_fig = plot_risk_code_segment_hotspot_matrix(
+            filtered_segment_risk_df,
+            selected_period,
+            selected_ulr_col,
+            include_unmapped=include_unmapped,
+        )
+        if hotspot_fig is not None:
+            st.plotly_chart(hotspot_fig, use_container_width=True)
+        elif not filtered_segment_risk_df.empty:
+            st.warning("Risk code x reserving segment hotspot matrix cannot render for the selected filters.")
+        st.caption("Shows technical ULR hotspots that may need underwriting review.")
+
+    st.subheader("Executive Action Queue")
     st.dataframe(_format_action_queue_for_display(action_queue), use_container_width=True, hide_index=True)
 
     st.info(
@@ -749,6 +1032,34 @@ def _first_existing_column(df, candidates):
     return None
 
 
+def _reserving_segment_options(*dfs):
+    values = []
+    for df in dfs:
+        if df is None or df.empty or RESERVING_SEGMENT_COLUMN not in df.columns:
+            continue
+        segment_values = (
+            df[RESERVING_SEGMENT_COLUMN]
+            .astype("string")
+            .str.strip()
+            .replace("", pd.NA)
+            .dropna()
+            .unique()
+            .tolist()
+        )
+        values.extend(segment_values)
+    return sorted({str(value) for value in values if str(value).strip()})
+
+
+def _filter_reserving_segment(df, reserving_segment):
+    if df is None:
+        return pd.DataFrame()
+    if df.empty or not reserving_segment or RESERVING_SEGMENT_COLUMN not in df.columns:
+        return df.copy()
+
+    segment_values = df[RESERVING_SEGMENT_COLUMN].astype("string").str.strip()
+    return df[segment_values == str(reserving_segment).strip()].copy()
+
+
 def _period_options(*dfs):
     periods = []
     for df in dfs:
@@ -779,7 +1090,7 @@ def _default_period_index(period_options, selected_default_period):
     return len(period_options) - 1
 
 
-def _render_kpi_row(acq_ulr_df, acq_placing_df, bp_df, selected_period, selected_ulr_col):
+def _render_kpi_row(acq_ulr_df, acq_placing_df, bp_df, action_queue, selected_period, selected_ulr_col):
     portfolio_period = filter_latest_period(acq_ulr_df, selected_period)
     if portfolio_period.empty:
         portfolio_period = filter_latest_period(acq_placing_df, selected_period)
@@ -794,7 +1105,7 @@ def _render_kpi_row(acq_ulr_df, acq_placing_df, bp_df, selected_period, selected
     else:
         selected_ulr = np.nan
 
-    priority_pocket = _highest_priority_pocket(bp_df, selected_period)
+    priority_pocket = _highest_priority_pocket(action_queue, bp_df, selected_period)
 
     kpi_cols = st.columns(5)
     kpi_cols[0].metric("Total premium", money_format(premium))
@@ -813,7 +1124,11 @@ def _sum_first_available(df, columns):
     return pd.to_numeric(df[col], errors="coerce").sum()
 
 
-def _highest_priority_pocket(bp_df, selected_period):
+def _highest_priority_pocket(action_queue, bp_df, selected_period):
+    queue_item = _highest_priority_queue_item(action_queue)
+    if queue_item:
+        return queue_item
+
     if bp_df is None or bp_df.empty:
         return "n/a"
     period_df = filter_latest_period(bp_df, selected_period)
@@ -828,6 +1143,44 @@ def _highest_priority_pocket(bp_df, selected_period):
         return "n/a"
     row = period_df.iloc[0]
     return f"{row[BROKER_GROUP_COLUMN]} / {row[PLACING_BASIS_COLUMN]}"
+
+
+def _highest_priority_queue_item(action_queue):
+    if action_queue is None or action_queue.empty:
+        return None
+
+    queue = action_queue.copy()
+    non_caveat = queue[~queue["CATEGORY"].astype("string").str.contains("caveat", case=False, na=False)].copy()
+    if non_caveat.empty:
+        return None
+
+    preferred_patterns = [
+        ("GUY CARPENTER", "PROPORTIONAL"),
+        ("AON", "PROPORTIONAL"),
+        ("DIRECT NON BUREAU", "BINDER"),
+        ("PROPORTIONAL",),
+        ("BINDER",),
+        ("TR",),
+    ]
+
+    def preferred_rank(item):
+        text = str(item).upper()
+        for index, terms in enumerate(preferred_patterns):
+            if all(term in text for term in terms):
+                return index
+        return len(preferred_patterns)
+
+    priority_order = {"Priority 1": 1, "Priority 2": 2, "Priority 3": 3, "Monitor": 4}
+    non_caveat["_PRIORITY_ORDER"] = non_caveat["PRIORITY"].map(priority_order).fillna(99)
+    non_caveat["_PREFERRED_ORDER"] = non_caveat["ITEM"].apply(preferred_rank)
+    non_caveat["_SPEND"] = pd.to_numeric(non_caveat["ACQ_COST_SPEND"], errors="coerce").fillna(0)
+    non_caveat["_PREMIUM"] = pd.to_numeric(non_caveat["PREMIUM"], errors="coerce").fillna(0)
+    non_caveat["_RATIO"] = pd.to_numeric(non_caveat["ACQ_COST_RATIO"], errors="coerce").fillna(0)
+    non_caveat = non_caveat.sort_values(
+        ["_PRIORITY_ORDER", "_PREFERRED_ORDER", "_SPEND", "_PREMIUM", "_RATIO"],
+        ascending=[True, True, False, False, False],
+    )
+    return str(non_caveat.iloc[0]["ITEM"])
 
 
 def _period_total_premium(df, selected_period):
@@ -892,12 +1245,7 @@ def _placing_basis_ulr_lookup(placing_lr_df, selected_period, selected_ulr_col):
     if not placing_col or not premium_col:
         return {}
 
-    lookup = (
-        period_df.groupby(placing_col, dropna=False)
-        .apply(lambda frame: weighted_average(frame, selected_ulr_col, premium_col))
-        .to_dict()
-    )
-    return lookup
+    return _weighted_lookup_by_group(period_df, placing_col, selected_ulr_col, premium_col)
 
 
 def _broker_placing_basis_watchlist(bp_df, selected_period, material_threshold):
@@ -1011,11 +1359,15 @@ def _risk_ulr_lookup(risk_ulr_df, segment_risk_df, selected_period, selected_ulr
 
     period_df = period_df.copy()
     period_df[RISK_CODE_COLUMN] = period_df[RISK_CODE_COLUMN].astype("string").str.strip().str.upper()
-    lookup = (
-        period_df.groupby(RISK_CODE_COLUMN, dropna=False)
-        .apply(lambda frame: weighted_average(frame, selected_ulr_col, WEIGHTED_GWP))
-        .to_dict()
-    )
+    return _weighted_lookup_by_group(period_df, RISK_CODE_COLUMN, selected_ulr_col, WEIGHTED_GWP)
+
+
+def _weighted_lookup_by_group(df, group_col, value_col, weight_col):
+    lookup = {}
+    if df is None or df.empty or not _has_columns(df, [group_col, value_col, weight_col]):
+        return lookup
+    for group_value, frame in df.groupby(group_col, dropna=False):
+        lookup[group_value] = weighted_average(frame, value_col, weight_col)
     return lookup
 
 
