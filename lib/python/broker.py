@@ -46,6 +46,20 @@ ULR_SHORT_LABELS = {
     "WEIGHTED_NE_ULR": "NE",
 }
 
+SEGMENT_STACK_BUCKETS = [
+    "Top 1 Segment",
+    "Top 2 Segment",
+    "Top 3 Segment",
+    "Remaining",
+]
+
+SEGMENT_STACK_COLORS = {
+    "Top 1 Segment": "#1f4e79",
+    "Top 2 Segment": "#4f87bd",
+    "Top 3 Segment": "#9ecae1",
+    "Remaining": "#d1d5db",
+}
+
 INSIGHT_MATERIALITY_SHARE = 0.01
 INSIGHT_HIGH_ULR = 0.70
 INSIGHT_MONITOR_ULR = 0.60
@@ -585,6 +599,275 @@ def plot_broker_ranking_bar_race(premium_df, top_n):
 
 
 @_cache_data_decorator
+def plot_broker_segment_stacked_ranking(premium_df, top_n):
+    """Create an animated broker ranking chart stacked by reserving segment."""
+    if premium_df.empty or RESERVING_SEGMENT_COLUMN not in premium_df.columns:
+        return None
+
+    stack_df, brokers = _prepare_broker_segment_stack_data(premium_df, top_n)
+    if stack_df.empty or not brokers:
+        st.warning("No broker segment premium data is available for the ranking chart.")
+        return None
+
+    periods = _period_lookup_frame(stack_df)
+    period_list = periods[PERIOD_STR_COLUMN].tolist()
+    if not period_list:
+        return None
+
+    display_n = len(brokers)
+    bucket_order = [
+        bucket
+        for bucket in SEGMENT_STACK_BUCKETS
+        if bucket in stack_df["SEGMENT_STACK_BUCKET"].unique()
+    ]
+    if not bucket_order:
+        return None
+
+    broker_period_totals = (
+        stack_df.groupby(
+            [
+                BROKER_GROUP_COLUMN,
+                PERIOD_STR_COLUMN,
+                PERIOD_DATE_COLUMN,
+                PERIOD_LABEL_COLUMN,
+            ],
+            as_index=False,
+        )[PREMIUM_COLUMN]
+        .sum()
+        .rename(columns={PREMIUM_COLUMN: "BROKER_PERIOD_PREMIUM"})
+    )
+    full_totals = (
+        periods.assign(KEY=1)
+        .merge(pd.DataFrame({BROKER_GROUP_COLUMN: brokers, "KEY": 1}), on="KEY")
+        .drop(columns="KEY")
+        .merge(
+            broker_period_totals,
+            on=[
+                BROKER_GROUP_COLUMN,
+                PERIOD_STR_COLUMN,
+                PERIOD_DATE_COLUMN,
+                PERIOD_LABEL_COLUMN,
+            ],
+            how="left",
+        )
+    )
+    full_totals["BROKER_PERIOD_PREMIUM"] = full_totals[
+        "BROKER_PERIOD_PREMIUM"
+    ].fillna(0)
+    full_totals["RANK"] = full_totals.groupby(PERIOD_STR_COLUMN)[
+        "BROKER_PERIOD_PREMIUM"
+    ].rank(method="first", ascending=False)
+    full_totals["Y_POS"] = display_n + 1 - full_totals["RANK"]
+    full_totals = full_totals[full_totals["RANK"] <= display_n].copy()
+
+    bucket_segment_lookup = (
+        stack_df.sort_values(["SEGMENT_STACK_ORDER", RESERVING_SEGMENT_COLUMN])
+        .drop_duplicates([BROKER_GROUP_COLUMN, "SEGMENT_STACK_BUCKET"])
+        .set_index([BROKER_GROUP_COLUMN, "SEGMENT_STACK_BUCKET"])[
+            "RESERVING_SEGMENT_DISPLAY"
+        ]
+        .to_dict()
+    )
+    segment_lookup_rows = [
+        {
+            BROKER_GROUP_COLUMN: broker,
+            "SEGMENT_STACK_BUCKET": bucket,
+            "RESERVING_SEGMENT_DISPLAY": bucket_segment_lookup.get(
+                (broker, bucket),
+                "Remaining reserving segments"
+                if bucket == "Remaining"
+                else "No premium in this bucket",
+            ),
+        }
+        for broker in brokers
+        for bucket in bucket_order
+    ]
+    segment_lookup = pd.DataFrame(segment_lookup_rows)
+
+    full_grid = (
+        full_totals.assign(KEY=1)
+        .merge(pd.DataFrame({"SEGMENT_STACK_BUCKET": bucket_order, "KEY": 1}), on="KEY")
+        .drop(columns="KEY")
+        .merge(segment_lookup, on=[BROKER_GROUP_COLUMN, "SEGMENT_STACK_BUCKET"], how="left")
+    )
+    plot_df = full_grid.merge(
+        stack_df[
+            [
+                BROKER_GROUP_COLUMN,
+                PERIOD_STR_COLUMN,
+                PERIOD_DATE_COLUMN,
+                PERIOD_LABEL_COLUMN,
+                "SEGMENT_STACK_BUCKET",
+                PREMIUM_COLUMN,
+                POLICY_COUNT_COLUMN,
+                ROW_COUNT_COLUMN,
+            ]
+        ],
+        on=[
+            BROKER_GROUP_COLUMN,
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            PERIOD_LABEL_COLUMN,
+            "SEGMENT_STACK_BUCKET",
+        ],
+        how="left",
+    )
+    for col in [PREMIUM_COLUMN, POLICY_COUNT_COLUMN, ROW_COUNT_COLUMN]:
+        plot_df[col] = plot_df[col].fillna(0)
+    plot_df["BROKER_PERIOD_SHARE"] = np.where(
+        plot_df["BROKER_PERIOD_PREMIUM"] > 0,
+        plot_df[PREMIUM_COLUMN] / plot_df["BROKER_PERIOD_PREMIUM"],
+        0,
+    )
+    plot_df["BROKER_PERIOD_SHARE_DISPLAY"] = plot_df["BROKER_PERIOD_SHARE"].map(
+        _format_share
+    )
+    plot_df["SEGMENT_STACK_ORDER"] = plot_df["SEGMENT_STACK_BUCKET"].map(
+        {bucket: i for i, bucket in enumerate(SEGMENT_STACK_BUCKETS)}
+    )
+    plot_df = plot_df.sort_values(
+        [PERIOD_DATE_COLUMN, "Y_POS", "SEGMENT_STACK_ORDER"]
+    )
+
+    max_x = max(full_totals["BROKER_PERIOD_PREMIUM"].max() * 1.35, 1)
+    tick_vals = _premium_tick_values(max_x)
+    tick_text = ["0" if v == 0 else format_currency(v) for v in tick_vals]
+    date_lookup = dict(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_DATE_COLUMN]))
+    frame_ids = period_list
+
+    initial_period = period_list[0]
+    initial_df = plot_df[plot_df[PERIOD_STR_COLUMN] == initial_period].copy()
+    initial_totals = full_totals[
+        full_totals[PERIOD_STR_COLUMN] == initial_period
+    ].copy()
+    initial_period_label = pd.to_datetime(date_lookup[initial_period]).strftime(
+        "%b %Y"
+    )
+
+    fig = go.Figure()
+    for bucket in bucket_order:
+        temp = initial_df[initial_df["SEGMENT_STACK_BUCKET"] == bucket].sort_values(
+            "Y_POS"
+        )
+        fig.add_trace(
+            _broker_segment_stack_trace(
+                temp,
+                bucket,
+                SEGMENT_STACK_COLORS.get(bucket, "#9ca3af"),
+            )
+        )
+
+    frames = []
+    for period in period_list:
+        period_label = pd.to_datetime(date_lookup[period]).strftime("%b %Y")
+        period_df = plot_df[plot_df[PERIOD_STR_COLUMN] == period].copy()
+        period_totals = full_totals[full_totals[PERIOD_STR_COLUMN] == period].copy()
+        frame_traces = []
+        for bucket in bucket_order:
+            temp = period_df[period_df["SEGMENT_STACK_BUCKET"] == bucket].sort_values(
+                "Y_POS"
+            )
+            frame_traces.append(
+                _broker_segment_stack_trace(
+                    temp,
+                    bucket,
+                    SEGMENT_STACK_COLORS.get(bucket, "#9ca3af"),
+                )
+            )
+        frames.append(
+            go.Frame(
+                name=period,
+                data=frame_traces,
+                layout=go.Layout(
+                    annotations=_broker_segment_stack_annotations(
+                        period_totals, period_label, max_x
+                    ),
+                    title_text=(
+                        "Broker Gross Written Premium Ranking Over Time"
+                        f" - {period_label}"
+                    ),
+                ),
+            )
+        )
+    fig.frames = frames
+
+    slider_steps = []
+    for period in period_list:
+        label = pd.to_datetime(date_lookup[period]).strftime("%b %Y")
+        slider_steps.append(
+            {
+                "label": label,
+                "method": "animate",
+                "args": [
+                    [period],
+                    {
+                        "frame": {"duration": 0, "redraw": True},
+                        "mode": "immediate",
+                        "transition": {"duration": 0},
+                    },
+                ],
+            }
+        )
+
+    fig.update_layout(
+        title=(
+            "Broker Gross Written Premium Ranking Over Time"
+            f" - {initial_period_label}"
+        ),
+        template="plotly_white",
+        autosize=True,
+        height=900,
+        font=dict(color="#111827"),
+        plot_bgcolor="#f8fafc",
+        paper_bgcolor="white",
+        margin=dict(l=80, r=260, t=95, b=125),
+        xaxis=dict(
+            title=dict(text="Gross Written Premium USD", font=dict(size=16, color="#111827")),
+            range=[0, max_x],
+            tickvals=tick_vals,
+            ticktext=tick_text,
+            showgrid=True,
+            gridcolor="#e5e7eb",
+            gridwidth=1,
+            zeroline=False,
+            domain=[0.04, 0.94],
+            tickfont=dict(size=14, color="#111827"),
+            ticks="outside",
+            ticklen=8,
+            tickwidth=1,
+            tickcolor="#6b7280",
+        ),
+        yaxis=dict(
+            title="",
+            range=[0.3, display_n + 0.8],
+            showticklabels=False,
+            showgrid=False,
+            zeroline=False,
+        ),
+        barmode="stack",
+        annotations=_broker_segment_stack_annotations(
+            initial_totals, initial_period_label, max_x
+        ),
+        legend=dict(
+            title=dict(text="Segment rank", font=dict(size=14, color="#111827")),
+            x=1.02,
+            y=1,
+            xanchor="left",
+            yanchor="top",
+            font=dict(size=13, color="#111827"),
+            bgcolor="rgba(255,255,255,0.9)",
+            bordercolor="#e5e7eb",
+            borderwidth=1,
+            traceorder="normal",
+        ),
+        updatemenus=[_animation_buttons(frame_ids, y=-0.11, frame_duration=200)],
+        sliders=[_period_slider(slider_steps)],
+        showlegend=True,
+    )
+    return fig
+
+
+@_cache_data_decorator
 def plot_broker_premium_trend(premium_df, top_n):
     """Create the animated Top N broker premium trend chart."""
     if premium_df.empty:
@@ -947,7 +1230,19 @@ def render_broker_page():
 
     with st.container():
         st.subheader("Broker Gross Written Premium Ranking Over Time")
-        ranking_fig = plot_broker_ranking_bar_race(aggregated_premium_df, top_n)
+        if (
+            selected_reserving_segment is None
+            and RESERVING_SEGMENT_COLUMN in filtered_premium_df.columns
+        ):
+            ranking_fig = plot_broker_segment_stacked_ranking(
+                filtered_premium_df, top_n
+            )
+            if ranking_fig is None:
+                ranking_fig = plot_broker_ranking_bar_race(
+                    aggregated_premium_df, top_n
+                )
+        else:
+            ranking_fig = plot_broker_ranking_bar_race(aggregated_premium_df, top_n)
         if ranking_fig:
             st.plotly_chart(ranking_fig, use_container_width=True)
         st.caption("Shows which broker groups dominate premium over time.")
@@ -1516,6 +1811,192 @@ def _bar_race_trace(df, broker_colors):
             "<extra></extra>"
         ),
     )
+
+
+def _prepare_broker_segment_stack_data(premium_df, top_n, top_segments_per_broker=3):
+    required_columns = [
+        BROKER_GROUP_COLUMN,
+        RESERVING_SEGMENT_COLUMN,
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+        PREMIUM_COLUMN,
+    ]
+    if premium_df.empty or _missing_columns(premium_df, required_columns):
+        return pd.DataFrame(), []
+
+    top_brokers = _top_brokers(premium_df, PREMIUM_COLUMN, top_n)
+    if not top_brokers:
+        return pd.DataFrame(), []
+
+    df = premium_df[premium_df[BROKER_GROUP_COLUMN].isin(top_brokers)].copy()
+    _normalise_reserving_segment_column(df)
+    df[PREMIUM_COLUMN] = pd.to_numeric(df[PREMIUM_COLUMN], errors="coerce")
+    _ensure_count_columns(df)
+    df = df.dropna(
+        subset=[
+            BROKER_GROUP_COLUMN,
+            RESERVING_SEGMENT_COLUMN,
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            PREMIUM_COLUMN,
+        ]
+    )
+    df = df[df[PREMIUM_COLUMN] > 0].copy()
+    if df.empty:
+        return pd.DataFrame(), []
+
+    segment_period = (
+        df.groupby(
+            [
+                BROKER_GROUP_COLUMN,
+                PERIOD_STR_COLUMN,
+                PERIOD_DATE_COLUMN,
+                PERIOD_LABEL_COLUMN,
+                RESERVING_SEGMENT_COLUMN,
+            ],
+            dropna=False,
+            as_index=False,
+        )
+        .agg(
+            **{
+                PREMIUM_COLUMN: (PREMIUM_COLUMN, "sum"),
+                POLICY_COUNT_COLUMN: (POLICY_COUNT_COLUMN, "sum"),
+                ROW_COUNT_COLUMN: (ROW_COUNT_COLUMN, "sum"),
+            }
+        )
+        .copy()
+    )
+
+    segment_totals = (
+        segment_period.groupby(
+            [BROKER_GROUP_COLUMN, RESERVING_SEGMENT_COLUMN],
+            as_index=False,
+        )[PREMIUM_COLUMN]
+        .sum()
+        .sort_values(
+            [BROKER_GROUP_COLUMN, PREMIUM_COLUMN, RESERVING_SEGMENT_COLUMN],
+            ascending=[True, False, True],
+        )
+    )
+    segment_totals["SEGMENT_RANK"] = (
+        segment_totals.groupby(BROKER_GROUP_COLUMN).cumcount() + 1
+    )
+    top_segment_lookup = {
+        (row[BROKER_GROUP_COLUMN], row[RESERVING_SEGMENT_COLUMN]): int(
+            row["SEGMENT_RANK"]
+        )
+        for _, row in segment_totals[
+            segment_totals["SEGMENT_RANK"] <= top_segments_per_broker
+        ].iterrows()
+    }
+
+    def segment_stack_bucket(row):
+        rank = top_segment_lookup.get(
+            (row[BROKER_GROUP_COLUMN], row[RESERVING_SEGMENT_COLUMN])
+        )
+        if rank is None:
+            return "Remaining"
+        return f"Top {rank} Segment"
+
+    segment_period["SEGMENT_STACK_BUCKET"] = segment_period.apply(
+        segment_stack_bucket, axis=1
+    )
+    segment_period["RESERVING_SEGMENT_DISPLAY"] = segment_period[
+        RESERVING_SEGMENT_COLUMN
+    ].where(
+        segment_period["SEGMENT_STACK_BUCKET"] != "Remaining",
+        "Remaining reserving segments",
+    )
+    segment_period["SEGMENT_STACK_ORDER"] = segment_period[
+        "SEGMENT_STACK_BUCKET"
+    ].map({bucket: i for i, bucket in enumerate(SEGMENT_STACK_BUCKETS)})
+
+    stack_df = (
+        segment_period.groupby(
+            [
+                BROKER_GROUP_COLUMN,
+                PERIOD_STR_COLUMN,
+                PERIOD_DATE_COLUMN,
+                PERIOD_LABEL_COLUMN,
+                "SEGMENT_STACK_BUCKET",
+                "SEGMENT_STACK_ORDER",
+                "RESERVING_SEGMENT_DISPLAY",
+            ],
+            dropna=False,
+            as_index=False,
+        )
+        .agg(
+            **{
+                PREMIUM_COLUMN: (PREMIUM_COLUMN, "sum"),
+                POLICY_COUNT_COLUMN: (POLICY_COUNT_COLUMN, "sum"),
+                ROW_COUNT_COLUMN: (ROW_COUNT_COLUMN, "sum"),
+            }
+        )
+        .sort_values(
+            [PERIOD_DATE_COLUMN, BROKER_GROUP_COLUMN, "SEGMENT_STACK_ORDER"]
+        )
+    )
+    return stack_df, top_brokers
+
+
+def _broker_segment_stack_trace(df, bucket, color):
+    return go.Bar(
+        name=bucket,
+        x=df[PREMIUM_COLUMN],
+        y=df["Y_POS"],
+        orientation="h",
+        marker=dict(
+            color=color,
+            line=dict(color="rgba(255,255,255,0.9)", width=1),
+        ),
+        width=0.78,
+        customdata=df[
+            [
+                BROKER_GROUP_COLUMN,
+                "RESERVING_SEGMENT_DISPLAY",
+                "SEGMENT_STACK_BUCKET",
+                PERIOD_LABEL_COLUMN,
+                "BROKER_PERIOD_SHARE_DISPLAY",
+            ]
+        ].to_numpy(),
+        hovertemplate=(
+            "Broker Group: %{customdata[0]}<br>"
+            "Reserving Segment: %{customdata[1]}<br>"
+            "Stack Bucket: %{customdata[2]}<br>"
+            "Gross Written Premium USD: $%{x:,.0f}<br>"
+            "Share of Broker Premium: %{customdata[4]}<br>"
+            "Accounting Period: %{customdata[3]}"
+            "<extra></extra>"
+        ),
+    )
+
+
+def _broker_segment_stack_annotations(total_df, period_label, max_x):
+    annotations = [_period_watermark(period_label, x=0.84, y=0.13, size=72)]
+    if total_df.empty:
+        return annotations
+
+    labels_df = total_df[total_df["BROKER_PERIOD_PREMIUM"] > 0].sort_values("Y_POS")
+    for _, row in labels_df.iterrows():
+        annotations.append(
+            dict(
+                text=(
+                    f"<b>{row[BROKER_GROUP_COLUMN]}</b>  "
+                    f"{format_currency(row['BROKER_PERIOD_PREMIUM'])}"
+                ),
+                x=row["BROKER_PERIOD_PREMIUM"] + max_x * 0.012,
+                y=row["Y_POS"],
+                xref="x",
+                yref="y",
+                showarrow=False,
+                xanchor="left",
+                yanchor="middle",
+                align="left",
+                font=dict(size=13, color="#12304f"),
+            )
+        )
+    return annotations
 
 
 def _premium_line_trace(df, broker, broker_colors):
