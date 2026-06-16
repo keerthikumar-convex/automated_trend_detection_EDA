@@ -4,6 +4,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+import currency as currency_analysis
+
 
 COUNTRY_PREMIUM_DATASET = "AUTO_TREND_COUNTRY_PREMIUM_BY_PERIOD"
 COUNTRY_LR_DATASET = "COUNTRY_PREMIUM_LR_ANALYSIS"
@@ -901,8 +903,26 @@ def render_country_page():
     risk_df = prepare_risk_country_data(
         clean_accounting_period(load_dataiku_dataset(RISK_COUNTRY_DATASET))
     )
+    currency_premium_df = currency_analysis.prepare_currency_premium_data(
+        currency_analysis.load_dataiku_dataset(
+            currency_analysis.CURRENCY_PREMIUM_DATASET,
+            columns=tuple(currency_analysis.PREMIUM_DATASET_COLUMNS),
+        )
+    )
+    currency_lr_df = currency_analysis.prepare_currency_lr_data(
+        currency_analysis.load_dataiku_dataset(
+            currency_analysis.CURRENCY_LR_DATASET,
+            columns=tuple(currency_analysis.LR_DATASET_COLUMNS),
+        )
+    )
 
-    if premium_df.empty and lr_df.empty and risk_df.empty:
+    if (
+        premium_df.empty
+        and lr_df.empty
+        and risk_df.empty
+        and currency_premium_df.empty
+        and currency_lr_df.empty
+    ):
         st.stop()
 
     st.sidebar.header("Country Filters")
@@ -934,7 +954,20 @@ def render_country_page():
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
 
-    top_n = st.sidebar.slider("Top N countries", min_value=5, max_value=25, value=10)
+    filtered_currency_premium_df = currency_analysis._filter_reserving_segment(
+        currency_premium_df, selected_reserving_segment
+    )
+    filtered_currency_lr_df = currency_analysis._filter_reserving_segment(
+        currency_lr_df, selected_reserving_segment
+    )
+    aggregated_currency_premium_df = currency_analysis._aggregate_currency_period_metrics(
+        filtered_currency_premium_df
+    )
+    aggregated_currency_lr_df = currency_analysis._aggregate_currency_lr_period_metrics(
+        filtered_currency_lr_df
+    )
+
+    top_n = st.sidebar.slider("Top N countries/currencies", min_value=5, max_value=25, value=10)
 
     selected_period = latest_period
     if period_options:
@@ -966,25 +999,65 @@ def render_country_page():
 
     with st.container():
         st.subheader("Key Metrics")
-        create_kpis(filtered_premium_df, aggregated_lr_df, selected_period)
+        country_kpi_col, currency_kpi_col = st.columns(2)
+        with country_kpi_col:
+            st.markdown("**Country**")
+            create_kpis(filtered_premium_df, aggregated_lr_df, selected_period)
+        with currency_kpi_col:
+            st.markdown("**Currency**")
+            currency_analysis.create_currency_kpis(
+                aggregated_currency_premium_df,
+                aggregated_currency_lr_df,
+                selected_period,
+            )
 
     with st.container():
         st.subheader("Premium Ranking Over Time")
-        ranking_fig = plot_country_ranking_bar_race(
-            known_premium_df, top_n, initial_period=selected_period
-        )
-        if ranking_fig:
-            st.plotly_chart(ranking_fig, use_container_width=True)
-        st.caption("Shows which countries dominate premium over time.")
+        country_rank_col, currency_rank_col = st.columns(2)
+        with country_rank_col:
+            st.markdown("**Country**")
+            ranking_fig = plot_country_ranking_bar_race(
+                known_premium_df, top_n, initial_period=selected_period
+            )
+            if ranking_fig:
+                _fit_comparison_chart(ranking_fig, height=760)
+                st.plotly_chart(ranking_fig, use_container_width=True)
+            st.caption("Shows which countries dominate premium over time.")
+        with currency_rank_col:
+            st.markdown("**Currency**")
+            currency_ranking_fig = currency_analysis.plot_currency_ranking_bar(
+                aggregated_currency_premium_df,
+                top_n,
+                initial_period=selected_period,
+            )
+            if currency_ranking_fig:
+                _fit_comparison_chart(currency_ranking_fig, height=760)
+                st.plotly_chart(currency_ranking_fig, use_container_width=True)
+            st.caption("Shows which currencies dominate premium by accounting period.")
 
     with st.container():
         st.subheader("Premium Trend Over Time")
-        trend_fig = plot_country_premium_trend(
-            known_premium_df, top_n, initial_period=selected_period
-        )
-        if trend_fig:
-            st.plotly_chart(trend_fig, use_container_width=True)
-        st.caption("Shows how premium changes across accounting periods for the selected Top N countries.")
+        country_trend_col, currency_trend_col = st.columns(2)
+        with country_trend_col:
+            st.markdown("**Country**")
+            trend_fig = plot_country_premium_trend(
+                known_premium_df, top_n, initial_period=selected_period
+            )
+            if trend_fig:
+                _fit_comparison_chart(trend_fig, height=700)
+                st.plotly_chart(trend_fig, use_container_width=True)
+            st.caption("Shows how premium changes across accounting periods for the selected Top N countries.")
+        with currency_trend_col:
+            st.markdown("**Currency**")
+            currency_trend_fig = currency_analysis.plot_currency_premium_trend(
+                aggregated_currency_premium_df,
+                top_n,
+                selected_period=selected_period,
+            )
+            if currency_trend_fig:
+                _fit_comparison_chart(currency_trend_fig, height=700)
+                st.plotly_chart(currency_trend_fig, use_container_width=True)
+            st.caption("Shows how premium changes across the top currencies over accounting periods.")
 
     with st.container():
         st.subheader("Loss Ratio Diagnostic")
@@ -1619,6 +1692,27 @@ def _set_initial_animation_frame(fig, frame_order, initial_frame_name):
 
     for slider in fig.layout.sliders:
         slider.active = _active_period_index(frame_order, initial_frame_name)
+
+
+def _fit_comparison_chart(fig, height):
+    fig.update_layout(
+        height=height,
+        margin=dict(l=55, r=45, t=80, b=115),
+    )
+    if fig.layout.legend:
+        fig.update_layout(
+            legend=dict(
+                orientation="h",
+                yanchor="bottom",
+                y=-0.28,
+                xanchor="left",
+                x=0,
+                font=dict(size=11, color="#111827"),
+                bgcolor="rgba(255,255,255,0.85)",
+                bordercolor="#e5e7eb",
+                borderwidth=1,
+            )
+        )
 
 
 def _normalise_ulr_value(value):

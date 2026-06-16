@@ -395,7 +395,7 @@ def create_currency_kpis(premium_df, lr_df, selected_period=None):
     )
 
 
-def plot_currency_ranking_bar(premium_df, top_n):
+def plot_currency_ranking_bar(premium_df, top_n, initial_period=None):
     """Create an animated horizontal premium ranking chart by accounting period."""
     if premium_df.empty:
         return None
@@ -465,7 +465,7 @@ def plot_currency_ranking_bar(premium_df, top_n):
     frame_ids = race_df["FRAME_ID"].drop_duplicates().tolist()
     period_frame_map = {period: f"{period}_00" for period in period_list}
 
-    initial_frame = frame_ids[0]
+    initial_frame = period_frame_map.get(initial_period, frame_ids[0])
     initial_df = race_df[race_df["FRAME_ID"] == initial_frame].sort_values("Y_POS")
     fig = go.Figure()
     fig.add_trace(_currency_bar_race_trace(initial_df, currency_colors))
@@ -542,13 +542,13 @@ def plot_currency_ranking_bar(premium_df, top_n):
         ),
         annotations=[_period_watermark(initial_period_label, x=0.84, y=0.13, size=72)],
         updatemenus=[_animation_buttons(frame_ids, y=-0.13, frame_duration=150)],
-        sliders=[_period_slider(slider_steps)],
+        sliders=[_period_slider(slider_steps, _active_period_index(period_list, initial_period))],
         showlegend=False,
     )
     return fig
 
 
-def plot_currency_premium_trend(premium_df, top_n):
+def plot_currency_premium_trend(premium_df, top_n, selected_period=None):
     """Create the Top N currency premium trend chart."""
     if premium_df.empty:
         return None
@@ -561,6 +561,15 @@ def plot_currency_premium_trend(premium_df, top_n):
         return None
 
     periods = _period_lookup_frame(trend_df)
+    period_list = periods[PERIOD_STR_COLUMN].tolist()
+    selected_period = selected_period if selected_period in period_list else None
+    selected_date = None
+    if selected_period:
+        date_lookup = dict(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_DATE_COLUMN]))
+        selected_date = date_lookup[selected_period]
+        visible_trend_df = trend_df[trend_df[PERIOD_DATE_COLUMN] <= selected_date].copy()
+    else:
+        visible_trend_df = trend_df
     min_y = max(trend_df[PREMIUM_COLUMN].min(), 1)
     max_y = max(trend_df[PREMIUM_COLUMN].max(), 1)
     y_tick_vals = [
@@ -599,11 +608,16 @@ def plot_currency_premium_trend(premium_df, top_n):
     currency_colors = _currency_color_map(currencies)
     fig = go.Figure()
     for currency in currencies:
-        temp = trend_df[trend_df[CURRENCY_COLUMN] == currency].copy()
+        temp = visible_trend_df[visible_trend_df[CURRENCY_COLUMN] == currency].copy()
         fig.add_trace(_premium_line_trace(temp, currency, currency_colors))
 
+    title_period = (
+        f" - {pd.to_datetime(selected_date).strftime('%b %Y')}"
+        if selected_date is not None
+        else ""
+    )
     fig.update_layout(
-        title="Currency Premium Trend Over Time",
+        title=f"Currency Premium Trend Over Time{title_period}",
         template="plotly_white",
         autosize=True,
         height=600,
@@ -857,26 +871,6 @@ def render_currency_page():
         options=available_ulr_labels,
         default=available_ulr_labels,
     )
-
-    with st.container():
-        st.subheader("Key Metrics")
-        create_currency_kpis(aggregated_premium_df, aggregated_lr_df, selected_period)
-
-    with st.container():
-        st.subheader("Currency Premium Ranking Over Time")
-        ranking_fig = plot_currency_ranking_bar(aggregated_premium_df, top_n)
-        if ranking_fig:
-            st.plotly_chart(ranking_fig, use_container_width=True)
-        st.caption("Shows which currencies dominate premium by accounting period.")
-
-    with st.container():
-        st.subheader("Currency Premium Trend Over Time")
-        trend_fig = plot_currency_premium_trend(aggregated_premium_df, top_n)
-        if trend_fig:
-            st.plotly_chart(trend_fig, use_container_width=True)
-        st.caption(
-            "Shows how premium changes across the top currencies over accounting periods."
-        )
 
     with st.container():
         st.subheader("Currency Loss Ratio Diagnostic")
@@ -1423,9 +1417,9 @@ def _animation_buttons(frame_ids, y, frame_duration):
     }
 
 
-def _period_slider(slider_steps):
+def _period_slider(slider_steps, active=0):
     return {
-        "active": 0,
+        "active": active,
         "currentvalue": {
             "prefix": "Accounting Period: ",
             "font": {"size": 15, "color": "#1f2937"},
@@ -1436,6 +1430,12 @@ def _period_slider(slider_steps):
         "font": {"size": 12, "color": "#111827"},
         "steps": slider_steps,
     }
+
+
+def _active_period_index(period_list, selected_period):
+    if selected_period in period_list:
+        return period_list.index(selected_period)
+    return 0
 
 
 def _premium_tick_values(max_x):
