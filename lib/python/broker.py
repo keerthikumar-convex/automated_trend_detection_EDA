@@ -661,7 +661,7 @@ def plot_broker_segment_stacked_ranking(premium_df, top_n):
     full_totals = full_totals[full_totals["RANK"] <= display_n].copy()
 
     bucket_segment_lookup = (
-        stack_df.sort_values(["SEGMENT_STACK_ORDER", RESERVING_SEGMENT_COLUMN])
+        stack_df.sort_values(["SEGMENT_STACK_ORDER", "RESERVING_SEGMENT_DISPLAY"])
         .drop_duplicates([BROKER_GROUP_COLUMN, "SEGMENT_STACK_BUCKET"])
         .set_index([BROKER_GROUP_COLUMN, "SEGMENT_STACK_BUCKET"])[
             "RESERVING_SEGMENT_DISPLAY"
