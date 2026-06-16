@@ -45,6 +45,13 @@ ULR_SHORT_LABELS = {
     "WEIGHTED_NE_ULR": "NE",
 }
 
+SEGMENT_STACK_BUCKETS = [
+    "Top 1 Segment",
+    "Top 2 Segment",
+    "Top 3 Segment",
+    "Remaining",
+]
+
 INSIGHT_MATERIALITY_SHARE = 0.01
 INSIGHT_HIGH_ULR = 0.70
 INSIGHT_MONITOR_ULR = 0.60
@@ -332,7 +339,7 @@ def create_placing_basis_kpis(premium_df, lr_df, selected_period=None):
     )
 
 
-def plot_placing_basis_ranking_bar_race(premium_df, top_n):
+def plot_placing_basis_ranking_bar_race(premium_df, top_n, selected_period=None):
     """Create an animated horizontal placing basis premium ranking chart."""
     if premium_df.empty:
         return None
@@ -401,7 +408,9 @@ def plot_placing_basis_ranking_bar_race(premium_df, top_n):
     frame_ids = race_df["FRAME_ID"].drop_duplicates().tolist()
     period_frame_map = {period: f"{period}_00" for period in period_list}
 
-    initial_frame = frame_ids[0]
+    initial_period = _initial_animation_period(period_list, selected_period)
+    initial_frame = period_frame_map.get(initial_period, frame_ids[0])
+    active_period_index = period_list.index(initial_period)
     initial_df = race_df[race_df["FRAME_ID"] == initial_frame].sort_values("Y_POS")
     fig = go.Figure()
     fig.add_trace(_bar_race_trace(initial_df, basis_colors))
@@ -448,11 +457,11 @@ def plot_placing_basis_ranking_bar_race(premium_df, top_n):
         title=f"Placing Basis Gross Written Premium Ranking Over Time - {initial_period_label}",
         template="plotly_white",
         autosize=True,
-        height=650,
+        height=820,
         font=dict(color="#111827"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
-        margin=dict(l=80, r=80, t=95, b=125),
+        margin=dict(l=80, r=160, t=80, b=125),
         xaxis=dict(
             title=dict(text="Gross Written Premium USD", font=dict(size=16, color="#111827")),
             range=[0, max_x],
@@ -478,13 +487,287 @@ def plot_placing_basis_ranking_bar_race(premium_df, top_n):
         ),
         annotations=[_period_watermark(initial_period_label, x=0.84, y=0.13, size=72)],
         updatemenus=[_animation_buttons(frame_ids, y=-0.13, frame_duration=150)],
-        sliders=[_period_slider(slider_steps)],
+        sliders=[_period_slider(slider_steps, active=active_period_index)],
         showlegend=False,
     )
     return fig
 
 
-def plot_placing_basis_premium_trend(premium_df, top_n):
+def plot_placing_basis_segment_stacked_ranking(
+    premium_df, top_n, selected_period=None
+):
+    """Create an animated placing-basis ranking chart stacked by reserving segment."""
+    if premium_df.empty or RESERVING_SEGMENT_COLUMN not in premium_df.columns:
+        return None
+
+    stack_df, placing_basis_groups = _prepare_placing_basis_segment_stack_data(
+        premium_df, top_n
+    )
+    if stack_df.empty or not placing_basis_groups:
+        st.warning("No placing basis segment premium data is available for the ranking chart.")
+        return None
+
+    periods = _period_lookup_frame(stack_df)
+    period_list = periods[PERIOD_STR_COLUMN].tolist()
+    if not period_list:
+        return None
+
+    display_n = len(placing_basis_groups)
+    bucket_order = [
+        bucket
+        for bucket in SEGMENT_STACK_BUCKETS
+        if bucket in stack_df["SEGMENT_STACK_BUCKET"].unique()
+    ]
+    if not bucket_order:
+        return None
+
+    basis_colors = _placing_basis_color_map(placing_basis_groups)
+    basis_stack_colors = {
+        placing_basis: _placing_basis_stack_shades(base_color)
+        for placing_basis, base_color in basis_colors.items()
+    }
+
+    basis_period_totals = (
+        stack_df.groupby(
+            [
+                PLACING_BASIS_GROUP_COLUMN,
+                PERIOD_STR_COLUMN,
+                PERIOD_DATE_COLUMN,
+                PERIOD_LABEL_COLUMN,
+            ],
+            as_index=False,
+        )[PREMIUM_COLUMN]
+        .sum()
+        .rename(columns={PREMIUM_COLUMN: "PLACING_BASIS_PERIOD_PREMIUM"})
+    )
+    full_totals = (
+        periods.assign(KEY=1)
+        .merge(
+            pd.DataFrame({PLACING_BASIS_GROUP_COLUMN: placing_basis_groups, "KEY": 1}),
+            on="KEY",
+        )
+        .drop(columns="KEY")
+        .merge(
+            basis_period_totals,
+            on=[
+                PLACING_BASIS_GROUP_COLUMN,
+                PERIOD_STR_COLUMN,
+                PERIOD_DATE_COLUMN,
+                PERIOD_LABEL_COLUMN,
+            ],
+            how="left",
+        )
+    )
+    full_totals["PLACING_BASIS_PERIOD_PREMIUM"] = full_totals[
+        "PLACING_BASIS_PERIOD_PREMIUM"
+    ].fillna(0)
+    full_totals["RANK"] = full_totals.groupby(PERIOD_STR_COLUMN)[
+        "PLACING_BASIS_PERIOD_PREMIUM"
+    ].rank(method="first", ascending=False)
+    full_totals["Y_POS"] = display_n + 1 - full_totals["RANK"]
+    full_totals = full_totals[full_totals["RANK"] <= display_n].copy()
+
+    bucket_segment_lookup = (
+        stack_df.sort_values(["SEGMENT_STACK_ORDER", "RESERVING_SEGMENT_DISPLAY"])
+        .drop_duplicates([PLACING_BASIS_GROUP_COLUMN, "SEGMENT_STACK_BUCKET"])
+        .set_index([PLACING_BASIS_GROUP_COLUMN, "SEGMENT_STACK_BUCKET"])[
+            "RESERVING_SEGMENT_DISPLAY"
+        ]
+        .to_dict()
+    )
+    segment_lookup_rows = [
+        {
+            PLACING_BASIS_GROUP_COLUMN: placing_basis,
+            "SEGMENT_STACK_BUCKET": bucket,
+            "RESERVING_SEGMENT_DISPLAY": bucket_segment_lookup.get(
+                (placing_basis, bucket),
+                "Remaining reserving segments"
+                if bucket == "Remaining"
+                else "No premium in this bucket",
+            ),
+        }
+        for placing_basis in placing_basis_groups
+        for bucket in bucket_order
+    ]
+    segment_lookup = pd.DataFrame(segment_lookup_rows)
+
+    full_grid = (
+        full_totals.assign(KEY=1)
+        .merge(pd.DataFrame({"SEGMENT_STACK_BUCKET": bucket_order, "KEY": 1}), on="KEY")
+        .drop(columns="KEY")
+        .merge(
+            segment_lookup,
+            on=[PLACING_BASIS_GROUP_COLUMN, "SEGMENT_STACK_BUCKET"],
+            how="left",
+        )
+    )
+    plot_df = full_grid.merge(
+        stack_df[
+            [
+                PLACING_BASIS_GROUP_COLUMN,
+                PERIOD_STR_COLUMN,
+                PERIOD_DATE_COLUMN,
+                PERIOD_LABEL_COLUMN,
+                "SEGMENT_STACK_BUCKET",
+                PREMIUM_COLUMN,
+                POLICY_COUNT_COLUMN,
+                ROW_COUNT_COLUMN,
+            ]
+        ],
+        on=[
+            PLACING_BASIS_GROUP_COLUMN,
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            PERIOD_LABEL_COLUMN,
+            "SEGMENT_STACK_BUCKET",
+        ],
+        how="left",
+    )
+    for col in [PREMIUM_COLUMN, POLICY_COUNT_COLUMN, ROW_COUNT_COLUMN]:
+        plot_df[col] = plot_df[col].fillna(0)
+    plot_df["PLACING_BASIS_PERIOD_SHARE"] = np.where(
+        plot_df["PLACING_BASIS_PERIOD_PREMIUM"] > 0,
+        plot_df[PREMIUM_COLUMN] / plot_df["PLACING_BASIS_PERIOD_PREMIUM"],
+        0,
+    )
+    plot_df["PLACING_BASIS_PERIOD_SHARE_DISPLAY"] = plot_df[
+        "PLACING_BASIS_PERIOD_SHARE"
+    ].map(_format_share)
+    plot_df["SEGMENT_STACK_ORDER"] = plot_df["SEGMENT_STACK_BUCKET"].map(
+        {bucket: i for i, bucket in enumerate(SEGMENT_STACK_BUCKETS)}
+    )
+    plot_df = plot_df.sort_values(
+        [PERIOD_DATE_COLUMN, "Y_POS", "SEGMENT_STACK_ORDER"]
+    )
+
+    max_x = max(full_totals["PLACING_BASIS_PERIOD_PREMIUM"].max() * 1.35, 1)
+    tick_vals = _premium_tick_values(max_x)
+    tick_text = ["0" if value == 0 else format_currency(value) for value in tick_vals]
+    date_lookup = dict(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_DATE_COLUMN]))
+    frame_ids = period_list
+
+    initial_period = _initial_animation_period(period_list, selected_period)
+    active_period_index = period_list.index(initial_period)
+    initial_df = plot_df[plot_df[PERIOD_STR_COLUMN] == initial_period].copy()
+    initial_totals = full_totals[
+        full_totals[PERIOD_STR_COLUMN] == initial_period
+    ].copy()
+    initial_period_label = pd.to_datetime(date_lookup[initial_period]).strftime(
+        "%b %Y"
+    )
+
+    fig = go.Figure()
+    for bucket in bucket_order:
+        temp = initial_df[initial_df["SEGMENT_STACK_BUCKET"] == bucket].sort_values(
+            "Y_POS"
+        )
+        fig.add_trace(
+            _placing_basis_segment_stack_trace(
+                temp,
+                bucket,
+                basis_stack_colors,
+            )
+        )
+
+    frames = []
+    for period in period_list:
+        period_label = pd.to_datetime(date_lookup[period]).strftime("%b %Y")
+        period_df = plot_df[plot_df[PERIOD_STR_COLUMN] == period].copy()
+        period_totals = full_totals[full_totals[PERIOD_STR_COLUMN] == period].copy()
+        frame_traces = []
+        for bucket in bucket_order:
+            temp = period_df[period_df["SEGMENT_STACK_BUCKET"] == bucket].sort_values(
+                "Y_POS"
+            )
+            frame_traces.append(
+                _placing_basis_segment_stack_trace(
+                    temp,
+                    bucket,
+                    basis_stack_colors,
+                )
+            )
+        frames.append(
+            go.Frame(
+                name=period,
+                data=frame_traces,
+                layout=go.Layout(
+                    annotations=_placing_basis_segment_stack_annotations(
+                        period_totals, period_label, max_x
+                    ),
+                    title_text=(
+                        "Placing Basis Gross Written Premium Ranking Over Time"
+                        f" - {period_label}"
+                    ),
+                ),
+            )
+        )
+    fig.frames = frames
+
+    slider_steps = []
+    for period in period_list:
+        label = pd.to_datetime(date_lookup[period]).strftime("%b %Y")
+        slider_steps.append(
+            {
+                "label": label,
+                "method": "animate",
+                "args": [
+                    [period],
+                    {
+                        "frame": {"duration": 0, "redraw": True},
+                        "mode": "immediate",
+                        "transition": {"duration": 0},
+                    },
+                ],
+            }
+        )
+
+    fig.update_layout(
+        title=(
+            "Placing Basis Gross Written Premium Ranking Over Time"
+            f" - {initial_period_label}"
+        ),
+        template="plotly_white",
+        autosize=True,
+        height=820,
+        font=dict(color="#111827"),
+        plot_bgcolor="#f8fafc",
+        paper_bgcolor="white",
+        margin=dict(l=80, r=160, t=80, b=125),
+        xaxis=dict(
+            title=dict(text="Gross Written Premium USD", font=dict(size=16, color="#111827")),
+            range=[0, max_x],
+            tickvals=tick_vals,
+            ticktext=tick_text,
+            showgrid=True,
+            gridcolor="#e5e7eb",
+            gridwidth=1,
+            zeroline=False,
+            domain=[0.04, 0.98],
+            tickfont=dict(size=14, color="#111827"),
+            ticks="outside",
+            ticklen=8,
+            tickwidth=1,
+            tickcolor="#6b7280",
+        ),
+        yaxis=dict(
+            title="",
+            range=[0.3, display_n + 0.8],
+            showticklabels=False,
+            showgrid=False,
+            zeroline=False,
+        ),
+        barmode="stack",
+        annotations=_placing_basis_segment_stack_annotations(
+            initial_totals, initial_period_label, max_x
+        ),
+        updatemenus=[_animation_buttons(frame_ids, y=-0.13, frame_duration=200)],
+        sliders=[_period_slider(slider_steps, active=active_period_index)],
+        showlegend=False,
+    )
+    return fig
+
+
+def plot_placing_basis_premium_trend(premium_df, top_n, selected_period=None):
     """Create the animated Top N placing basis premium trend chart."""
     if premium_df.empty:
         return None
@@ -506,7 +789,8 @@ def plot_placing_basis_premium_trend(premium_df, top_n):
 
     date_lookup = dict(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_DATE_COLUMN]))
     basis_colors = _placing_basis_color_map(placing_basis_groups)
-    initial_period = period_list[0]
+    initial_period = _initial_animation_period(period_list, selected_period)
+    active_period_index = period_list.index(initial_period)
     initial_date = date_lookup[initial_period]
     initial_label = pd.to_datetime(initial_date).strftime("%b %Y")
     initial_df = df_period[df_period[PERIOD_DATE_COLUMN] <= initial_date].copy()
@@ -597,11 +881,11 @@ def plot_placing_basis_premium_trend(premium_df, top_n):
         title=f"Top {len(placing_basis_groups)} Placing Basis Gross Written Premium Trend - {initial_label}",
         template="plotly_white",
         autosize=True,
-        height=600,
+        height=850,
         font=dict(color="#111827"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
-        margin=dict(l=110, r=240, t=95, b=130),
+        margin=dict(l=110, r=300, t=80, b=130),
         xaxis=dict(
             title=dict(text="Accounting Period", font=dict(size=16, color="#111827")),
             range=[df_period[PERIOD_DATE_COLUMN].min(), df_period[PERIOD_DATE_COLUMN].max()],
@@ -632,20 +916,22 @@ def plot_placing_basis_premium_trend(premium_df, top_n):
         annotations=[_period_watermark(initial_label, x=0.82, y=0.15, size=70)],
         legend=dict(
             title=dict(text="Placing Basis", font=dict(size=14, color="#111827")),
-            x=1.02,
+            x=1.01,
             y=1,
-            font=dict(size=13, color="#111827"),
+            font=dict(size=12, color="#111827"),
             bgcolor="rgba(255,255,255,0.85)",
             bordercolor="#e5e7eb",
             borderwidth=1,
         ),
-        updatemenus=[_animation_buttons(period_list, y=-0.15, frame_duration=700)],
-        sliders=[_period_slider(slider_steps)],
+        updatemenus=[_animation_buttons(period_list, y=-0.13, frame_duration=700)],
+        sliders=[_period_slider(slider_steps, active=active_period_index)],
     )
     return fig
 
 
-def plot_placing_basis_lr_faceted_bubble(lr_df, top_n, selected_ulr_types):
+def plot_placing_basis_lr_faceted_bubble(
+    lr_df, top_n, selected_ulr_types, selected_period=None
+):
     """Create one combined faceted bubble chart for selected weighted ULR types."""
     if lr_df.empty:
         return None
@@ -691,6 +977,9 @@ def plot_placing_basis_lr_faceted_bubble(lr_df, top_n, selected_ulr_types):
     long_df["ULR_DISPLAY"] = long_df["WEIGHTED_ULR"].map(format_ulr)
     long_df["PREMIUM_DISPLAY"] = long_df[LR_PREMIUM_COLUMN].map(format_currency)
     long_df, period_order = _add_ordered_animation_period(long_df)
+    period_values = sorted(long_df[PERIOD_STR_COLUMN].unique())
+    initial_period = _initial_animation_period(period_values, selected_period)
+    active_period_index = period_values.index(initial_period)
 
     lr_type_order = [label for label in ULR_LABELS.values() if label in selected_labels]
     placing_basis_order = (
@@ -730,6 +1019,7 @@ def plot_placing_basis_lr_faceted_bubble(lr_df, top_n, selected_ulr_types):
         },
         title="Placing Basis Premium Analysis by All Four Weighted Loss Ratios Over Time",
     )
+    fig = _figure_with_initial_animation_frame(fig, initial_period)
     fig.update_layout(
         template="plotly_white",
         height=850,
@@ -774,6 +1064,7 @@ def plot_placing_basis_lr_faceted_bubble(lr_df, top_n, selected_ulr_types):
         )
     )
     if fig.layout.sliders:
+        fig.layout.sliders[0].active = active_period_index
         fig.layout.sliders[0].currentvalue = {
             "prefix": "Accounting Period: ",
             "font": {"size": 15, "color": "#1f2937"},
@@ -855,14 +1146,30 @@ def render_placing_basis_page():
 
     with st.container():
         st.subheader("Placing Basis Premium Ranking Over Time")
-        ranking_fig = plot_placing_basis_ranking_bar_race(aggregated_premium_df, top_n)
+        if (
+            selected_reserving_segment is None
+            and RESERVING_SEGMENT_COLUMN in filtered_premium_df.columns
+        ):
+            ranking_fig = plot_placing_basis_segment_stacked_ranking(
+                filtered_premium_df, top_n, selected_period
+            )
+            if ranking_fig is None:
+                ranking_fig = plot_placing_basis_ranking_bar_race(
+                    aggregated_premium_df, top_n, selected_period
+                )
+        else:
+            ranking_fig = plot_placing_basis_ranking_bar_race(
+                aggregated_premium_df, top_n, selected_period
+            )
         if ranking_fig:
             st.plotly_chart(ranking_fig, use_container_width=True)
         st.caption("Shows which placing basis groups dominate premium over time.")
 
     with st.container():
         st.subheader("Placing Basis Premium Trend Over Time")
-        trend_fig = plot_placing_basis_premium_trend(aggregated_premium_df, top_n)
+        trend_fig = plot_placing_basis_premium_trend(
+            aggregated_premium_df, top_n, selected_period
+        )
         if trend_fig:
             st.plotly_chart(trend_fig, use_container_width=True)
         st.caption(
@@ -872,7 +1179,7 @@ def render_placing_basis_page():
     with st.container():
         st.subheader("Placing Basis Loss Ratio Diagnostic")
         lr_fig = plot_placing_basis_lr_faceted_bubble(
-            aggregated_lr_df, top_n, selected_ulr_types
+            aggregated_lr_df, top_n, selected_ulr_types, selected_period
         )
         if lr_fig:
             st.plotly_chart(lr_fig, use_container_width=True)
@@ -1292,6 +1599,58 @@ def _placing_basis_color_map(placing_basis_groups):
     }
 
 
+def _placing_basis_stack_shades(base_color):
+    rgb = _parse_plotly_color(base_color)
+    if rgb is None:
+        return {bucket: base_color for bucket in SEGMENT_STACK_BUCKETS}
+
+    return {
+        "Top 1 Segment": _format_rgb(rgb),
+        "Top 2 Segment": _format_rgb(_blend_rgb(rgb, (255, 255, 255), 0.28)),
+        "Top 3 Segment": _format_rgb(_blend_rgb(rgb, (255, 255, 255), 0.52)),
+        "Remaining": _format_rgb(_blend_rgb(rgb, (245, 247, 250), 0.74)),
+    }
+
+
+def _parse_plotly_color(color):
+    if not isinstance(color, str):
+        return None
+
+    text = color.strip()
+    if text.startswith("#"):
+        hex_value = text.lstrip("#")
+        if len(hex_value) == 3:
+            hex_value = "".join(char * 2 for char in hex_value)
+        if len(hex_value) != 6:
+            return None
+        try:
+            return tuple(int(hex_value[i : i + 2], 16) for i in (0, 2, 4))
+        except ValueError:
+            return None
+
+    match = re.match(
+        r"rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)",
+        text,
+    )
+    if match:
+        return tuple(
+            max(0, min(255, int(float(channel)))) for channel in match.groups()
+        )
+
+    return None
+
+
+def _blend_rgb(rgb, target_rgb, amount):
+    return tuple(
+        int(round(channel * (1 - amount) + target * amount))
+        for channel, target in zip(rgb, target_rgb)
+    )
+
+
+def _format_rgb(rgb):
+    return f"rgb({rgb[0]}, {rgb[1]}, {rgb[2]})"
+
+
 def _premium_tick_values(max_x):
     if max_x <= 10_000_000:
         tick_step = 1_000_000
@@ -1308,6 +1667,137 @@ def _premium_tick_values(max_x):
     else:
         tick_step = 500_000_000
     return np.arange(0, max_x + tick_step, tick_step)
+
+
+def _prepare_placing_basis_segment_stack_data(
+    premium_df, top_n, top_segments_per_basis=3
+):
+    required_columns = [
+        PLACING_BASIS_GROUP_COLUMN,
+        RESERVING_SEGMENT_COLUMN,
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+        PREMIUM_COLUMN,
+    ]
+    if premium_df.empty or _missing_columns(premium_df, required_columns):
+        return pd.DataFrame(), []
+
+    top_placing_basis = _top_placing_basis(premium_df, PREMIUM_COLUMN, top_n)
+    if not top_placing_basis:
+        return pd.DataFrame(), []
+
+    df = premium_df[
+        premium_df[PLACING_BASIS_GROUP_COLUMN].isin(top_placing_basis)
+    ].copy()
+    _normalise_reserving_segment_column(df)
+    df[PREMIUM_COLUMN] = pd.to_numeric(df[PREMIUM_COLUMN], errors="coerce")
+    _ensure_count_columns(df)
+    df = df.dropna(
+        subset=[
+            PLACING_BASIS_GROUP_COLUMN,
+            RESERVING_SEGMENT_COLUMN,
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            PREMIUM_COLUMN,
+        ]
+    )
+    df = df[df[PREMIUM_COLUMN] > 0].copy()
+    if df.empty:
+        return pd.DataFrame(), []
+
+    segment_period = (
+        df.groupby(
+            [
+                PLACING_BASIS_GROUP_COLUMN,
+                PERIOD_STR_COLUMN,
+                PERIOD_DATE_COLUMN,
+                PERIOD_LABEL_COLUMN,
+                RESERVING_SEGMENT_COLUMN,
+            ],
+            dropna=False,
+            as_index=False,
+        )
+        .agg(
+            **{
+                PREMIUM_COLUMN: (PREMIUM_COLUMN, "sum"),
+                POLICY_COUNT_COLUMN: (POLICY_COUNT_COLUMN, "sum"),
+                ROW_COUNT_COLUMN: (ROW_COUNT_COLUMN, "sum"),
+            }
+        )
+        .copy()
+    )
+
+    segment_totals = (
+        segment_period.groupby(
+            [PLACING_BASIS_GROUP_COLUMN, RESERVING_SEGMENT_COLUMN],
+            as_index=False,
+        )[PREMIUM_COLUMN]
+        .sum()
+        .sort_values(
+            [PLACING_BASIS_GROUP_COLUMN, PREMIUM_COLUMN, RESERVING_SEGMENT_COLUMN],
+            ascending=[True, False, True],
+        )
+    )
+    segment_totals["SEGMENT_RANK"] = (
+        segment_totals.groupby(PLACING_BASIS_GROUP_COLUMN).cumcount() + 1
+    )
+    top_segment_lookup = {
+        (row[PLACING_BASIS_GROUP_COLUMN], row[RESERVING_SEGMENT_COLUMN]): int(
+            row["SEGMENT_RANK"]
+        )
+        for _, row in segment_totals[
+            segment_totals["SEGMENT_RANK"] <= top_segments_per_basis
+        ].iterrows()
+    }
+
+    def segment_stack_bucket(row):
+        rank = top_segment_lookup.get(
+            (row[PLACING_BASIS_GROUP_COLUMN], row[RESERVING_SEGMENT_COLUMN])
+        )
+        if rank is None:
+            return "Remaining"
+        return f"Top {rank} Segment"
+
+    segment_period["SEGMENT_STACK_BUCKET"] = segment_period.apply(
+        segment_stack_bucket, axis=1
+    )
+    segment_period["RESERVING_SEGMENT_DISPLAY"] = segment_period[
+        RESERVING_SEGMENT_COLUMN
+    ].where(
+        segment_period["SEGMENT_STACK_BUCKET"] != "Remaining",
+        "Remaining reserving segments",
+    )
+    segment_period["SEGMENT_STACK_ORDER"] = segment_period[
+        "SEGMENT_STACK_BUCKET"
+    ].map({bucket: i for i, bucket in enumerate(SEGMENT_STACK_BUCKETS)})
+
+    stack_df = (
+        segment_period.groupby(
+            [
+                PLACING_BASIS_GROUP_COLUMN,
+                PERIOD_STR_COLUMN,
+                PERIOD_DATE_COLUMN,
+                PERIOD_LABEL_COLUMN,
+                "SEGMENT_STACK_BUCKET",
+                "SEGMENT_STACK_ORDER",
+                "RESERVING_SEGMENT_DISPLAY",
+            ],
+            dropna=False,
+            as_index=False,
+        )
+        .agg(
+            **{
+                PREMIUM_COLUMN: (PREMIUM_COLUMN, "sum"),
+                POLICY_COUNT_COLUMN: (POLICY_COUNT_COLUMN, "sum"),
+                ROW_COUNT_COLUMN: (ROW_COUNT_COLUMN, "sum"),
+            }
+        )
+        .sort_values(
+            [PERIOD_DATE_COLUMN, PLACING_BASIS_GROUP_COLUMN, "SEGMENT_STACK_ORDER"]
+        )
+    )
+    return stack_df, top_placing_basis
 
 
 def _bar_race_trace(df, basis_colors):
@@ -1350,6 +1840,73 @@ def _bar_race_trace(df, basis_colors):
             "<extra></extra>"
         ),
     )
+
+
+def _placing_basis_segment_stack_trace(df, bucket, basis_stack_colors):
+    fallback_color = "#9ca3af"
+    marker_colors = [
+        basis_stack_colors.get(placing_basis, {}).get(bucket, fallback_color)
+        for placing_basis in df[PLACING_BASIS_GROUP_COLUMN]
+    ]
+
+    return go.Bar(
+        name=bucket,
+        x=df[PREMIUM_COLUMN],
+        y=df["Y_POS"],
+        orientation="h",
+        marker=dict(
+            color=marker_colors,
+            line=dict(color="rgba(255,255,255,0.9)", width=1),
+        ),
+        width=0.78,
+        customdata=df[
+            [
+                PLACING_BASIS_GROUP_COLUMN,
+                "RESERVING_SEGMENT_DISPLAY",
+                "SEGMENT_STACK_BUCKET",
+                PERIOD_LABEL_COLUMN,
+                "PLACING_BASIS_PERIOD_SHARE_DISPLAY",
+            ]
+        ].to_numpy(),
+        hovertemplate=(
+            "Placing Basis: %{customdata[0]}<br>"
+            "Reserving Segment: %{customdata[1]}<br>"
+            "Stack Rank: %{customdata[2]}<br>"
+            "Gross Written Premium USD: $%{x:,.0f}<br>"
+            "Share of Placing Basis Premium: %{customdata[4]}<br>"
+            "Accounting Period: %{customdata[3]}"
+            "<extra></extra>"
+        ),
+    )
+
+
+def _placing_basis_segment_stack_annotations(total_df, period_label, max_x):
+    annotations = [_period_watermark(period_label, x=0.84, y=0.13, size=72)]
+    if total_df.empty:
+        return annotations
+
+    labels_df = total_df[
+        total_df["PLACING_BASIS_PERIOD_PREMIUM"] > 0
+    ].sort_values("Y_POS")
+    for _, row in labels_df.iterrows():
+        annotations.append(
+            dict(
+                text=(
+                    f"<b>{row[PLACING_BASIS_GROUP_COLUMN]}</b>  "
+                    f"{format_currency(row['PLACING_BASIS_PERIOD_PREMIUM'])}"
+                ),
+                x=row["PLACING_BASIS_PERIOD_PREMIUM"] + max_x * 0.012,
+                y=row["Y_POS"],
+                xref="x",
+                yref="y",
+                showarrow=False,
+                xanchor="left",
+                yanchor="middle",
+                align="left",
+                font=dict(size=13, color="#12304f"),
+            )
+        )
+    return annotations
 
 
 def _premium_line_trace(df, placing_basis, basis_colors):
@@ -1427,9 +1984,9 @@ def _animation_buttons(frame_ids, y, frame_duration):
     }
 
 
-def _period_slider(slider_steps):
+def _period_slider(slider_steps, active=0):
     return {
-        "active": 0,
+        "active": active,
         "currentvalue": {
             "prefix": "Accounting Period: ",
             "font": {"size": 15, "color": "#1f2937"},
@@ -1440,6 +1997,24 @@ def _period_slider(slider_steps):
         "font": {"size": 12, "color": "#111827"},
         "steps": slider_steps,
     }
+
+
+def _initial_animation_period(period_list, selected_period=None):
+    if not period_list:
+        return None
+    if selected_period in period_list:
+        return selected_period
+    return period_list[-1]
+
+
+def _figure_with_initial_animation_frame(fig, initial_frame_name):
+    if not initial_frame_name or not fig.frames:
+        return fig
+
+    for frame in fig.frames:
+        if frame.name == initial_frame_name:
+            return go.Figure(data=frame.data, layout=fig.layout, frames=fig.frames)
+    return fig
 
 
 def _normalise_ulr_value(value):
