@@ -447,7 +447,7 @@ def create_broker_kpis(premium_df, lr_df, selected_period=None):
 
 
 @_cache_data_decorator
-def plot_broker_ranking_bar_race(premium_df, top_n):
+def plot_broker_ranking_bar_race(premium_df, top_n, selected_period=None):
     """Create an animated horizontal broker premium ranking chart."""
     if premium_df.empty:
         return None
@@ -508,7 +508,9 @@ def plot_broker_ranking_bar_race(premium_df, top_n):
     frame_ids = race_df["FRAME_ID"].drop_duplicates().tolist()
     period_frame_map = {period: f"{period}_00" for period in period_list}
 
-    initial_frame = frame_ids[0]
+    initial_period = _initial_animation_period(period_list, selected_period)
+    initial_frame = period_frame_map.get(initial_period, frame_ids[0])
+    active_period_index = period_list.index(initial_period)
     initial_df = race_df[race_df["FRAME_ID"] == initial_frame].sort_values("Y_POS")
     fig = go.Figure()
     fig.add_trace(_bar_race_trace(initial_df, broker_colors))
@@ -585,14 +587,14 @@ def plot_broker_ranking_bar_race(premium_df, top_n):
         ),
         annotations=[_period_watermark(initial_period_label, x=0.84, y=0.13, size=72)],
         updatemenus=[_animation_buttons(frame_ids, y=-0.11, frame_duration=150)],
-        sliders=[_period_slider(slider_steps)],
+        sliders=[_period_slider(slider_steps, active=active_period_index)],
         showlegend=False,
     )
     return fig
 
 
 @_cache_data_decorator
-def plot_broker_segment_stacked_ranking(premium_df, top_n):
+def plot_broker_segment_stacked_ranking(premium_df, top_n, selected_period=None):
     """Create an animated broker ranking chart stacked by reserving segment."""
     if premium_df.empty or RESERVING_SEGMENT_COLUMN not in premium_df.columns:
         return None
@@ -728,13 +730,14 @@ def plot_broker_segment_stacked_ranking(premium_df, top_n):
         [PERIOD_DATE_COLUMN, "Y_POS", "SEGMENT_STACK_ORDER"]
     )
 
-    max_x = max(full_totals["BROKER_PERIOD_PREMIUM"].max() * 1.35, 1)
+    max_x = max(full_totals["BROKER_PERIOD_PREMIUM"].max() * 1.25, 1)
     tick_vals = _premium_tick_values(max_x)
     tick_text = ["0" if v == 0 else format_currency(v) for v in tick_vals]
     date_lookup = dict(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_DATE_COLUMN]))
     frame_ids = period_list
 
-    initial_period = period_list[0]
+    initial_period = _initial_animation_period(period_list, selected_period)
+    active_period_index = period_list.index(initial_period)
     initial_df = plot_df[plot_df[PERIOD_STR_COLUMN] == initial_period].copy()
     initial_totals = full_totals[
         full_totals[PERIOD_STR_COLUMN] == initial_period
@@ -819,7 +822,7 @@ def plot_broker_segment_stacked_ranking(premium_df, top_n):
         font=dict(color="#111827"),
         plot_bgcolor="#f8fafc",
         paper_bgcolor="white",
-        margin=dict(l=80, r=260, t=95, b=125),
+        margin=dict(l=80, r=80, t=95, b=125),
         xaxis=dict(
             title=dict(text="Gross Written Premium USD", font=dict(size=16, color="#111827")),
             range=[0, max_x],
@@ -829,7 +832,7 @@ def plot_broker_segment_stacked_ranking(premium_df, top_n):
             gridcolor="#e5e7eb",
             gridwidth=1,
             zeroline=False,
-            domain=[0.04, 0.94],
+            domain=[0.04, 0.98],
             tickfont=dict(size=14, color="#111827"),
             ticks="outside",
             ticklen=8,
@@ -848,14 +851,14 @@ def plot_broker_segment_stacked_ranking(premium_df, top_n):
             initial_totals, initial_period_label, max_x
         ),
         updatemenus=[_animation_buttons(frame_ids, y=-0.11, frame_duration=200)],
-        sliders=[_period_slider(slider_steps)],
+        sliders=[_period_slider(slider_steps, active=active_period_index)],
         showlegend=False,
     )
     return fig
 
 
 @_cache_data_decorator
-def plot_broker_premium_trend(premium_df, top_n):
+def plot_broker_premium_trend(premium_df, top_n, selected_period=None):
     """Create the animated Top N broker premium trend chart."""
     if premium_df.empty:
         return None
@@ -875,7 +878,8 @@ def plot_broker_premium_trend(premium_df, top_n):
 
     date_lookup = dict(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_DATE_COLUMN]))
     broker_colors = _broker_color_map(brokers)
-    initial_period = period_list[0]
+    initial_period = _initial_animation_period(period_list, selected_period)
+    active_period_index = period_list.index(initial_period)
     initial_date = date_lookup[initial_period]
     initial_label = pd.to_datetime(initial_date).strftime("%b %Y")
     initial_df = df_period[df_period[PERIOD_DATE_COLUMN] <= initial_date].copy()
@@ -1007,13 +1011,15 @@ def plot_broker_premium_trend(premium_df, top_n):
             borderwidth=1,
         ),
         updatemenus=[_animation_buttons(period_list, y=-0.13, frame_duration=700)],
-        sliders=[_period_slider(slider_steps)],
+        sliders=[_period_slider(slider_steps, active=active_period_index)],
     )
     return fig
 
 
 @_cache_data_decorator
-def plot_broker_lr_faceted_bubble(lr_df, top_n, selected_ulr_types):
+def plot_broker_lr_faceted_bubble(
+    lr_df, top_n, selected_ulr_types, selected_period=None
+):
     """Create one combined faceted bubble chart for all selected weighted ULR types."""
     if lr_df.empty:
         return None
@@ -1059,6 +1065,9 @@ def plot_broker_lr_faceted_bubble(lr_df, top_n, selected_ulr_types):
     long_df["ULR_DISPLAY"] = long_df["WEIGHTED_ULR"].map(format_ulr)
     long_df["PREMIUM_DISPLAY"] = long_df[LR_PREMIUM_COLUMN].map(format_currency)
     long_df, period_order = _add_ordered_animation_period(long_df)
+    period_values = sorted(long_df[PERIOD_STR_COLUMN].unique())
+    initial_period = _initial_animation_period(period_values, selected_period)
+    active_period_index = period_values.index(initial_period)
 
     lr_type_order = [label for label in ULR_LABELS.values() if label in selected_labels]
     broker_order = (
@@ -1094,10 +1103,11 @@ def plot_broker_lr_faceted_bubble(lr_df, top_n, selected_ulr_types):
         category_orders={
             BROKER_GROUP_COLUMN: broker_order,
             "ULR_TYPE": lr_type_order,
-            PERIOD_STR_COLUMN: sorted(long_df[PERIOD_STR_COLUMN].unique()),
+            PERIOD_STR_COLUMN: period_values,
         },
         title="Broker Premium Analysis by All Four Weighted Loss Ratios Over Time",
     )
+    fig = _figure_with_initial_animation_frame(fig, initial_period)
     fig.update_layout(
         template="plotly_white",
         height=850,
@@ -1142,6 +1152,7 @@ def plot_broker_lr_faceted_bubble(lr_df, top_n, selected_ulr_types):
         )
     )
     if fig.layout.sliders:
+        fig.layout.sliders[0].active = active_period_index
         fig.layout.sliders[0].currentvalue = {
             "prefix": "Accounting Period: ",
             "font": {"size": 15, "color": "#1f2937"},
@@ -1222,21 +1233,25 @@ def render_broker_page():
             and RESERVING_SEGMENT_COLUMN in filtered_premium_df.columns
         ):
             ranking_fig = plot_broker_segment_stacked_ranking(
-                filtered_premium_df, top_n
+                filtered_premium_df, top_n, selected_period
             )
             if ranking_fig is None:
                 ranking_fig = plot_broker_ranking_bar_race(
-                    aggregated_premium_df, top_n
+                    aggregated_premium_df, top_n, selected_period
                 )
         else:
-            ranking_fig = plot_broker_ranking_bar_race(aggregated_premium_df, top_n)
+            ranking_fig = plot_broker_ranking_bar_race(
+                aggregated_premium_df, top_n, selected_period
+            )
         if ranking_fig:
             st.plotly_chart(ranking_fig, use_container_width=True)
         st.caption("Shows which broker groups dominate premium over time.")
 
     with st.container():
         st.subheader("Broker Gross Written Premium Trend Over Time")
-        trend_fig = plot_broker_premium_trend(aggregated_premium_df, top_n)
+        trend_fig = plot_broker_premium_trend(
+            aggregated_premium_df, top_n, selected_period
+        )
         if trend_fig:
             st.plotly_chart(trend_fig, use_container_width=True)
         st.caption(
@@ -1246,7 +1261,7 @@ def render_broker_page():
     with st.container():
         st.subheader("Broker Loss Ratio Diagnostic")
         lr_fig = plot_broker_lr_faceted_bubble(
-            aggregated_lr_df, top_n, selected_ulr_types
+            aggregated_lr_df, top_n, selected_ulr_types, selected_period
         )
         if lr_fig:
             st.plotly_chart(lr_fig, use_container_width=True)
@@ -2120,9 +2135,9 @@ def _animation_buttons(frame_ids, y, frame_duration):
     }
 
 
-def _period_slider(slider_steps):
+def _period_slider(slider_steps, active=0):
     return {
-        "active": 0,
+        "active": active,
         "currentvalue": {
             "prefix": "Accounting Period: ",
             "font": {"size": 15, "color": "#1f2937"},
@@ -2133,6 +2148,24 @@ def _period_slider(slider_steps):
         "font": {"size": 12, "color": "#111827"},
         "steps": slider_steps,
     }
+
+
+def _initial_animation_period(period_list, selected_period=None):
+    if not period_list:
+        return None
+    if selected_period in period_list:
+        return selected_period
+    return period_list[-1]
+
+
+def _figure_with_initial_animation_frame(fig, initial_frame_name):
+    if not initial_frame_name or not fig.frames:
+        return fig
+
+    for frame in fig.frames:
+        if frame.name == initial_frame_name:
+            return go.Figure(data=frame.data, layout=fig.layout, frames=fig.frames)
+    return fig
 
 
 def _normalise_ulr_value(value):
