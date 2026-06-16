@@ -53,13 +53,6 @@ SEGMENT_STACK_BUCKETS = [
     "Remaining",
 ]
 
-SEGMENT_STACK_COLORS = {
-    "Top 1 Segment": "#1f4e79",
-    "Top 2 Segment": "#4f87bd",
-    "Top 3 Segment": "#9ecae1",
-    "Remaining": "#d1d5db",
-}
-
 INSIGHT_MATERIALITY_SHARE = 0.01
 INSIGHT_HIGH_ULR = 0.70
 INSIGHT_MONITOR_ULR = 0.60
@@ -623,6 +616,12 @@ def plot_broker_segment_stacked_ranking(premium_df, top_n):
     if not bucket_order:
         return None
 
+    broker_colors = _broker_color_map(brokers)
+    broker_stack_colors = {
+        broker: _broker_stack_shades(base_color)
+        for broker, base_color in broker_colors.items()
+    }
+
     broker_period_totals = (
         stack_df.groupby(
             [
@@ -753,7 +752,7 @@ def plot_broker_segment_stacked_ranking(premium_df, top_n):
             _broker_segment_stack_trace(
                 temp,
                 bucket,
-                SEGMENT_STACK_COLORS.get(bucket, "#9ca3af"),
+                broker_stack_colors,
             )
         )
 
@@ -771,7 +770,7 @@ def plot_broker_segment_stacked_ranking(premium_df, top_n):
                 _broker_segment_stack_trace(
                     temp,
                     bucket,
-                    SEGMENT_STACK_COLORS.get(bucket, "#9ca3af"),
+                    broker_stack_colors,
                 )
             )
         frames.append(
@@ -848,21 +847,9 @@ def plot_broker_segment_stacked_ranking(premium_df, top_n):
         annotations=_broker_segment_stack_annotations(
             initial_totals, initial_period_label, max_x
         ),
-        legend=dict(
-            title=dict(text="Segment rank", font=dict(size=14, color="#111827")),
-            x=1.02,
-            y=1,
-            xanchor="left",
-            yanchor="top",
-            font=dict(size=13, color="#111827"),
-            bgcolor="rgba(255,255,255,0.9)",
-            bordercolor="#e5e7eb",
-            borderwidth=1,
-            traceorder="normal",
-        ),
         updatemenus=[_animation_buttons(frame_ids, y=-0.11, frame_duration=200)],
         sliders=[_period_slider(slider_steps)],
-        showlegend=True,
+        showlegend=False,
     )
     return fig
 
@@ -1758,6 +1745,59 @@ def _broker_color_map(brokers):
     return {broker: palette[i % len(palette)] for i, broker in enumerate(brokers)}
 
 
+def _broker_stack_shades(base_color):
+    rgb = _parse_plotly_color(base_color)
+    if rgb is None:
+        return {bucket: base_color for bucket in SEGMENT_STACK_BUCKETS}
+
+    return {
+        "Top 1 Segment": _format_rgb(rgb),
+        "Top 2 Segment": _format_rgb(_blend_rgb(rgb, (255, 255, 255), 0.28)),
+        "Top 3 Segment": _format_rgb(_blend_rgb(rgb, (255, 255, 255), 0.52)),
+        "Remaining": _format_rgb(_blend_rgb(rgb, (245, 247, 250), 0.74)),
+    }
+
+
+def _parse_plotly_color(color):
+    if not isinstance(color, str):
+        return None
+
+    text = color.strip()
+    if text.startswith("#"):
+        hex_value = text.lstrip("#")
+        if len(hex_value) == 3:
+            hex_value = "".join(char * 2 for char in hex_value)
+        if len(hex_value) != 6:
+            return None
+        try:
+            return tuple(int(hex_value[i : i + 2], 16) for i in (0, 2, 4))
+        except ValueError:
+            return None
+
+    match = re.match(
+        r"rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)",
+        text,
+    )
+    if match:
+        return tuple(
+            max(0, min(255, int(float(channel))))
+            for channel in match.groups()
+        )
+
+    return None
+
+
+def _blend_rgb(rgb, target_rgb, amount):
+    return tuple(
+        int(round(channel * (1 - amount) + target * amount))
+        for channel, target in zip(rgb, target_rgb)
+    )
+
+
+def _format_rgb(rgb):
+    return f"rgb({rgb[0]}, {rgb[1]}, {rgb[2]})"
+
+
 def _premium_tick_values(max_x):
     if max_x <= 10_000_000:
         tick_step = 1_000_000
@@ -1940,14 +1980,20 @@ def _prepare_broker_segment_stack_data(premium_df, top_n, top_segments_per_broke
     return stack_df, top_brokers
 
 
-def _broker_segment_stack_trace(df, bucket, color):
+def _broker_segment_stack_trace(df, bucket, broker_stack_colors):
+    fallback_color = "#9ca3af"
+    marker_colors = [
+        broker_stack_colors.get(broker, {}).get(bucket, fallback_color)
+        for broker in df[BROKER_GROUP_COLUMN]
+    ]
+
     return go.Bar(
         name=bucket,
         x=df[PREMIUM_COLUMN],
         y=df["Y_POS"],
         orientation="h",
         marker=dict(
-            color=color,
+            color=marker_colors,
             line=dict(color="rgba(255,255,255,0.9)", width=1),
         ),
         width=0.78,
