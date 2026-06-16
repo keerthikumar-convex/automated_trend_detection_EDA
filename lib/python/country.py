@@ -321,7 +321,7 @@ def create_kpis(premium_df, lr_df, selected_period=None):
     )
 
 
-def plot_country_ranking_bar_race(premium_df, top_n):
+def plot_country_ranking_bar_race(premium_df, top_n, initial_period=None):
     """Create the smooth animated bar race from the final Country EDA bar cell."""
     if premium_df.empty:
         return None
@@ -380,7 +380,7 @@ def plot_country_ranking_bar_race(premium_df, top_n):
     frame_ids = race_df["FRAME_ID"].drop_duplicates().tolist()
     period_frame_map = {period: f"{period}_00" for period in period_list}
 
-    initial_frame = frame_ids[0]
+    initial_frame = period_frame_map.get(initial_period, frame_ids[0])
     initial_df = race_df[race_df["FRAME_ID"] == initial_frame].sort_values("Y_POS")
     fig = go.Figure()
     fig.add_trace(_bar_race_trace(initial_df, country_colors))
@@ -457,13 +457,13 @@ def plot_country_ranking_bar_race(premium_df, top_n):
         ),
         annotations=[_period_watermark(initial_period_label, x=0.84, y=0.13, size=72)],
         updatemenus=[_animation_buttons(frame_ids, y=-0.11, frame_duration=150)],
-        sliders=[_period_slider(slider_steps)],
+        sliders=[_period_slider(slider_steps, _active_period_index(period_list, initial_period))],
         showlegend=False,
     )
     return fig
 
 
-def plot_country_premium_trend(premium_df, top_n):
+def plot_country_premium_trend(premium_df, top_n, initial_period=None):
     """Create the animated log-scale line chart from the final Country EDA line cell."""
     if premium_df.empty:
         return None
@@ -483,7 +483,7 @@ def plot_country_premium_trend(premium_df, top_n):
 
     date_lookup = dict(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_DATE_COLUMN]))
     country_colors = _country_color_map(countries)
-    initial_period = period_list[0]
+    initial_period = initial_period if initial_period in period_list else period_list[0]
     initial_date = date_lookup[initial_period]
     initial_label = pd.to_datetime(initial_date).strftime("%b %Y")
     initial_df = df_period[df_period[PERIOD_DATE_COLUMN] <= initial_date].copy()
@@ -607,12 +607,12 @@ def plot_country_premium_trend(premium_df, top_n):
             borderwidth=1,
         ),
         updatemenus=[_animation_buttons(period_list, y=-0.13, frame_duration=700)],
-        sliders=[_period_slider(slider_steps)],
+        sliders=[_period_slider(slider_steps, _active_period_index(period_list, initial_period))],
     )
     return fig
 
 
-def plot_risk_country_map(risk_df, selected_ulr_column):
+def plot_risk_country_map(risk_df, selected_ulr_column, initial_period=None):
     """Create the animated risk-country ULR choropleth from the first risk notebook cell."""
     if risk_df.empty:
         return None
@@ -735,6 +735,11 @@ def plot_risk_country_map(risk_df, selected_ulr_column):
         ),
         margin=dict(l=20, r=20, t=80, b=20),
     )
+    _set_initial_animation_frame(
+        fig,
+        period_order,
+        _period_label_for_period(chart_df, initial_period),
+    )
     return fig
 
 
@@ -743,6 +748,7 @@ def plot_country_lr_faceted_bubble(
     top_n,
     selected_ulr_types=None,
     selected_period=None,
+    initial_period=None,
     extra_countries=None,
 ):
     """Create one combined faceted bubble chart for all weighted ULR types."""
@@ -869,6 +875,12 @@ def plot_country_lr_faceted_bubble(
             tickfont=dict(size=13, color="#111827"),
         )
     )
+    if animation_frame:
+        _set_initial_animation_frame(
+            fig,
+            period_order,
+            _period_label_for_period(long_df, initial_period),
+        )
     return fig
 
 
@@ -958,14 +970,18 @@ def render_country_page():
 
     with st.container():
         st.subheader("Premium Ranking Over Time")
-        ranking_fig = plot_country_ranking_bar_race(known_premium_df, top_n)
+        ranking_fig = plot_country_ranking_bar_race(
+            known_premium_df, top_n, initial_period=selected_period
+        )
         if ranking_fig:
             st.plotly_chart(ranking_fig, use_container_width=True)
         st.caption("Shows which countries dominate premium over time.")
 
     with st.container():
         st.subheader("Premium Trend Over Time")
-        trend_fig = plot_country_premium_trend(known_premium_df, top_n)
+        trend_fig = plot_country_premium_trend(
+            known_premium_df, top_n, initial_period=selected_period
+        )
         if trend_fig:
             st.plotly_chart(trend_fig, use_container_width=True)
         st.caption("Shows how premium changes across accounting periods for the selected Top N countries.")
@@ -990,6 +1006,7 @@ def render_country_page():
             top_n,
             selected_ulr_types=selected_ulr_types,
             selected_period=lr_period,
+            initial_period=selected_period,
             extra_countries=extra_lr_countries,
         )
         if lr_fig:
@@ -1000,7 +1017,9 @@ def render_country_page():
 
     with st.container():
         st.subheader("Risk Country Map")
-        risk_fig = plot_risk_country_map(risk_df, selected_risk_ulr)
+        risk_fig = plot_risk_country_map(
+            risk_df, selected_risk_ulr, initial_period=selected_period
+        )
         if risk_fig:
             st.plotly_chart(risk_fig, use_container_width=True)
         st.caption("Shows risk-country loss ratio movement over accounting periods.")
@@ -1548,9 +1567,9 @@ def _animation_buttons(frame_ids, y, frame_duration):
     }
 
 
-def _period_slider(slider_steps):
+def _period_slider(slider_steps, active=0):
     return {
-        "active": 0,
+        "active": active,
         "currentvalue": {
             "prefix": "Accounting Period: ",
             "font": {"size": 15, "color": "#1f2937"},
@@ -1561,6 +1580,45 @@ def _period_slider(slider_steps):
         "font": {"size": 12, "color": "#111827"},
         "steps": slider_steps,
     }
+
+
+def _active_period_index(period_list, selected_period):
+    if selected_period in period_list:
+        return period_list.index(selected_period)
+    return 0
+
+
+def _period_label_for_period(df, period):
+    if df.empty or not period or PERIOD_STR_COLUMN not in df.columns:
+        return None
+    period_rows = df[df[PERIOD_STR_COLUMN] == period]
+    if period_rows.empty or PERIOD_LABEL_COLUMN not in period_rows.columns:
+        return None
+    return period_rows[PERIOD_LABEL_COLUMN].iloc[0]
+
+
+def _set_initial_animation_frame(fig, frame_order, initial_frame_name):
+    if not initial_frame_name or not getattr(fig, "frames", None):
+        return
+
+    frame_names = [frame.name for frame in fig.frames]
+    if initial_frame_name not in frame_names:
+        return
+
+    initial_frame = fig.frames[frame_names.index(initial_frame_name)]
+    for trace_index, trace in enumerate(initial_frame.data):
+        if trace_index < len(fig.data):
+            fig.data[trace_index].update(trace)
+            fig.data[trace_index].visible = True
+        else:
+            fig.add_trace(trace)
+    for trace in fig.data[len(initial_frame.data):]:
+        trace.visible = False
+    if initial_frame.layout:
+        fig.update_layout(initial_frame.layout)
+
+    for slider in fig.layout.sliders:
+        slider.active = _active_period_index(frame_order, initial_frame_name)
 
 
 def _normalise_ulr_value(value):
