@@ -1236,6 +1236,26 @@ def render_country_page():
         if country_manual_notes.strip():
             st.info(country_manual_notes)
 
+    with st.container():
+        st.subheader("Currency Insights")
+        st.info(
+            currency_analysis._currency_insight_text(
+                aggregated_currency_premium_df,
+                aggregated_currency_lr_df,
+                selected_period,
+                selected_reserving_segment,
+            )
+        )
+        currency_manual_notes = st.text_area(
+            "Add currency notes",
+            value="",
+            placeholder="Add any manual notes, stakeholder comments, or investigation points here...",
+            height=120,
+            key="currency_manual_notes",
+        )
+        if currency_manual_notes.strip():
+            st.info(currency_manual_notes)
+
 
 def format_premium(value):
     if pd.isna(value):
