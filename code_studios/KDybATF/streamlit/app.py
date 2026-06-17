@@ -18,7 +18,7 @@ st.sidebar.title("Insurance Trend Analysis")
 page = st.sidebar.radio(
     "Select analysis",
     [
-        "Country Analysis",
+        "Country & Currency Analysis",
         "Broker Analysis",
         "Placing Basis Analysis",
         "Risk Code Analysis",
@@ -28,7 +28,7 @@ page = st.sidebar.radio(
     ],
 )
 
-if page == "Country Analysis":
+if page == "Country & Currency Analysis":
     render_country_page()
 elif page == "Broker Analysis":
     render_broker_page()
