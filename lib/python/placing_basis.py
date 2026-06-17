@@ -1101,6 +1101,7 @@ def render_placing_basis_page():
             options=["All reserving segments", *reserving_segment_options],
             index=0,
             key="placing_basis_reserving_segment",
+            help="Open the dropdown and type to search the available reserving segments.",
         )
         if selected_reserving_segment == "All reserving segments":
             selected_reserving_segment = None
@@ -1261,6 +1262,19 @@ def _apply_page_style():
             background: #ffffff !important;
             color: #111827 !important;
             border: 1px solid #d1d5db !important;
+        }
+        div[data-baseweb="popover"] div,
+        div[data-baseweb="popover"] ul,
+        div[data-baseweb="menu"] div {
+            background: #ffffff !important;
+            color: #111827 !important;
+        }
+        div[data-baseweb="popover"] input,
+        div[data-baseweb="select"] input {
+            background: #ffffff !important;
+            color: #111827 !important;
+            caret-color: #111827 !important;
+            -webkit-text-fill-color: #111827 !important;
         }
         div[data-baseweb="popover"] *,
         div[data-baseweb="menu"] *,
