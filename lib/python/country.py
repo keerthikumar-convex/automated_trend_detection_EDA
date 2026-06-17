@@ -1342,6 +1342,19 @@ def _apply_page_style():
             color: #111827 !important;
             border: 1px solid #d1d5db !important;
         }
+        div[data-baseweb="popover"] div,
+        div[data-baseweb="popover"] ul,
+        div[data-baseweb="menu"] div {
+            background: #ffffff !important;
+            color: #111827 !important;
+        }
+        div[data-baseweb="popover"] input,
+        div[data-baseweb="select"] input {
+            background: #ffffff !important;
+            color: #111827 !important;
+            caret-color: #111827 !important;
+            -webkit-text-fill-color: #111827 !important;
+        }
         div[data-baseweb="popover"] *,
         div[data-baseweb="menu"] *,
         ul[role="listbox"] * {
