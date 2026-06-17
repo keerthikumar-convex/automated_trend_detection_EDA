@@ -1,8 +1,12 @@
+import inspect
+
 import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+
+import currency as currency_analysis
 
 
 COUNTRY_PREMIUM_DATASET = "AUTO_TREND_COUNTRY_PREMIUM_BY_PERIOD"
@@ -318,6 +322,86 @@ def create_kpis(premium_df, lr_df, selected_period=None):
         "Highest Weighted GW ULR Country",
         highest_ulr_country,
         delta=format_ulr(highest_ulr_value) if highest_ulr_value is not None else None,
+    )
+
+
+def create_combined_kpis(
+    country_premium_df,
+    country_lr_df,
+    currency_premium_df,
+    currency_lr_df,
+    selected_period=None,
+):
+    """Render KPI cards for the combined Country and Currency page."""
+    country_period = _period_for_df(country_premium_df, selected_period)
+    currency_period = _period_for_df(currency_premium_df, selected_period)
+    country_premium_period_df = _filter_period(country_premium_df, country_period)
+    country_lr_period_df = _filter_period(
+        country_lr_df, _period_for_df(country_lr_df, selected_period)
+    )
+    currency_premium_period_df = _filter_period(currency_premium_df, currency_period)
+    currency_lr_period_df = _filter_period(
+        currency_lr_df, _period_for_df(currency_lr_df, selected_period)
+    )
+
+    known_country_premium_df = _known_country_df(country_premium_period_df)
+    known_country_lr_df = _known_country_df(country_lr_period_df)
+    known_currency_premium_df = _known_currency_df(currency_premium_period_df)
+    known_currency_lr_df = _known_currency_df(currency_lr_period_df)
+
+    total_gwp = (
+        country_premium_period_df[PREMIUM_COLUMN].sum()
+        if not country_premium_period_df.empty
+        else currency_premium_period_df.get(
+            currency_analysis.PREMIUM_COLUMN, pd.Series(dtype=float)
+        ).sum()
+    )
+    country_count = (
+        known_country_premium_df[COUNTRY_COLUMN].nunique()
+        if not known_country_premium_df.empty
+        else 0
+    )
+    top_country = _top_item_by_premium(
+        known_country_premium_df, COUNTRY_COLUMN, PREMIUM_COLUMN
+    )
+    top_currency = _top_item_by_premium(
+        known_currency_premium_df,
+        currency_analysis.CURRENCY_COLUMN,
+        currency_analysis.PREMIUM_COLUMN,
+    )
+    highest_ulr_country, highest_ulr_country_value = _highest_weighted_gw_ulr_item(
+        known_country_lr_df, COUNTRY_COLUMN, LR_PREMIUM_COLUMN
+    )
+    highest_ulr_currency, highest_ulr_currency_value = _highest_weighted_gw_ulr_item(
+        known_currency_lr_df,
+        currency_analysis.CURRENCY_COLUMN,
+        currency_analysis.LR_PREMIUM_COLUMN,
+    )
+
+    row1 = st.columns(3)
+    row1[0].metric("Total Gross Written Premium", format_premium(total_gwp))
+    row1[1].metric("Number of Countries", f"{country_count:,}")
+    row1[2].metric("Top Country by Premium", top_country)
+
+    row2 = st.columns(3)
+    row2[0].metric("Top Currency by Premium", top_currency)
+    row2[1].metric(
+        "Highest Weighted GW ULR Country",
+        highest_ulr_country,
+        delta=(
+            format_ulr(highest_ulr_country_value)
+            if highest_ulr_country_value is not None
+            else None
+        ),
+    )
+    row2[2].metric(
+        "Highest Weighted GW ULR Currency",
+        highest_ulr_currency,
+        delta=(
+            format_ulr(highest_ulr_currency_value)
+            if highest_ulr_currency_value is not None
+            else None
+        ),
     )
 
 
@@ -889,7 +973,7 @@ def render_country_page():
 
     st.title("Country Analysis")
     st.caption(
-        "Monitor country-level premium movement and weighted loss ratio behaviour over accounting periods."
+        "Monitor country and currency premium movement and weighted loss ratio behaviour over accounting periods."
     )
 
     premium_df = prepare_country_premium_data(
@@ -901,13 +985,36 @@ def render_country_page():
     risk_df = prepare_risk_country_data(
         clean_accounting_period(load_dataiku_dataset(RISK_COUNTRY_DATASET))
     )
+    currency_premium_df = currency_analysis.prepare_currency_premium_data(
+        currency_analysis.load_dataiku_dataset(
+            currency_analysis.CURRENCY_PREMIUM_DATASET,
+            columns=tuple(currency_analysis.PREMIUM_DATASET_COLUMNS),
+        )
+    )
+    currency_lr_df = currency_analysis.prepare_currency_lr_data(
+        currency_analysis.load_dataiku_dataset(
+            currency_analysis.CURRENCY_LR_DATASET,
+            columns=tuple(currency_analysis.LR_DATASET_COLUMNS),
+        )
+    )
 
-    if premium_df.empty and lr_df.empty and risk_df.empty:
+    if (
+        premium_df.empty
+        and lr_df.empty
+        and risk_df.empty
+        and currency_premium_df.empty
+        and currency_lr_df.empty
+    ):
         st.stop()
 
     st.sidebar.header("Country Filters")
 
-    reserving_segment_options = _reserving_segment_options(premium_df)
+    reserving_segment_options = _combined_reserving_segment_options(
+        premium_df,
+        lr_df,
+        currency_premium_df,
+        currency_lr_df,
+    )
     selected_reserving_segment = None
     if reserving_segment_options:
         selected_reserving_segment = st.sidebar.selectbox(
@@ -923,18 +1030,46 @@ def render_country_page():
         premium_df, selected_reserving_segment
     )
     filtered_lr_df = _filter_reserving_segment(lr_df, selected_reserving_segment)
+    filtered_currency_premium_df = _filter_reserving_segment(
+        currency_premium_df, selected_reserving_segment
+    )
+    filtered_currency_lr_df = _filter_reserving_segment(
+        currency_lr_df, selected_reserving_segment
+    )
     aggregated_lr_df = _aggregate_country_lr_period_metrics(filtered_lr_df)
+    aggregated_currency_premium_df = currency_analysis._aggregate_currency_period_metrics(
+        filtered_currency_premium_df
+    )
+    aggregated_currency_lr_df = currency_analysis._aggregate_currency_lr_period_metrics(
+        filtered_currency_lr_df
+    )
     known_premium_df = _known_country_df(filtered_premium_df)
     known_lr_df = _known_country_df(aggregated_lr_df)
+    known_currency_premium_df = _known_currency_df(aggregated_currency_premium_df)
+    known_currency_lr_df = _known_currency_df(aggregated_currency_lr_df)
 
     if selected_reserving_segment:
-        period_options = _period_options(filtered_premium_df, aggregated_lr_df)
+        period_options = _period_options(
+            filtered_premium_df,
+            aggregated_lr_df,
+            aggregated_currency_premium_df,
+            aggregated_currency_lr_df,
+        )
     else:
-        period_options = _period_options(filtered_premium_df, aggregated_lr_df, risk_df)
+        period_options = _period_options(
+            filtered_premium_df,
+            aggregated_lr_df,
+            aggregated_currency_premium_df,
+            aggregated_currency_lr_df,
+            risk_df,
+        )
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
 
     top_n = st.sidebar.slider("Top N countries", min_value=5, max_value=25, value=10)
+    top_n_currencies = st.sidebar.slider(
+        "Top N currencies", min_value=3, max_value=25, value=10
+    )
 
     selected_period = latest_period
     if period_options:
@@ -945,9 +1080,7 @@ def render_country_page():
             format_func=lambda period: period_labels.get(period, period),
         )
 
-    available_ulr_labels = [
-        ULR_LABELS[col] for col in ULR_COLUMNS if col in lr_df.columns
-    ]
+    available_ulr_labels = _available_ulr_labels(lr_df, currency_lr_df)
     selected_ulr_types = st.sidebar.multiselect(
         "ULR types for bubble chart",
         options=available_ulr_labels,
@@ -966,28 +1099,75 @@ def render_country_page():
 
     with st.container():
         st.subheader("Key Metrics")
-        create_kpis(filtered_premium_df, aggregated_lr_df, selected_period)
-
-    with st.container():
-        st.subheader("Premium Ranking Over Time")
-        ranking_fig = plot_country_ranking_bar_race(
-            known_premium_df, top_n, initial_period=selected_period
+        create_combined_kpis(
+            filtered_premium_df,
+            aggregated_lr_df,
+            aggregated_currency_premium_df,
+            aggregated_currency_lr_df,
+            selected_period,
         )
-        if ranking_fig:
-            st.plotly_chart(ranking_fig, use_container_width=True)
-        st.caption("Shows which countries dominate premium over time.")
 
     with st.container():
-        st.subheader("Premium Trend Over Time")
-        trend_fig = plot_country_premium_trend(
-            known_premium_df, top_n, initial_period=selected_period
+        st.subheader("Premium Ranking and Trend Over Time")
+        country_col, currency_col = st.columns([1, 1])
+
+        country_chart_period = _period_for_df(known_premium_df, selected_period)
+        currency_chart_period = _period_for_df(
+            known_currency_premium_df, selected_period
         )
-        if trend_fig:
-            st.plotly_chart(trend_fig, use_container_width=True)
-        st.caption("Shows how premium changes across accounting periods for the selected Top N countries.")
+
+        with country_col:
+            st.markdown("#### Country")
+            ranking_fig = plot_country_ranking_bar_race(
+                known_premium_df, top_n, initial_period=country_chart_period
+            )
+            ranking_fig = _configure_side_by_side_chart(
+                ranking_fig, height=760, extend_numeric_xaxis=True
+            )
+            if ranking_fig:
+                st.plotly_chart(ranking_fig, use_container_width=True)
+
+            trend_fig = plot_country_premium_trend(
+                known_premium_df, top_n, initial_period=country_chart_period
+            )
+            trend_fig = _configure_side_by_side_chart(
+                trend_fig, height=720, include_legend=True
+            )
+            if trend_fig:
+                st.plotly_chart(trend_fig, use_container_width=True)
+            st.caption(
+                "Shows which countries dominate premium and how premium changes across accounting periods."
+            )
+
+        with currency_col:
+            st.markdown("#### Currency")
+            currency_ranking_fig = _plot_currency_ranking_bar(
+                known_currency_premium_df,
+                top_n_currencies,
+                currency_chart_period,
+            )
+            currency_ranking_fig = _configure_side_by_side_chart(
+                currency_ranking_fig, height=760, extend_numeric_xaxis=True
+            )
+            if currency_ranking_fig:
+                st.plotly_chart(currency_ranking_fig, use_container_width=True)
+
+            currency_trend_fig = _plot_currency_premium_trend(
+                known_currency_premium_df,
+                top_n_currencies,
+                currency_chart_period,
+            )
+            currency_trend_fig = _configure_side_by_side_chart(
+                currency_trend_fig, height=720, include_legend=True
+            )
+            if currency_trend_fig:
+                st.plotly_chart(currency_trend_fig, use_container_width=True)
+            st.caption(
+                "Shows which currencies dominate premium and how premium changes across accounting periods."
+            )
 
     with st.container():
-        st.subheader("Loss Ratio Diagnostic")
+        st.subheader("Country Loss Ratio Diagnostic")
         with st.expander("Bubble chart controls", expanded=False):
             use_single_period = st.checkbox(
                 "Show selected accounting period only",
@@ -1013,6 +1193,17 @@ def render_country_page():
             st.plotly_chart(lr_fig, use_container_width=True)
         st.caption(
             "Shows whether high-premium countries also have high or low weighted loss ratios."
+        )
+
+    with st.container():
+        st.subheader("Currency Loss Ratio Diagnostic")
+        currency_lr_fig = currency_analysis.plot_currency_lr_faceted_bubble(
+            known_currency_lr_df, top_n_currencies, selected_ulr_types
+        )
+        if currency_lr_fig:
+            st.plotly_chart(currency_lr_fig, use_container_width=True)
+        st.caption(
+            "Shows whether high-premium currencies also have high or low weighted loss ratios."
         )
 
     with st.container():
@@ -1195,6 +1386,23 @@ def _known_country_df(df):
     return df[~is_unknown_country(df[COUNTRY_COLUMN])].copy()
 
 
+def _known_currency_df(df):
+    if df.empty or currency_analysis.CURRENCY_COLUMN not in df.columns:
+        return df.copy()
+    currency_values = df[currency_analysis.CURRENCY_COLUMN].astype("string")
+    unknown = currency_values.fillna("").str.strip().str.upper().isin(
+        ["UNKNOWN", "UNK", "NONE", "NULL", "N/A", "NA", "", "NAN", "<NA>", "MISSING"]
+    )
+    return df[~unknown].copy()
+
+
+def _combined_reserving_segment_options(*dfs):
+    options = []
+    for df in dfs:
+        options.extend(_reserving_segment_options(df))
+    return sorted(set(options))
+
+
 def _reserving_segment_options(df):
     if df.empty or RESERVING_SEGMENT_COLUMN not in df.columns:
         return []
@@ -1219,6 +1427,140 @@ def _filter_reserving_segment(df, reserving_segment):
     ):
         return df.copy()
     return df[df[RESERVING_SEGMENT_COLUMN] == reserving_segment].copy()
+
+
+def _top_item_by_premium(df, item_column, premium_column):
+    if df.empty or item_column not in df.columns or premium_column not in df.columns:
+        return "N/A"
+    totals = (
+        df.groupby(item_column, as_index=False)[premium_column]
+        .sum()
+        .sort_values(premium_column, ascending=False)
+    )
+    return totals.iloc[0][item_column] if not totals.empty else "N/A"
+
+
+def _highest_weighted_gw_ulr_item(df, item_column, premium_column):
+    if (
+        df.empty
+        or item_column not in df.columns
+        or premium_column not in df.columns
+        or "WEIGHTED_GW_ULR" not in df.columns
+    ):
+        return "N/A", None
+
+    ulr_rows = df[
+        (pd.to_numeric(df[premium_column], errors="coerce") > 0)
+        & df["WEIGHTED_GW_ULR"].notna()
+    ].copy()
+    if ulr_rows.empty:
+        return "N/A", None
+
+    ulr_rows["WEIGHTED_GW_ULR_NORMALISED"] = _normalise_ulr_series(
+        ulr_rows["WEIGHTED_GW_ULR"]
+    )
+    highest_row = ulr_rows.sort_values(
+        "WEIGHTED_GW_ULR_NORMALISED", ascending=False
+    ).iloc[0]
+    return highest_row[item_column], highest_row["WEIGHTED_GW_ULR_NORMALISED"]
+
+
+def _available_ulr_labels(*dfs):
+    available_columns = []
+    for df in dfs:
+        if df.empty:
+            continue
+        available_columns.extend([col for col in ULR_COLUMNS if col in df.columns])
+    return [ULR_LABELS[col] for col in ULR_COLUMNS if col in set(available_columns)]
+
+
+def _period_for_df(df, selected_period):
+    if (
+        not df.empty
+        and selected_period
+        and PERIOD_STR_COLUMN in df.columns
+        and selected_period in set(df[PERIOD_STR_COLUMN].dropna())
+    ):
+        return selected_period
+    return _latest_period(df)
+
+
+def _plot_currency_ranking_bar(premium_df, top_n, selected_period):
+    kwargs = _supported_period_kwargs(
+        currency_analysis.plot_currency_ranking_bar,
+        selected_period,
+        preferred_names=("initial_period", "selected_period"),
+    )
+    return currency_analysis.plot_currency_ranking_bar(premium_df, top_n, **kwargs)
+
+
+def _plot_currency_premium_trend(premium_df, top_n, selected_period):
+    kwargs = _supported_period_kwargs(
+        currency_analysis.plot_currency_premium_trend,
+        selected_period,
+        preferred_names=("selected_period", "initial_period"),
+    )
+    return currency_analysis.plot_currency_premium_trend(premium_df, top_n, **kwargs)
+
+
+def _supported_period_kwargs(func, selected_period, preferred_names):
+    if not selected_period:
+        return {}
+
+    try:
+        parameters = inspect.signature(func).parameters
+    except (TypeError, ValueError):
+        return {}
+
+    for name in preferred_names:
+        if name in parameters:
+            return {name: selected_period}
+    return {}
+
+
+def _configure_side_by_side_chart(
+    fig, height, include_legend=False, extend_numeric_xaxis=False
+):
+    if not fig:
+        return fig
+
+    margin = dict(l=70, r=50, t=100, b=145)
+    fig.update_layout(height=height, margin=margin, autosize=True)
+    for annotation in fig.layout.annotations:
+        if annotation.font and annotation.font.size and annotation.font.size > 54:
+            annotation.font.size = 54
+
+    if extend_numeric_xaxis and fig.layout.xaxis and fig.layout.xaxis.range:
+        x_range = list(fig.layout.xaxis.range)
+        if (
+            len(x_range) == 2
+            and all(pd.notna(value) for value in x_range)
+            and all(
+                isinstance(value, (int, float, np.integer, np.floating))
+                for value in x_range
+            )
+        ):
+            fig.update_xaxes(range=[x_range[0], x_range[1] * 1.12])
+
+    if include_legend:
+        fig.update_layout(
+            margin=dict(l=70, r=45, t=125, b=145),
+            legend=dict(
+                orientation="h",
+                x=0,
+                y=1.08,
+                xanchor="left",
+                yanchor="bottom",
+                font=dict(size=11, color="#111827"),
+                bgcolor="rgba(255,255,255,0.86)",
+                bordercolor="#e5e7eb",
+                borderwidth=1,
+            ),
+        )
+    for trace in fig.data:
+        if getattr(trace, "textfont", None):
+            trace.textfont.size = min(getattr(trace.textfont, "size", 13) or 13, 12)
+    return fig
 
 
 def _missing_columns(df, required_columns):
