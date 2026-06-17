@@ -971,7 +971,7 @@ def plot_country_lr_faceted_bubble(
 def render_country_page():
     _apply_page_style()
 
-    st.title("Country Analysis")
+    st.title("Country & Currency Analysis")
     st.caption(
         "Monitor country and currency premium movement and weighted loss ratio behaviour over accounting periods."
     )
@@ -1007,7 +1007,7 @@ def render_country_page():
     ):
         st.stop()
 
-    st.sidebar.header("Country Filters")
+    st.sidebar.header("Country & Currency Filters")
 
     reserving_segment_options = _combined_reserving_segment_options(
         premium_df,
@@ -1017,9 +1017,27 @@ def render_country_page():
     )
     selected_reserving_segment = None
     if reserving_segment_options:
+        reserving_segment_search = st.sidebar.text_input(
+            "Search reserving segment",
+            value="",
+            placeholder="Type to search segments...",
+            key="country_reserving_segment_search",
+        )
+        filtered_reserving_segment_options = _filter_options_by_search(
+            reserving_segment_options, reserving_segment_search
+        )
+        if (
+            reserving_segment_search.strip()
+            and not filtered_reserving_segment_options
+        ):
+            st.sidebar.caption("No reserving segments match that search.")
+        selectable_reserving_segments = [
+            "All reserving segments",
+            *filtered_reserving_segment_options,
+        ]
         selected_reserving_segment = st.sidebar.selectbox(
             "Reserving segment",
-            options=["All reserving segments", *reserving_segment_options],
+            options=selectable_reserving_segments,
             index=0,
             key="country_reserving_segment",
         )
@@ -1036,6 +1054,7 @@ def render_country_page():
     filtered_currency_lr_df = _filter_reserving_segment(
         currency_lr_df, selected_reserving_segment
     )
+    filtered_risk_df = _filter_reserving_segment(risk_df, selected_reserving_segment)
     aggregated_lr_df = _aggregate_country_lr_period_metrics(filtered_lr_df)
     aggregated_currency_premium_df = currency_analysis._aggregate_currency_period_metrics(
         filtered_currency_premium_df
@@ -1054,6 +1073,7 @@ def render_country_page():
             aggregated_lr_df,
             aggregated_currency_premium_df,
             aggregated_currency_lr_df,
+            filtered_risk_df,
         )
     else:
         period_options = _period_options(
@@ -1061,7 +1081,7 @@ def render_country_page():
             aggregated_lr_df,
             aggregated_currency_premium_df,
             aggregated_currency_lr_df,
-            risk_df,
+            filtered_risk_df,
         )
     latest_period = period_options[-1][0] if period_options else None
     period_labels = {period: label for period, label in period_options}
@@ -1128,7 +1148,7 @@ def render_country_page():
                 known_premium_df, top_n, initial_period=country_chart_period
             )
             ranking_fig = _configure_side_by_side_chart(
-                ranking_fig, height=720, extend_numeric_xaxis=True
+                ranking_fig, height=820, extend_numeric_xaxis=True
             )
             if ranking_fig:
                 st.plotly_chart(ranking_fig, use_container_width=True)
@@ -1138,7 +1158,7 @@ def render_country_page():
                 known_premium_df, top_n, initial_period=country_chart_period
             )
             trend_fig = _configure_side_by_side_chart(
-                trend_fig, height=700, include_legend=True
+                trend_fig, height=800, include_legend=True
             )
             if trend_fig:
                 st.plotly_chart(trend_fig, use_container_width=True)
@@ -1158,7 +1178,7 @@ def render_country_page():
             )
             _apply_currency_color_map(currency_ranking_fig, currency_color_map)
             currency_ranking_fig = _configure_side_by_side_chart(
-                currency_ranking_fig, height=720, extend_numeric_xaxis=True
+                currency_ranking_fig, height=820, extend_numeric_xaxis=True
             )
             if currency_ranking_fig:
                 st.plotly_chart(currency_ranking_fig, use_container_width=True)
@@ -1174,7 +1194,7 @@ def render_country_page():
             )
             _apply_currency_color_map(currency_trend_fig, currency_color_map)
             currency_trend_fig = _configure_side_by_side_chart(
-                currency_trend_fig, height=700, include_legend=True
+                currency_trend_fig, height=800, include_legend=True
             )
             if currency_trend_fig:
                 st.plotly_chart(currency_trend_fig, use_container_width=True)
@@ -1227,7 +1247,7 @@ def render_country_page():
     with st.container():
         st.subheader("Risk Country Map")
         risk_fig = plot_risk_country_map(
-            risk_df, selected_risk_ulr, initial_period=selected_period
+            filtered_risk_df, selected_risk_ulr, initial_period=selected_period
         )
         if risk_fig:
             st.plotly_chart(risk_fig, use_container_width=True)
@@ -1439,6 +1459,13 @@ def _combined_reserving_segment_options(*dfs):
     for df in dfs:
         options.extend(_reserving_segment_options(df))
     return sorted(set(options))
+
+
+def _filter_options_by_search(options, search_text):
+    query = search_text.strip().casefold()
+    if not query:
+        return options
+    return [option for option in options if query in str(option).casefold()]
 
 
 def _reserving_segment_options(df):
@@ -1774,6 +1801,7 @@ def _configure_side_by_side_chart(
     if include_legend:
         fig.update_layout(
             margin=dict(l=70, r=45, t=155, b=115),
+            legend_title_text="",
             legend=dict(
                 orientation="h",
                 x=0,
