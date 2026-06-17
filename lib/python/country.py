@@ -1128,7 +1128,7 @@ def render_country_page():
                 known_premium_df, top_n, initial_period=country_chart_period
             )
             ranking_fig = _configure_side_by_side_chart(
-                ranking_fig, height=580, extend_numeric_xaxis=True
+                ranking_fig, height=720, extend_numeric_xaxis=True
             )
             if ranking_fig:
                 st.plotly_chart(ranking_fig, use_container_width=True)
@@ -1138,7 +1138,7 @@ def render_country_page():
                 known_premium_df, top_n, initial_period=country_chart_period
             )
             trend_fig = _configure_side_by_side_chart(
-                trend_fig, height=580, include_legend=True
+                trend_fig, height=700, include_legend=True
             )
             if trend_fig:
                 st.plotly_chart(trend_fig, use_container_width=True)
@@ -1158,7 +1158,7 @@ def render_country_page():
             )
             _apply_currency_color_map(currency_ranking_fig, currency_color_map)
             currency_ranking_fig = _configure_side_by_side_chart(
-                currency_ranking_fig, height=580, extend_numeric_xaxis=True
+                currency_ranking_fig, height=720, extend_numeric_xaxis=True
             )
             if currency_ranking_fig:
                 st.plotly_chart(currency_ranking_fig, use_container_width=True)
@@ -1174,7 +1174,7 @@ def render_country_page():
             )
             _apply_currency_color_map(currency_trend_fig, currency_color_map)
             currency_trend_fig = _configure_side_by_side_chart(
-                currency_trend_fig, height=580, include_legend=True
+                currency_trend_fig, height=700, include_legend=True
             )
             if currency_trend_fig:
                 st.plotly_chart(currency_trend_fig, use_container_width=True)
