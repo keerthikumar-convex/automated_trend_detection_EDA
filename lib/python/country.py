@@ -1017,29 +1017,12 @@ def render_country_page():
     )
     selected_reserving_segment = None
     if reserving_segment_options:
-        reserving_segment_search = st.sidebar.text_input(
-            "Search reserving segment",
-            value="",
-            placeholder="Type to search segments...",
-            key="country_reserving_segment_search",
-        )
-        filtered_reserving_segment_options = _filter_options_by_search(
-            reserving_segment_options, reserving_segment_search
-        )
-        if (
-            reserving_segment_search.strip()
-            and not filtered_reserving_segment_options
-        ):
-            st.sidebar.caption("No reserving segments match that search.")
-        selectable_reserving_segments = [
-            "All reserving segments",
-            *filtered_reserving_segment_options,
-        ]
         selected_reserving_segment = st.sidebar.selectbox(
             "Reserving segment",
-            options=selectable_reserving_segments,
+            options=["All reserving segments", *reserving_segment_options],
             index=0,
             key="country_reserving_segment",
+            help="Open the dropdown and type to search the available reserving segments.",
         )
         if selected_reserving_segment == "All reserving segments":
             selected_reserving_segment = None
@@ -1459,13 +1442,6 @@ def _combined_reserving_segment_options(*dfs):
     for df in dfs:
         options.extend(_reserving_segment_options(df))
     return sorted(set(options))
-
-
-def _filter_options_by_search(options, search_text):
-    query = search_text.strip().casefold()
-    if not query:
-        return options
-    return [option for option in options if query in str(option).casefold()]
 
 
 def _reserving_segment_options(df):
