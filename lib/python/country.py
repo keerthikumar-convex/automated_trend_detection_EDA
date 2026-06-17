@@ -1115,6 +1115,12 @@ def render_country_page():
         currency_chart_period = _period_for_df(
             known_currency_premium_df, selected_period
         )
+        currency_color_map = _embedded_currency_color_map(
+            known_premium_df,
+            known_currency_premium_df,
+            top_n,
+            top_n_currencies,
+        )
 
         with country_col:
             st.markdown("#### Country")
@@ -1122,16 +1128,17 @@ def render_country_page():
                 known_premium_df, top_n, initial_period=country_chart_period
             )
             ranking_fig = _configure_side_by_side_chart(
-                ranking_fig, height=760, extend_numeric_xaxis=True
+                ranking_fig, height=580, extend_numeric_xaxis=True
             )
             if ranking_fig:
                 st.plotly_chart(ranking_fig, use_container_width=True)
+            st.write("")
 
             trend_fig = plot_country_premium_trend(
                 known_premium_df, top_n, initial_period=country_chart_period
             )
             trend_fig = _configure_side_by_side_chart(
-                trend_fig, height=720, include_legend=True
+                trend_fig, height=580, include_legend=True
             )
             if trend_fig:
                 st.plotly_chart(trend_fig, use_container_width=True)
@@ -1146,25 +1153,36 @@ def render_country_page():
                 top_n_currencies,
                 currency_chart_period,
             )
+            currency_ranking_fig = _set_currency_initial_period(
+                currency_ranking_fig, currency_chart_period
+            )
+            _apply_currency_color_map(currency_ranking_fig, currency_color_map)
             currency_ranking_fig = _configure_side_by_side_chart(
-                currency_ranking_fig, height=760, extend_numeric_xaxis=True
+                currency_ranking_fig, height=580, extend_numeric_xaxis=True
             )
             if currency_ranking_fig:
                 st.plotly_chart(currency_ranking_fig, use_container_width=True)
+            st.write("")
 
             currency_trend_fig = _plot_currency_premium_trend(
                 known_currency_premium_df,
                 top_n_currencies,
                 currency_chart_period,
             )
+            currency_trend_fig = _set_currency_initial_period(
+                currency_trend_fig, currency_chart_period
+            )
+            _apply_currency_color_map(currency_trend_fig, currency_color_map)
             currency_trend_fig = _configure_side_by_side_chart(
-                currency_trend_fig, height=720, include_legend=True
+                currency_trend_fig, height=580, include_legend=True
             )
             if currency_trend_fig:
                 st.plotly_chart(currency_trend_fig, use_container_width=True)
             st.caption(
                 "Shows which currencies dominate premium and how premium changes across accounting periods."
             )
+        st.write("")
+        st.write("")
 
     with st.container():
         st.subheader("Country Loss Ratio Diagnostic")
@@ -1505,6 +1523,93 @@ def _period_for_df(df, selected_period):
     return _latest_period(df)
 
 
+def _embedded_currency_color_map(country_df, currency_df, top_n_countries, top_n_currencies):
+    countries = _top_countries(country_df, PREMIUM_COLUMN, top_n_countries)
+    currencies = _top_values(
+        currency_df,
+        currency_analysis.CURRENCY_COLUMN,
+        currency_analysis.PREMIUM_COLUMN,
+        top_n_currencies,
+    )
+    currency_colors = _default_currency_color_map(currencies)
+    country_colors = _country_color_map(countries)
+
+    for country in countries:
+        currency_code = _currency_for_country(country)
+        if currency_code in currency_colors:
+            currency_colors[currency_code] = country_colors[country]
+    return currency_colors
+
+
+def _currency_for_country(country):
+    if pd.isna(country):
+        return None
+
+    normalised = (
+        str(country)
+        .strip()
+        .upper()
+        .replace("&", "AND")
+        .replace(".", "")
+    )
+    normalised = " ".join(normalised.split())
+
+    direct_map = {
+        "UNITED STATES OF AMERICA": "USD",
+        "UNITED STATES": "USD",
+        "USA": "USD",
+        "US": "USD",
+        "UNITED KINGDOM": "GBP",
+        "UK": "GBP",
+        "GREAT BRITAIN": "GBP",
+        "CANADA": "CAD",
+        "AUSTRALIA": "AUD",
+        "JAPAN": "JPY",
+        "SWITZERLAND": "CHF",
+        "NEW ZEALAND": "NZD",
+        "DENMARK": "DKK",
+        "SOUTH AFRICA": "ZAR",
+    }
+    if normalised in direct_map:
+        return direct_map[normalised]
+
+    eurozone_countries = {
+        "FRANCE",
+        "GERMANY",
+        "NETHERLANDS",
+        "BELGIUM",
+        "IRELAND",
+        "SPAIN",
+        "ITALY",
+        "PORTUGAL",
+    }
+    if normalised in eurozone_countries:
+        return "EUR"
+    return None
+
+
+def _top_values(df, item_column, premium_column, top_n):
+    if df.empty or item_column not in df.columns or premium_column not in df.columns:
+        return []
+    return (
+        df.groupby(item_column, as_index=False)[premium_column]
+        .sum()
+        .sort_values(premium_column, ascending=False)
+        .head(top_n)[item_column]
+        .tolist()
+    )
+
+
+def _default_currency_color_map(currencies):
+    palette = (
+        px.colors.qualitative.Bold
+        + px.colors.qualitative.Set3
+        + px.colors.qualitative.Pastel
+        + px.colors.qualitative.Safe
+    )
+    return {currency: palette[i % len(palette)] for i, currency in enumerate(currencies)}
+
+
 def _plot_currency_ranking_bar(premium_df, top_n, selected_period):
     kwargs = _supported_period_kwargs(
         currency_analysis.plot_currency_ranking_bar,
@@ -1538,6 +1643,110 @@ def _supported_period_kwargs(func, selected_period, preferred_names):
     return {}
 
 
+def _set_currency_initial_period(fig, selected_period):
+    if not fig or not selected_period or not getattr(fig, "frames", None):
+        return fig
+
+    frame_names = [frame.name for frame in fig.frames]
+    initial_frame_name = selected_period
+    if initial_frame_name not in frame_names:
+        period_frame_name = f"{selected_period}_00"
+        if period_frame_name in frame_names:
+            initial_frame_name = period_frame_name
+        else:
+            matches = [name for name in frame_names if str(name).startswith(selected_period)]
+            if not matches:
+                return fig
+            initial_frame_name = matches[0]
+
+    initial_frame = fig.frames[frame_names.index(initial_frame_name)]
+    for trace_index, trace in enumerate(initial_frame.data):
+        if trace_index < len(fig.data):
+            fig.data[trace_index].update(trace)
+            fig.data[trace_index].visible = True
+        else:
+            fig.add_trace(trace)
+    for trace in fig.data[len(initial_frame.data):]:
+        trace.visible = False
+    if initial_frame.layout:
+        fig.update_layout(initial_frame.layout)
+
+    active_index = 0
+    for index, name in enumerate(frame_names):
+        if name == initial_frame_name or str(name).startswith(selected_period):
+            active_index = index
+            break
+
+    for slider in fig.layout.sliders:
+        if slider.steps:
+            step_labels = [str(step.label) for step in slider.steps]
+            period_label = _period_label_for_frame(fig, initial_frame_name)
+            for index, label in enumerate(step_labels):
+                if label == period_label or label == selected_period:
+                    active_index = index
+                    break
+        slider.active = active_index
+    return fig
+
+
+def _period_label_for_frame(fig, frame_name):
+    for frame in fig.frames:
+        if frame.name != frame_name:
+            continue
+        for trace in frame.data:
+            customdata = getattr(trace, "customdata", None)
+            if customdata is not None and len(customdata):
+                try:
+                    return str(customdata[0][-1])
+                except (IndexError, TypeError):
+                    return str(frame_name)
+    return str(frame_name)
+
+
+def _apply_currency_color_map(fig, currency_color_map):
+    if not fig or not currency_color_map:
+        return fig
+
+    for trace in fig.data:
+        _apply_currency_trace_colors(trace, currency_color_map)
+    for frame in getattr(fig, "frames", []) or []:
+        for trace in frame.data:
+            _apply_currency_trace_colors(trace, currency_color_map)
+    return fig
+
+
+def _apply_currency_trace_colors(trace, currency_color_map):
+    trace_name = getattr(trace, "name", None)
+    if trace_name in currency_color_map:
+        trace.update(
+            line=dict(color=currency_color_map[trace_name]),
+            marker=dict(color=currency_color_map[trace_name]),
+        )
+        return
+
+    customdata = getattr(trace, "customdata", None)
+    if customdata is None:
+        return
+
+    currencies = []
+    for row in customdata:
+        try:
+            currencies.append(row[0])
+        except (IndexError, TypeError):
+            currencies.append(None)
+    colors = [currency_color_map.get(currency) for currency in currencies]
+    if any(colors):
+        trace.update(
+            marker=dict(
+                color=[
+                    color if color is not None else "#9ca3af"
+                    for color in colors
+                ],
+                line=dict(color="rgba(255,255,255,0.9)", width=1),
+            )
+        )
+
+
 def _configure_side_by_side_chart(
     fig, height, include_legend=False, extend_numeric_xaxis=False
 ):
@@ -1564,11 +1773,11 @@ def _configure_side_by_side_chart(
 
     if include_legend:
         fig.update_layout(
-            margin=dict(l=70, r=45, t=125, b=145),
+            margin=dict(l=70, r=45, t=155, b=115),
             legend=dict(
                 orientation="h",
                 x=0,
-                y=1.08,
+                y=1.16,
                 xanchor="left",
                 yanchor="bottom",
                 font=dict(size=11, color="#111827"),
