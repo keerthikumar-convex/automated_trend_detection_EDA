@@ -481,6 +481,18 @@ def render_acq_cost_page():
         st.caption(
             "Shows which risk codes drive weighted acquisition cost spend and acquisition cost ratio movement."
         )
+        risk_code_bubble_fig = plot_risk_code_acq_cost_bubble(
+            risk_code_period_df,
+            top_n=top_n_risk_codes,
+            selected_reserving_segment=selected_reserving_segment,
+            initial_period=selected_period,
+            ranking_mode=selected_ranking_mode,
+        )
+        if risk_code_bubble_fig:
+            st.plotly_chart(risk_code_bubble_fig, use_container_width=True)
+        st.caption(
+            "Shows whether risk codes with meaningful weighted premium also carry elevated acquisition cost."
+        )
 
     with st.container():
         st.subheader("Acquisition Cost Insights")
@@ -1660,6 +1672,271 @@ def plot_acq_cost_ranking_bar_race(
         ],
         showlegend=False,
     )
+    return fig
+
+
+def plot_risk_code_acq_cost_bubble(
+    df,
+    top_n,
+    selected_reserving_segment=None,
+    initial_period=None,
+    ranking_mode=ACQ_COST_RANK_BY_SPEND,
+):
+    """Animated risk-code acquisition cost bubble chart."""
+    if df.empty:
+        return None
+
+    title = "Risk Code Acquisition Cost Bubble Analysis"
+    required = [
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+        RISK_CODE_COLUMN,
+        RISK_PREMIUM_COLUMN,
+        RISK_SPEND_COLUMN,
+    ]
+    missing = _missing_columns(df, required)
+    if missing:
+        st.warning(f"{title} cannot render. Missing: {', '.join(missing)}")
+        return None
+
+    chart_df = df.copy()
+    ranking_config = _acq_cost_ranking_config(
+        ranking_mode,
+        spend_column=RISK_SPEND_COLUMN,
+        premium_column=RISK_PREMIUM_COLUMN,
+        spend_axis_title="Weighted Acquisition Cost Spend",
+        premium_axis_title="Weighted GWP",
+    )
+    _ensure_ranking_metric_columns(
+        chart_df, RISK_PREMIUM_COLUMN, RISK_SPEND_COLUMN, ranking_config
+    )
+    chart_df = chart_df[
+        chart_df[PERIOD_DATE_COLUMN].notna()
+        & chart_df[PERIOD_STR_COLUMN].notna()
+        & chart_df[RISK_CODE_COLUMN].notna()
+        & chart_df[RISK_PREMIUM_COLUMN].notna()
+        & chart_df[RISK_SPEND_COLUMN].notna()
+        & chart_df[RANKING_METRIC_COLUMN].notna()
+    ].copy()
+    if chart_df.empty:
+        st.warning("No risk-code acquisition cost bubble data is available.")
+        return None
+
+    top_categories_df = _rank_categories_for_mode(
+        chart_df,
+        RISK_CODE_COLUMN,
+        RISK_PREMIUM_COLUMN,
+        RISK_SPEND_COLUMN,
+        ranking_config,
+    )
+    top_categories = top_categories_df.head(top_n)[RISK_CODE_COLUMN].tolist()
+    if not top_categories:
+        st.warning("No top risk codes are available for the acquisition cost bubble chart.")
+        return None
+
+    period_order = (
+        chart_df[[PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, PERIOD_LABEL_COLUMN]]
+        .drop_duplicates()
+        .sort_values(PERIOD_DATE_COLUMN)
+    )
+    full_grid = (
+        period_order.assign(KEY=1)
+        .merge(pd.DataFrame({RISK_CODE_COLUMN: top_categories, "KEY": 1}), on="KEY")
+        .drop(columns="KEY")
+    )
+    chart_df = full_grid.merge(
+        chart_df,
+        on=[
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            PERIOD_LABEL_COLUMN,
+            RISK_CODE_COLUMN,
+        ],
+        how="left",
+    )
+    _ensure_numeric_columns(
+        chart_df,
+        [
+            RISK_PREMIUM_COLUMN,
+            RISK_RAW_ACQ_COST_COLUMN,
+            RISK_SPEND_COLUMN,
+            RISK_MAGNITUDE_COLUMN,
+            *COUNT_COLUMNS,
+        ],
+    )
+    chart_df[RATIO_COLUMN] = _safe_ratio(
+        chart_df[RISK_SPEND_COLUMN], chart_df[RISK_PREMIUM_COLUMN]
+    )
+    chart_df[RATIO_PCT_COLUMN] = chart_df[RATIO_COLUMN] * 100
+    _ensure_ranking_metric_columns(
+        chart_df, RISK_PREMIUM_COLUMN, RISK_SPEND_COLUMN, ranking_config
+    )
+
+    x_column = ranking_config["source_column"]
+    x_axis_title = ranking_config["axis_title"]
+    x_axis_type = ranking_config["axis_type"]
+    if ranking_config["mode"] == ACQ_COST_RANK_BY_RATIO:
+        color_column = RISK_SPEND_COLUMN
+        color_title = "Weighted Acq Cost Spend"
+        color_tickprefix = "$"
+        color_ticksuffix = ""
+        color_tickformat = ",.0f"
+    else:
+        color_column = RATIO_PCT_COLUMN
+        color_title = "Acq Cost Ratio"
+        color_tickprefix = ""
+        color_ticksuffix = "%"
+        color_tickformat = ".1f"
+
+    context_label = _segment_suffix(selected_reserving_segment)
+    chart_df["BUBBLE_CONTEXT"] = context_label
+    chart_df["ANIMATION_PERIOD"] = chart_df[PERIOD_STR_COLUMN].map(
+        dict(zip(period_order[PERIOD_STR_COLUMN], period_order[PERIOD_LABEL_COLUMN]))
+    )
+    chart_df = chart_df[
+        chart_df[x_column].notna()
+        & chart_df[color_column].notna()
+        & (chart_df[RISK_PREMIUM_COLUMN] > 0)
+    ].copy()
+    if chart_df.empty:
+        st.warning("No risk-code acquisition cost bubble data is available.")
+        return None
+
+    x_min, x_max = _padded_range(
+        chart_df[x_column],
+        0.18,
+        fallback=1 if x_axis_type == "pct" else 1_000_000,
+    )
+    if x_axis_type == "pct":
+        x_min = min(0, x_min)
+    else:
+        x_min = max(0, x_min)
+    if pd.isna(x_max) or x_max <= x_min:
+        x_max = x_min + (1 if x_axis_type == "pct" else 1_000_000)
+
+    fig = px.scatter(
+        chart_df,
+        x=x_column,
+        y=RISK_CODE_COLUMN,
+        animation_frame="ANIMATION_PERIOD",
+        animation_group=RISK_CODE_COLUMN,
+        size=RISK_PREMIUM_COLUMN,
+        color=color_column,
+        hover_name=RISK_CODE_COLUMN,
+        hover_data={
+            RISK_CODE_COLUMN: False,
+            PERIOD_LABEL_COLUMN: True,
+            "BUBBLE_CONTEXT": True,
+            RISK_PREMIUM_COLUMN: ":,.0f",
+            RISK_SPEND_COLUMN: ":,.0f",
+            RATIO_PCT_COLUMN: ":.1f",
+            POLICY_COUNT_COLUMN: ":,.0f",
+            ROW_COUNT_COLUMN: ":,.0f",
+            "ANIMATION_PERIOD": False,
+        },
+        category_orders={
+            RISK_CODE_COLUMN: list(reversed(top_categories)),
+            "ANIMATION_PERIOD": period_order[PERIOD_LABEL_COLUMN].tolist(),
+        },
+        labels={
+            x_column: x_axis_title,
+            RISK_CODE_COLUMN: "Risk Code",
+            RISK_PREMIUM_COLUMN: "Weighted GWP",
+            RISK_SPEND_COLUMN: "Weighted Acquisition Cost Spend",
+            RATIO_PCT_COLUMN: "Acquisition Cost Ratio (%)",
+            POLICY_COUNT_COLUMN: "Policy Count",
+            ROW_COUNT_COLUMN: "Row Count",
+            "BUBBLE_CONTEXT": "Reserving Segment",
+        },
+        range_x=[x_min, x_max],
+        size_max=48,
+        color_continuous_scale="Viridis",
+        title=title,
+    )
+    fig.update_layout(
+        height=max(680, min(760, 430 + (len(top_categories) * 14))),
+        template="plotly_white",
+        title=dict(
+            text=f"{title} - {context_label}",
+            x=0.01,
+            y=0.97,
+            xanchor="left",
+            yanchor="top",
+            font=dict(size=18, color="#111827"),
+        ),
+        margin=dict(l=170, r=145, t=115, b=130),
+        plot_bgcolor="#f8fafc",
+        paper_bgcolor="white",
+        font=dict(size=13, color="#000000"),
+        coloraxis_colorbar=dict(
+            title=dict(text=color_title, font=dict(size=12, color="#000000")),
+            tickfont=dict(size=11, color="#000000"),
+            outlinecolor="#000000",
+            outlinewidth=1,
+            tickprefix=color_tickprefix,
+            ticksuffix=color_ticksuffix,
+            tickformat=color_tickformat,
+        ),
+    )
+    xaxis_settings = {
+        "title_text": x_axis_title,
+        "showgrid": True,
+        "gridcolor": "#e5e7eb",
+        "zeroline": True,
+        "zerolinecolor": "#000000",
+        "showline": True,
+        "linecolor": "#000000",
+        "linewidth": 1.5,
+        "tickfont": dict(size=12, color="#000000"),
+        "tickcolor": "#000000",
+        "ticks": "outside",
+        "title_font": dict(size=13, color="#000000"),
+        "title_standoff": 24,
+        "range": [x_min, x_max],
+    }
+    if x_axis_type == "pct":
+        xaxis_settings.update({"ticksuffix": "%", "tickformat": ".1f"})
+    else:
+        xaxis_settings.update({"tickprefix": "$", "tickformat": ",.0f"})
+    fig.update_xaxes(**xaxis_settings)
+    fig.update_yaxes(
+        title_text="Risk Code",
+        showgrid=False,
+        zeroline=False,
+        showline=True,
+        linecolor="#000000",
+        linewidth=1.5,
+        tickfont=dict(size=12, color="#000000"),
+        tickcolor="#000000",
+        ticks="outside",
+        title_font=dict(size=13, color="#000000"),
+        title_standoff=20,
+        automargin=True,
+    )
+    fig.update_traces(
+        marker=dict(
+            sizemode="area",
+            opacity=0.78,
+            line=dict(width=0.8, color="rgba(17,24,39,0.75)"),
+        )
+    )
+    if fig.layout.sliders:
+        fig.layout.sliders[0].pad = {"t": 65, "b": 20}
+        fig.layout.sliders[0].currentvalue = {
+            "prefix": "Accounting Period: ",
+            "font": {"size": 13, "color": "#000000"},
+        }
+        fig.layout.sliders[0].font = {"size": 12, "color": "#000000"}
+        fig.layout.sliders[0].x = 0.08
+        fig.layout.sliders[0].len = 0.86
+    if fig.layout.updatemenus:
+        fig.layout.updatemenus[0].x = 0.02
+        fig.layout.updatemenus[0].y = -0.08
+        fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = 850
+        fig.layout.updatemenus[0].buttons[0].args[1]["transition"]["duration"] = 350
+    initial_period_label = _period_label_from_order(period_order, initial_period)
+    _set_initial_animation_frame(fig, initial_period_label)
     return fig
 
 
