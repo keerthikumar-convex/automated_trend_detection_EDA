@@ -340,7 +340,7 @@ def render_acq_cost_page():
 
     with st.container():
         st.subheader("Portfolio Premium vs Acquisition Cost Spend and Ratio Over Time")
-        portfolio_fig = plot_portfolio_acq_cost_trend(portfolio_df)
+        portfolio_fig = plot_portfolio_acq_cost_trend(portfolio_df, selected_period)
         if portfolio_fig:
             st.plotly_chart(portfolio_fig, use_container_width=True, theme=None)
         st.caption(
@@ -362,6 +362,7 @@ def render_acq_cost_page():
             y_axis_title="Broker Group",
             top_n=top_n_brokers,
             title_suffix=_segment_suffix(selected_reserving_segment),
+            initial_period=selected_period,
         )
         if broker_fig:
             st.plotly_chart(broker_fig, use_container_width=True)
@@ -385,6 +386,7 @@ def render_acq_cost_page():
             y_axis_title="Assured Country",
             top_n=top_n_countries,
             title_suffix=country_suffix,
+            initial_period=selected_period,
         )
         if country_fig:
             st.plotly_chart(country_fig, use_container_width=True)
@@ -407,6 +409,7 @@ def render_acq_cost_page():
             y_axis_title="Placing Basis",
             top_n=top_n_placing_basis,
             title_suffix=_segment_suffix(selected_reserving_segment),
+            initial_period=selected_period,
         )
         if placing_basis_fig:
             st.plotly_chart(placing_basis_fig, use_container_width=True)
@@ -437,6 +440,7 @@ def render_acq_cost_page():
             spend_hover_label="Weighted Acquisition Cost Spend",
             magnitude_hover_label="Weighted Acquisition Cost Magnitude",
             left_margin=180,
+            initial_period=selected_period,
         )
         if risk_code_fig:
             st.plotly_chart(risk_code_fig, use_container_width=True)
@@ -446,7 +450,9 @@ def render_acq_cost_page():
 
     with st.container():
         st.subheader("Portfolio Acquisition Cost Ratio vs Weighted ULR Over Time")
-        ulr_fig = plot_acq_cost_ulr_bubble(ulr_df, selected_ulr_labels)
+        ulr_fig = plot_acq_cost_ulr_bubble(
+            ulr_df, selected_ulr_labels, selected_period
+        )
         if ulr_fig:
             st.plotly_chart(ulr_fig, use_container_width=True)
         st.caption(
@@ -962,7 +968,7 @@ def create_acq_cost_kpis(
         )
 
 
-def plot_portfolio_acq_cost_trend(df):
+def plot_portfolio_acq_cost_trend(df, initial_period=None):
     """Portfolio premium, acquisition cost spend, and ratio animation."""
     if df.empty:
         return None
@@ -1099,8 +1105,11 @@ def plot_portfolio_acq_cost_trend(df):
         for _, row in chart_df.iterrows()
     ]
 
-    initial_label = chart_df.iloc[0][PERIOD_LABEL_COLUMN]
-    fig = go.Figure(data=frames[0].data, frames=frames)
+    initial_index = _period_index_from_frame(
+        chart_df[PERIOD_STR_COLUMN].tolist(), initial_period
+    )
+    initial_label = chart_df.iloc[initial_index][PERIOD_LABEL_COLUMN]
+    fig = go.Figure(data=frames[initial_index].data, frames=frames)
     fig.update_layout(
         title=dict(
             text=(
@@ -1186,7 +1195,14 @@ def plot_portfolio_acq_cost_trend(df):
             bgcolor="rgba(255,255,255,0.85)",
         ),
         updatemenus=[_animation_buttons(chart_df[PERIOD_STR_COLUMN].tolist(), y=-0.13)],
-        sliders=[_animation_slider(slider_steps, prefix="Accounting Period: ", pad_top=65)],
+        sliders=[
+            _animation_slider(
+                slider_steps,
+                prefix="Accounting Period: ",
+                pad_top=65,
+                active=initial_index,
+            )
+        ],
         bargap=0.25,
     )
     return fig
@@ -1210,6 +1226,7 @@ def plot_acq_cost_ranking_bar_race(
     spend_hover_label="Acquisition Cost Spend",
     magnitude_hover_label="Acquisition Cost Magnitude",
     left_margin=260,
+    initial_period=None,
 ):
     """Animated ranking chart used by broker, country, placing-basis, and risk code."""
     if df.empty:
@@ -1489,8 +1506,11 @@ def plot_acq_cost_ranking_bar_race(
     if not frames:
         return None
 
-    initial_period = period_order.iloc[0][PERIOD_STR_COLUMN]
-    initial_period_label = period_order.iloc[0][PERIOD_LABEL_COLUMN]
+    initial_index = _period_index_from_frame(
+        period_order[PERIOD_STR_COLUMN].tolist(), initial_period
+    )
+    initial_period = period_order.iloc[initial_index][PERIOD_STR_COLUMN]
+    initial_period_label = period_order.iloc[initial_index][PERIOD_LABEL_COLUMN]
     initial_frame_df = _ranking_frame_df(
         chart_df,
         initial_period,
@@ -1524,7 +1544,7 @@ def plot_acq_cost_ranking_bar_race(
         for _, row in period_order.iterrows()
     ]
 
-    fig = go.Figure(data=frames[0].data, frames=frames)
+    fig = go.Figure(data=frames[initial_index].data, frames=frames)
     fig.update_layout(
         title=dict(
             text=f"{title} - {initial_period_label} | {title_suffix}",
@@ -1579,13 +1599,20 @@ def plot_acq_cost_ranking_bar_race(
         updatemenus=[
             _animation_buttons(period_order[PERIOD_STR_COLUMN].tolist(), y=-0.12)
         ],
-        sliders=[_animation_slider(slider_steps, prefix="Accounting Period: ", pad_top=65)],
+        sliders=[
+            _animation_slider(
+                slider_steps,
+                prefix="Accounting Period: ",
+                pad_top=65,
+                active=initial_index,
+            )
+        ],
         showlegend=False,
     )
     return fig
 
 
-def plot_acq_cost_ulr_bubble(df, selected_ulr_labels=None):
+def plot_acq_cost_ulr_bubble(df, selected_ulr_labels=None, initial_period=None):
     """Animated faceted bubble chart for acquisition cost ratio vs weighted ULR."""
     if df.empty:
         return None
@@ -1786,6 +1813,8 @@ def plot_acq_cost_ulr_bubble(df, selected_ulr_labels=None):
         fig.layout.updatemenus[0].y = -0.08
         fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = 900
         fig.layout.updatemenus[0].buttons[0].args[1]["transition"]["duration"] = 400
+    initial_period_label = _period_label_from_order(period_order, initial_period)
+    _set_initial_animation_frame(fig, initial_period_label)
     return fig
 
 
@@ -2244,9 +2273,9 @@ def _animation_buttons(periods, y=-0.12):
     }
 
 
-def _animation_slider(steps, prefix, pad_top=65):
+def _animation_slider(steps, prefix, pad_top=65, active=0):
     return {
-        "active": 0,
+        "active": active,
         "currentvalue": {
             "prefix": prefix,
             "font": {"size": 15, "color": "#000000"},
@@ -2257,6 +2286,50 @@ def _animation_slider(steps, prefix, pad_top=65):
         "font": {"size": 12, "color": "#000000"},
         "steps": steps,
     }
+
+
+def _period_index_from_frame(periods, selected_period):
+    period_list = [str(period) for period in periods]
+    if selected_period and str(selected_period) in period_list:
+        return period_list.index(str(selected_period))
+    return max(len(period_list) - 1, 0)
+
+
+def _period_label_from_order(period_order, selected_period):
+    if period_order.empty:
+        return None
+    period_values = period_order[PERIOD_STR_COLUMN].astype(str)
+    if selected_period and str(selected_period) in set(period_values):
+        return period_order.loc[
+            period_values == str(selected_period), PERIOD_LABEL_COLUMN
+        ].iloc[0]
+    return period_order.iloc[-1][PERIOD_LABEL_COLUMN]
+
+
+def _set_initial_animation_frame(fig, initial_frame_name):
+    if not fig or not initial_frame_name or not getattr(fig, "frames", None):
+        return fig
+
+    frame_names = [frame.name for frame in fig.frames]
+    if initial_frame_name not in frame_names:
+        return fig
+
+    frame_index = frame_names.index(initial_frame_name)
+    initial_frame = fig.frames[frame_index]
+    for trace_index, trace in enumerate(initial_frame.data):
+        if trace_index < len(fig.data):
+            fig.data[trace_index].update(trace)
+            fig.data[trace_index].visible = True
+        else:
+            fig.add_trace(trace)
+    for trace in fig.data[len(initial_frame.data):]:
+        trace.visible = False
+    if initial_frame.layout:
+        fig.update_layout(initial_frame.layout)
+
+    for slider in fig.layout.sliders:
+        slider.active = frame_index
+    return fig
 
 
 def _padded_range(series, padding_share, fallback):
