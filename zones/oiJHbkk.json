@@ -17,14 +17,6 @@
     {
       "objectId": "BROKER_PREMIUM_LR_ANALYSIS",
       "objectType": "DATASET"
-    },
-    {
-      "objectId": "BROKER_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY",
-      "objectType": "DATASET"
-    },
-    {
-      "objectId": "compute_BROKER_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY",
-      "objectType": "RECIPE"
     }
   ],
   "shared": [],

@@ -57,6 +57,14 @@
     {
       "objectId": "RESERVING_SEGMENT_PREMIUM_BY_PERIOD",
       "objectType": "DATASET"
+    },
+    {
+      "objectId": "BROKER_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY",
+      "objectType": "DATASET"
+    },
+    {
+      "objectId": "compute_BROKER_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY",
+      "objectType": "RECIPE"
     }
   ],
   "shared": [],
