@@ -1339,6 +1339,14 @@ def plot_acq_cost_ranking_bar_race(
     ]
     _ensure_numeric_columns(chart_df, fill_zero_cols)
     _ensure_ranking_metric_columns(chart_df, premium_column, spend_column, ranking_config)
+    chart_df = chart_df[
+        chart_df[RANKING_METRIC_COLUMN].notna()
+        & (chart_df[RANKING_METRIC_COLUMN] > 0)
+        & chart_df[RATIO_PCT_COLUMN].notna()
+    ].copy()
+    if chart_df.empty:
+        st.warning(f"No {entity_label.lower()} acquisition cost data is available.")
+        return None
 
     portfolio_total_spend = chart_df[spend_column].sum()
     portfolio_total_premium = chart_df[premium_column].sum()
@@ -2280,8 +2288,6 @@ def _ranking_frame_df(
     frame_df["ACQ_RATIO_LABEL"] = frame_df[RATIO_PCT_COLUMN].apply(
         lambda value: f"Ratio: {format_pct(value)}"
     )
-    if ranking_config["axis_type"] == "pct":
-        frame_df[RANKING_METRIC_COLUMN] = frame_df[RANKING_METRIC_COLUMN].fillna(0)
     frame_df[dimension_column] = frame_df[dimension_column].astype(str)
     return frame_df
 
