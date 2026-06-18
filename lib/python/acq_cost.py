@@ -43,6 +43,17 @@ ACQ_COST_SPEND_M_COLUMN = "ACQ_COST_SPEND_M"
 WEIGHTED_ULR_PCT_COLUMN = "WEIGHTED_ULR_PCT"
 ULR_TYPE_COLUMN = "ULR_TYPE"
 
+ACQ_COST_RANK_BY_SPEND = "Acquisition Cost $"
+ACQ_COST_RANK_BY_RATIO = "Acquisition Cost %"
+ACQ_COST_RANK_BY_PREMIUM = "Premium $"
+ACQ_COST_RANKING_OPTIONS = [
+    ACQ_COST_RANK_BY_SPEND,
+    ACQ_COST_RANK_BY_RATIO,
+    ACQ_COST_RANK_BY_PREMIUM,
+]
+RANKING_METRIC_COLUMN = "ACQ_COST_RANKING_METRIC"
+PERIOD_AVG_RANKING_METRIC_COLUMN = "PERIOD_AVG_ACQ_COST_RANKING_METRIC"
+
 POLICY_COUNT_COLUMN = "POLICY_COUNT"
 ROW_COUNT_COLUMN = "ROW_COUNT"
 RAW_BROKER_NAME_COUNT_COLUMN = "RAW_BROKER_NAME_COUNT"
@@ -256,6 +267,13 @@ def render_acq_cost_page():
 
     selected_currency = None
 
+    selected_ranking_mode = st.sidebar.selectbox(
+        "Rank acquisition cost by",
+        options=ACQ_COST_RANKING_OPTIONS,
+        index=0,
+        key="acq_cost_ranking_mode",
+    )
+
     top_n_brokers = st.sidebar.slider(
         "Top N broker groups", min_value=5, max_value=30, value=15
     )
@@ -348,11 +366,12 @@ def render_acq_cost_page():
         )
 
     with st.container():
-        st.subheader("Broker Acquisition Cost Spend Ranking Over Time")
+        broker_ranking_title = _acq_cost_ranking_title("Broker", selected_ranking_mode)
+        st.subheader(broker_ranking_title)
         broker_fig = plot_acq_cost_ranking_bar_race(
             broker_period_df,
             dimension_column=BROKER_GROUP_COLUMN,
-            title="Broker Acquisition Cost Spend Ranking Over Time",
+            title=broker_ranking_title,
             entity_label="Broker Group",
             premium_column=PREMIUM_COLUMN,
             spend_column=SPEND_COLUMN,
@@ -363,6 +382,8 @@ def render_acq_cost_page():
             top_n=top_n_brokers,
             title_suffix=_segment_suffix(selected_reserving_segment),
             initial_period=selected_period,
+            ranking_mode=selected_ranking_mode,
+            premium_axis_title="Gross Written Premium",
         )
         if broker_fig:
             st.plotly_chart(broker_fig, use_container_width=True)
@@ -371,12 +392,13 @@ def render_acq_cost_page():
         )
 
     with st.container():
-        st.subheader("Country Acquisition Cost Spend Ranking Over Time")
+        country_ranking_title = _acq_cost_ranking_title("Country", selected_ranking_mode)
+        st.subheader(country_ranking_title)
         country_suffix = _segment_suffix(selected_reserving_segment)
         country_fig = plot_acq_cost_ranking_bar_race(
             country_chart_period_df,
             dimension_column=COUNTRY_COLUMN,
-            title="Country Acquisition Cost Spend Ranking Over Time",
+            title=country_ranking_title,
             entity_label="Assured Country",
             premium_column=PREMIUM_COLUMN,
             spend_column=SPEND_COLUMN,
@@ -387,6 +409,8 @@ def render_acq_cost_page():
             top_n=top_n_countries,
             title_suffix=country_suffix,
             initial_period=selected_period,
+            ranking_mode=selected_ranking_mode,
+            premium_axis_title="Gross Written Premium",
         )
         if country_fig:
             st.plotly_chart(country_fig, use_container_width=True)
@@ -395,11 +419,14 @@ def render_acq_cost_page():
         )
 
     with st.container():
-        st.subheader("Placing Basis Acquisition Cost Spend Ranking Over Time")
+        placing_basis_ranking_title = _acq_cost_ranking_title(
+            "Placing Basis", selected_ranking_mode
+        )
+        st.subheader(placing_basis_ranking_title)
         placing_basis_fig = plot_acq_cost_ranking_bar_race(
             placing_basis_period_df,
             dimension_column=PLACING_BASIS_COLUMN,
-            title="Placing Basis Acquisition Cost Spend Ranking Over Time",
+            title=placing_basis_ranking_title,
             entity_label="Placing Basis",
             premium_column=PREMIUM_COLUMN,
             spend_column=SPEND_COLUMN,
@@ -410,6 +437,8 @@ def render_acq_cost_page():
             top_n=top_n_placing_basis,
             title_suffix=_segment_suffix(selected_reserving_segment),
             initial_period=selected_period,
+            ranking_mode=selected_ranking_mode,
+            premium_axis_title="Gross Written Premium",
         )
         if placing_basis_fig:
             st.plotly_chart(placing_basis_fig, use_container_width=True)
@@ -418,14 +447,17 @@ def render_acq_cost_page():
         )
 
     with st.container():
-        st.subheader("Risk Code Acquisition Cost Spend Ranking Over Time")
+        risk_code_ranking_title = _acq_cost_ranking_title(
+            "Risk Code", selected_ranking_mode
+        )
+        st.subheader(risk_code_ranking_title)
         mapped_suffix = (
             "Including UNMAPPED" if include_unmapped_risk_codes else "Mapped Risk Codes Only"
         )
         risk_code_fig = plot_acq_cost_ranking_bar_race(
             risk_code_period_df,
             dimension_column=RISK_CODE_COLUMN,
-            title="Risk Code Acquisition Cost Spend Ranking Over Time",
+            title=risk_code_ranking_title,
             entity_label="Risk Code",
             premium_column=RISK_PREMIUM_COLUMN,
             spend_column=RISK_SPEND_COLUMN,
@@ -441,6 +473,8 @@ def render_acq_cost_page():
             magnitude_hover_label="Weighted Acquisition Cost Magnitude",
             left_margin=180,
             initial_period=selected_period,
+            ranking_mode=selected_ranking_mode,
+            premium_axis_title="Weighted GWP",
         )
         if risk_code_fig:
             st.plotly_chart(risk_code_fig, use_container_width=True)
@@ -1216,12 +1250,21 @@ def plot_acq_cost_ranking_bar_race(
     magnitude_hover_label="Acquisition Cost Magnitude",
     left_margin=260,
     initial_period=None,
+    ranking_mode=ACQ_COST_RANK_BY_SPEND,
+    premium_axis_title="Gross Written Premium",
 ):
     """Animated ranking chart used by broker, country, placing-basis, and risk code."""
     if df.empty:
         return None
 
     chart_df = df.copy()
+    ranking_config = _acq_cost_ranking_config(
+        ranking_mode,
+        spend_column=spend_column,
+        premium_column=premium_column,
+        spend_axis_title=x_axis_title,
+        premium_axis_title=premium_axis_title,
+    )
     required = [
         PERIOD_STR_COLUMN,
         PERIOD_DATE_COLUMN,
@@ -1240,19 +1283,20 @@ def plot_acq_cost_ranking_bar_race(
         & chart_df[dimension_column].notna()
         & chart_df[premium_column].notna()
         & chart_df[spend_column].notna()
-        & (chart_df[spend_column] > 0)
+    ].copy()
+    _ensure_ranking_metric_columns(chart_df, premium_column, spend_column, ranking_config)
+    chart_df = chart_df[
+        chart_df[RANKING_METRIC_COLUMN].notna()
+        & (chart_df[RANKING_METRIC_COLUMN] > 0)
     ].copy()
     if chart_df.empty:
         st.warning(f"No {entity_label.lower()} acquisition cost data is available.")
         return None
 
-    top_categories = (
-        chart_df.groupby(dimension_column, as_index=False)[spend_column]
-        .sum()
-        .sort_values(spend_column, ascending=False)
-        .head(top_n)[dimension_column]
-        .tolist()
+    top_categories_df = _rank_categories_for_mode(
+        chart_df, dimension_column, premium_column, spend_column, ranking_config
     )
+    top_categories = top_categories_df.head(top_n)[dimension_column].tolist()
     if not top_categories:
         return None
 
@@ -1294,8 +1338,7 @@ def plot_acq_cost_ranking_bar_race(
         *COUNT_COLUMNS,
     ]
     _ensure_numeric_columns(chart_df, fill_zero_cols)
-    chart_df[RATIO_COLUMN] = _safe_ratio(chart_df[spend_column], chart_df[premium_column])
-    chart_df[RATIO_PCT_COLUMN] = chart_df[RATIO_COLUMN] * 100
+    _ensure_ranking_metric_columns(chart_df, premium_column, spend_column, ranking_config)
 
     portfolio_total_spend = chart_df[spend_column].sum()
     portfolio_total_premium = chart_df[premium_column].sum()
@@ -1305,25 +1348,34 @@ def plot_acq_cost_ranking_bar_race(
         else np.nan
     )
 
-    period_avg_spend = (
-        chart_df.groupby(PERIOD_STR_COLUMN, as_index=False)[spend_column]
+    period_avg_metric = (
+        chart_df.groupby(PERIOD_STR_COLUMN, as_index=False)[RANKING_METRIC_COLUMN]
         .mean()
-        .rename(columns={spend_column: "PERIOD_AVG_ACQ_COST_SPEND"})
+        .rename(columns={RANKING_METRIC_COLUMN: PERIOD_AVG_RANKING_METRIC_COLUMN})
     )
-    chart_df = chart_df.merge(period_avg_spend, on=PERIOD_STR_COLUMN, how="left")
+    chart_df = chart_df.merge(period_avg_metric, on=PERIOD_STR_COLUMN, how="left")
+    chart_df[PERIOD_AVG_RANKING_METRIC_COLUMN] = chart_df[
+        PERIOD_AVG_RANKING_METRIC_COLUMN
+    ].fillna(0)
 
-    max_spend = chart_df[spend_column].max(skipna=True)
-    if pd.isna(max_spend) or max_spend <= 0:
-        max_spend = 1
-    x_axis_max = max_spend * 1.55
-    tick_vals, tick_text = _money_tick_values(x_axis_max)
+    max_metric = chart_df[RANKING_METRIC_COLUMN].max(skipna=True)
+    if pd.isna(max_metric) or max_metric <= 0:
+        max_metric = 1
+    x_axis_max = max_metric * (
+        1.40 if ranking_config["axis_type"] == "pct" else 1.55
+    )
+    if ranking_config["axis_type"] == "pct":
+        xaxis_tick_settings = {"ticksuffix": "%", "tickformat": ".1f"}
+    else:
+        tick_vals, tick_text = _money_tick_values(x_axis_max)
+        xaxis_tick_settings = {"tickvals": tick_vals, "ticktext": tick_text}
 
     def ratio_label_colour(ratio_pct):
         if pd.isna(ratio_pct) or pd.isna(portfolio_avg_ratio_pct):
             return "#6b7280"
         return "#dc2626" if ratio_pct > portfolio_avg_ratio_pct else "#15803d"
 
-    def average_spend_shape(avg_value):
+    def average_metric_shape(avg_value):
         return dict(
             type="line",
             xref="x",
@@ -1335,13 +1387,16 @@ def plot_acq_cost_ranking_bar_race(
             line=dict(color="#111827", width=2, dash="dash"),
         )
 
-    def average_spend_annotation(avg_value):
+    def average_metric_annotation(avg_value):
         return dict(
             x=avg_value,
             y=1.015,
             xref="x",
             yref="paper",
-            text=f"Period avg spend: {format_money(avg_value)}",
+            text=(
+                f"{ranking_config['average_label']}: "
+                f"{ranking_config['formatter'](avg_value)}"
+            ),
             showarrow=False,
             xanchor="center",
             yanchor="bottom",
@@ -1359,8 +1414,7 @@ def plot_acq_cost_ranking_bar_race(
             xref="paper",
             yref="paper",
             text=(
-                f"<span style='font-size:18px;color:#111827;'>--</span> "
-                f"Portfolio average ratio ({format_pct(portfolio_avg_ratio_pct)})"
+                f"Portfolio average ratio: {format_pct(portfolio_avg_ratio_pct)}"
                 f" &nbsp;&nbsp;&nbsp; "
                 f"<span style='color:#dc2626;'>Red</span> = above avg ratio"
                 f" &nbsp;&nbsp;|&nbsp;&nbsp; "
@@ -1375,47 +1429,42 @@ def plot_acq_cost_ranking_bar_race(
     def right_label_annotations(frame_df):
         annotations = []
         for _, row in frame_df.iterrows():
-            base_x = row[spend_column]
-            annotations.extend(
-                [
-                    dict(
-                        x=base_x + (x_axis_max * 0.008),
-                        y=row[dimension_column],
-                        text=row["PREMIUM_LABEL"],
-                        xref="x",
-                        yref="y",
-                        showarrow=False,
-                        xanchor="left",
-                        yanchor="middle",
-                        font=dict(size=12, color="#111827"),
-                    ),
-                    dict(
-                        x=base_x + (x_axis_max * 0.115),
-                        y=row[dimension_column],
-                        text=row["ACQ_SPEND_LABEL"],
-                        xref="x",
-                        yref="y",
-                        showarrow=False,
-                        xanchor="left",
-                        yanchor="middle",
-                        font=dict(size=12, color="#1d4ed8"),
-                    ),
-                    dict(
-                        x=base_x + (x_axis_max * 0.225),
-                        y=row[dimension_column],
-                        text=row["ACQ_RATIO_LABEL"],
-                        xref="x",
-                        yref="y",
-                        showarrow=False,
-                        xanchor="left",
-                        yanchor="middle",
-                        font=dict(
-                            size=12,
-                            color=ratio_label_colour(row[RATIO_PCT_COLUMN]),
-                        ),
+            base_x = row[RANKING_METRIC_COLUMN]
+            if ranking_config["mode"] == ACQ_COST_RANK_BY_SPEND:
+                label_specs = [
+                    ("PREMIUM_LABEL", x_axis_max * 0.008, "#111827"),
+                    ("ACQ_SPEND_LABEL", x_axis_max * 0.115, "#1d4ed8"),
+                    (
+                        "ACQ_RATIO_LABEL",
+                        x_axis_max * 0.225,
+                        ratio_label_colour(row[RATIO_PCT_COLUMN]),
                     ),
                 ]
-            )
+            elif ranking_config["mode"] == ACQ_COST_RANK_BY_RATIO:
+                label_specs = [
+                    (
+                        "ACQ_RATIO_LABEL",
+                        x_axis_max * 0.012,
+                        ratio_label_colour(row[RATIO_PCT_COLUMN]),
+                    )
+                ]
+            else:
+                label_specs = [("PREMIUM_LABEL", x_axis_max * 0.012, "#111827")]
+
+            for label_column, x_offset, colour in label_specs:
+                annotations.append(
+                    dict(
+                        x=base_x + x_offset,
+                        y=row[dimension_column],
+                        text=row[label_column],
+                        xref="x",
+                        yref="y",
+                        showarrow=False,
+                        xanchor="left",
+                        yanchor="middle",
+                        font=dict(size=12, color=colour),
+                    )
+                )
         return annotations
 
     period_order = (
@@ -1423,6 +1472,7 @@ def plot_acq_cost_ranking_bar_race(
         .drop_duplicates()
         .sort_values(PERIOD_DATE_COLUMN)
     )
+    suffix_text = f" | {title_suffix}" if title_suffix else ""
     frames = []
     for _, period_row in period_order.iterrows():
         period = period_row[PERIOD_STR_COLUMN]
@@ -1434,8 +1484,9 @@ def plot_acq_cost_ranking_bar_race(
             premium_column,
             spend_column,
             top_n,
+            ranking_config,
         )
-        period_avg_value = frame_df["PERIOD_AVG_ACQ_COST_SPEND"].iloc[0]
+        period_avg_value = frame_df[PERIOD_AVG_RANKING_METRIC_COLUMN].iloc[0]
         customdata = _ranking_customdata(
             frame_df,
             dimension_column,
@@ -1451,6 +1502,9 @@ def plot_acq_cost_ranking_bar_race(
             spend_hover_label,
             magnitude_hover_label,
             portfolio_avg_ratio_pct,
+            ranking_config["average_hover_label"],
+            ranking_config["average_hover_value_template"],
+            context_label=title_suffix,
             include_mapping_counts=(
                 MAPPED_POLICY_COUNT_COLUMN in frame_df.columns
                 and UNMAPPED_POLICY_COUNT_COLUMN in frame_df.columns
@@ -1463,7 +1517,7 @@ def plot_acq_cost_ranking_bar_race(
             right_label_annotations(frame_df)
             + [
                 _period_watermark(period_label, x=0.72, y=0.10, size=76),
-                average_spend_annotation(period_avg_value),
+                average_metric_annotation(period_avg_value),
                 ratio_legend_annotation(),
             ]
         )
@@ -1472,7 +1526,7 @@ def plot_acq_cost_ranking_bar_race(
                 name=str(period),
                 data=[
                     go.Bar(
-                        x=frame_df[spend_column],
+                        x=frame_df[RANKING_METRIC_COLUMN],
                         y=frame_df[dimension_column],
                         orientation="h",
                         text=None,
@@ -1485,9 +1539,9 @@ def plot_acq_cost_ranking_bar_race(
                     )
                 ],
                 layout=go.Layout(
-                    title_text=f"{title} - {period_label}",
+                    title_text=f"{title} - {period_label}{suffix_text}",
                     annotations=annotations,
-                    shapes=[average_spend_shape(period_avg_value)],
+                    shapes=[average_metric_shape(period_avg_value)],
                 ),
             )
         )
@@ -1507,13 +1561,14 @@ def plot_acq_cost_ranking_bar_race(
         premium_column,
         spend_column,
         top_n,
+        ranking_config,
     )
-    initial_avg_value = initial_frame_df["PERIOD_AVG_ACQ_COST_SPEND"].iloc[0]
+    initial_avg_value = initial_frame_df[PERIOD_AVG_RANKING_METRIC_COLUMN].iloc[0]
     initial_annotations = (
         right_label_annotations(initial_frame_df)
         + [
             _period_watermark(initial_period_label, x=0.72, y=0.10, size=76),
-            average_spend_annotation(initial_avg_value),
+            average_metric_annotation(initial_avg_value),
             ratio_legend_annotation(),
         ]
     )
@@ -1536,7 +1591,7 @@ def plot_acq_cost_ranking_bar_race(
     fig = go.Figure(data=frames[initial_index].data, frames=frames)
     fig.update_layout(
         title=dict(
-            text=f"{title} - {initial_period_label} | {title_suffix}",
+            text=f"{title} - {initial_period_label}{suffix_text}",
             x=0.01,
             y=0.965,
             xanchor="left",
@@ -1550,12 +1605,10 @@ def plot_acq_cost_ranking_bar_race(
         margin=dict(l=left_margin, r=90, t=185, b=135),
         xaxis=dict(
             title=dict(
-                text=x_axis_title,
+                text=ranking_config["axis_title"],
                 font=dict(size=14, color="#000000"),
                 standoff=18,
             ),
-            tickvals=tick_vals,
-            ticktext=tick_text,
             range=[0, x_axis_max],
             showgrid=True,
             gridcolor="#e5e7eb",
@@ -1567,6 +1620,7 @@ def plot_acq_cost_ranking_bar_race(
             tickfont=dict(size=13, color="#000000"),
             tickcolor="#000000",
             ticks="outside",
+            **xaxis_tick_settings,
         ),
         yaxis=dict(
             title=dict(
@@ -1584,7 +1638,7 @@ def plot_acq_cost_ranking_bar_race(
             ticks="outside",
         ),
         annotations=initial_annotations,
-        shapes=[average_spend_shape(initial_avg_value)],
+        shapes=[average_metric_shape(initial_avg_value)],
         updatemenus=[
             _animation_buttons(period_order[PERIOD_STR_COLUMN].tolist(), y=-0.12)
         ],
@@ -1825,6 +1879,105 @@ def format_pct(value):
     if value is None or pd.isna(value):
         return "N/A"
     return f"{float(value):.1f}%"
+
+
+def _acq_cost_ranking_title(entity_name, ranking_mode):
+    mode = _normalise_acq_cost_ranking_mode(ranking_mode)
+    if mode == ACQ_COST_RANK_BY_RATIO:
+        return f"{entity_name} Acquisition Cost Ratio Ranking Over Time"
+    if mode == ACQ_COST_RANK_BY_PREMIUM:
+        return f"{entity_name} Premium Ranking with Acquisition Cost Metrics Over Time"
+    return f"{entity_name} Acquisition Cost Spend Ranking Over Time"
+
+
+def _normalise_acq_cost_ranking_mode(ranking_mode):
+    if ranking_mode in ACQ_COST_RANKING_OPTIONS:
+        return ranking_mode
+    return ACQ_COST_RANK_BY_SPEND
+
+
+def _acq_cost_ranking_config(
+    ranking_mode,
+    spend_column,
+    premium_column,
+    spend_axis_title,
+    premium_axis_title,
+):
+    mode = _normalise_acq_cost_ranking_mode(ranking_mode)
+    if mode == ACQ_COST_RANK_BY_RATIO:
+        return {
+            "mode": mode,
+            "source_column": RATIO_PCT_COLUMN,
+            "axis_title": "Acquisition Cost Ratio",
+            "axis_type": "pct",
+            "average_label": "Period avg ratio",
+            "average_hover_label": "Period Avg Acq Cost Ratio",
+            "average_hover_value_template": "%{customdata[7]:.1f}%",
+            "formatter": format_pct,
+        }
+    if mode == ACQ_COST_RANK_BY_PREMIUM:
+        return {
+            "mode": mode,
+            "source_column": premium_column,
+            "axis_title": premium_axis_title,
+            "axis_type": "money",
+            "average_label": "Period avg premium",
+            "average_hover_label": "Period Avg Premium",
+            "average_hover_value_template": "$%{customdata[7]:,.0f}",
+            "formatter": format_money,
+        }
+    return {
+        "mode": ACQ_COST_RANK_BY_SPEND,
+        "source_column": spend_column,
+        "axis_title": spend_axis_title,
+        "axis_type": "money",
+        "average_label": "Period avg spend",
+        "average_hover_label": "Period Avg Acq Cost Spend",
+        "average_hover_value_template": "$%{customdata[7]:,.0f}",
+        "formatter": format_money,
+    }
+
+
+def _ensure_ranking_metric_columns(df, premium_column, spend_column, ranking_config):
+    _coerce_numeric_columns(df, [premium_column, spend_column])
+    df[RATIO_COLUMN] = _safe_ratio(df[spend_column], df[premium_column])
+    df[RATIO_PCT_COLUMN] = df[RATIO_COLUMN] * 100
+    source_column = ranking_config["source_column"]
+    if source_column == RATIO_PCT_COLUMN:
+        df[RANKING_METRIC_COLUMN] = df[RATIO_PCT_COLUMN]
+    else:
+        df[RANKING_METRIC_COLUMN] = pd.to_numeric(
+            df[source_column], errors="coerce"
+        )
+
+
+def _rank_categories_for_mode(
+    df, dimension_column, premium_column, spend_column, ranking_config
+):
+    if ranking_config["mode"] == ACQ_COST_RANK_BY_RATIO:
+        grouped = (
+            df.groupby(dimension_column, as_index=False)
+            .agg(
+                **{
+                    premium_column: (premium_column, "sum"),
+                    spend_column: (spend_column, "sum"),
+                }
+            )
+        )
+        grouped[RANKING_METRIC_COLUMN] = (
+            _safe_ratio(grouped[spend_column], grouped[premium_column]) * 100
+        )
+    else:
+        grouped = (
+            df.groupby(dimension_column, as_index=False)[ranking_config["source_column"]]
+            .sum()
+            .rename(columns={ranking_config["source_column"]: RANKING_METRIC_COLUMN})
+        )
+    return (
+        grouped.dropna(subset=[RANKING_METRIC_COLUMN])
+        .sort_values(RANKING_METRIC_COLUMN, ascending=False)
+        .reset_index(drop=True)
+    )
 
 
 def _uppercase_columns(df):
@@ -2109,12 +2262,13 @@ def _ranking_frame_df(
     premium_column,
     spend_column,
     top_n,
+    ranking_config,
 ):
     frame_df = df[df[PERIOD_STR_COLUMN] == period].copy()
     frame_df = (
-        frame_df.sort_values(spend_column, ascending=False)
+        frame_df.sort_values(RANKING_METRIC_COLUMN, ascending=False)
         .head(top_n)
-        .sort_values(spend_column, ascending=True)
+        .sort_values(RANKING_METRIC_COLUMN, ascending=True)
         .reset_index(drop=True)
     )
     frame_df["PREMIUM_LABEL"] = frame_df[premium_column].apply(
@@ -2126,6 +2280,8 @@ def _ranking_frame_df(
     frame_df["ACQ_RATIO_LABEL"] = frame_df[RATIO_PCT_COLUMN].apply(
         lambda value: f"Ratio: {format_pct(value)}"
     )
+    if ranking_config["axis_type"] == "pct":
+        frame_df[RANKING_METRIC_COLUMN] = frame_df[RANKING_METRIC_COLUMN].fillna(0)
     frame_df[dimension_column] = frame_df[dimension_column].astype(str)
     return frame_df
 
@@ -2146,7 +2302,7 @@ def _ranking_customdata(
         frame_df[spend_column],
         frame_df[magnitude_column],
         frame_df[RATIO_PCT_COLUMN],
-        frame_df["PERIOD_AVG_ACQ_COST_SPEND"],
+        frame_df[PERIOD_AVG_RANKING_METRIC_COLUMN],
         frame_df[POLICY_COUNT_COLUMN],
         frame_df[ROW_COUNT_COLUMN],
     ]
@@ -2182,6 +2338,9 @@ def _ranking_hovertemplate(
     spend_hover_label,
     magnitude_hover_label,
     portfolio_avg_ratio_pct,
+    period_average_hover_label,
+    period_average_hover_value_template,
+    context_label=None,
     include_mapping_counts=False,
 ):
     hovertemplate = (
@@ -2192,11 +2351,13 @@ def _ranking_hovertemplate(
         f"{spend_hover_label}: $%{{customdata[4]:,.0f}}<br>"
         f"{magnitude_hover_label}: $%{{customdata[5]:,.0f}}<br>"
         "Acquisition Cost Ratio: %{customdata[6]:.1f}%<br>"
-        "Period Avg Acq Cost Spend: $%{customdata[7]:,.0f}<br>"
+        f"{period_average_hover_label}: {period_average_hover_value_template}<br>"
         f"Portfolio Avg Acq Cost Ratio: {format_pct(portfolio_avg_ratio_pct)}<br>"
         "Policy Count: %{customdata[8]:,.0f}<br>"
         "Row Count: %{customdata[9]:,.0f}"
     )
+    if context_label:
+        hovertemplate += f"<br>Context: {context_label}"
     next_index = 10
     if include_mapping_counts:
         hovertemplate += (
