@@ -449,17 +449,6 @@ def render_acq_cost_page():
         )
 
     with st.container():
-        st.subheader("Portfolio Acquisition Cost Ratio vs Weighted ULR Over Time")
-        ulr_fig = plot_acq_cost_ulr_bubble(
-            ulr_df, selected_ulr_labels, selected_period
-        )
-        if ulr_fig:
-            st.plotly_chart(ulr_fig, use_container_width=True)
-        st.caption(
-            "Shows portfolio acquisition cost ratio against weighted ULR types over accounting periods."
-        )
-
-    with st.container():
         st.subheader("Acquisition Cost Insights")
         st.info(
             _acq_cost_insight_text(
