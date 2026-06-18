@@ -69,6 +69,7 @@ INSIGHT_MONITOR_ULR = 0.60
 INSIGHT_LOW_ULR = 0.60
 INSIGHT_LOW_PREMIUM_SHARE = 0.01
 INSIGHT_TREND_CHANGE = 0.05
+DEFAULT_ACCOUNTING_PERIOD = "202605"
 
 
 def render_risk_code_page():
@@ -134,7 +135,7 @@ def render_risk_code_page():
         broker_matrix_df,
         filtered_segment_df,
     )
-    latest_period = period_options[-1][0] if period_options else None
+    default_period = _default_accounting_period(period_options)
     period_labels = {period: label for period, label in period_options}
 
     top_n_risk_codes = st.sidebar.slider(
@@ -144,13 +145,15 @@ def render_risk_code_page():
         "Top N broker groups", min_value=3, max_value=20, value=7
     )
 
-    selected_period = latest_period
+    selected_period = default_period
     if period_options:
+        period_values = [period for period, _ in period_options]
         selected_period = st.sidebar.selectbox(
             "Accounting period",
-            options=[period for period, _ in period_options],
-            index=len(period_options) - 1,
+            options=period_values,
+            index=period_values.index(default_period),
             format_func=lambda period: period_labels.get(period, period),
+            key="risk_code_accounting_period",
         )
 
     available_ulr_labels = [
@@ -553,7 +556,9 @@ def plot_risk_code_ranking_bar_race(risk_df, top_n, selected_period=None):
     frame_ids = race_df["FRAME_ID"].drop_duplicates().tolist()
     period_frame_map = {period: f"{period}_00" for period in period_list}
 
-    initial_frame = frame_ids[0]
+    initial_period = _initial_animation_period(period_list, selected_period)
+    initial_frame = period_frame_map.get(initial_period, frame_ids[0])
+    active_period_index = period_list.index(initial_period)
     initial_df = race_df[race_df["FRAME_ID"] == initial_frame].sort_values("Y_POS")
     initial_label = initial_df[PERIOD_LABEL_COLUMN].iloc[0]
 
@@ -627,7 +632,7 @@ def plot_risk_code_ranking_bar_race(risk_df, top_n, selected_period=None):
         ),
         annotations=[_period_watermark(initial_label, x=0.84, y=0.13, size=72)],
         updatemenus=[_animation_buttons(frame_ids, y=-0.13, frame_duration=150)],
-        sliders=[_period_slider(slider_steps)],
+        sliders=[_period_slider(slider_steps, active=active_period_index)],
         showlegend=False,
     )
     return fig
@@ -760,6 +765,10 @@ def plot_risk_code_ulr_faceted_bubble(
     if not np.isfinite(x_max) or x_max <= x_min:
         x_max = x_min + 0.1
 
+    period_values = sorted(long_df[PERIOD_STR_COLUMN].unique())
+    initial_period = _initial_animation_period(period_values, selected_period)
+    active_period_index = period_values.index(initial_period)
+
     fig = px.scatter(
         long_df,
         x="WEIGHTED_ULR",
@@ -788,10 +797,11 @@ def plot_risk_code_ulr_faceted_bubble(
         category_orders={
             RISK_CODE_COLUMN: risk_code_order,
             "ULR_TYPE": [ULR_LABELS[col] for col in selected_ulr_columns],
-            PERIOD_STR_COLUMN: sorted(long_df[PERIOD_STR_COLUMN].unique()),
+            PERIOD_STR_COLUMN: period_values,
         },
         title=f"Top {len(top_risk_codes)} Risk Code Premium Analysis by Weighted ULR Over Time",
     )
+    fig = _figure_with_initial_animation_frame(fig, initial_period)
     _style_faceted_ulr_fig(
         fig,
         height=chart_height,
@@ -799,6 +809,8 @@ def plot_risk_code_ulr_faceted_bubble(
         colorbar_title="Weighted GWP ($bn)",
         y_category_order=risk_code_order,
     )
+    if fig.layout.sliders:
+        fig.layout.sliders[0].active = active_period_index
     return fig
 
 
@@ -895,6 +907,10 @@ def plot_broker_risk_code_matrix(
     if "RAW_BROKER_NAME_COUNT" in df.columns:
         hover_data["RAW_BROKER_NAME_COUNT"] = ":,.0f"
 
+    period_values = sorted(df[PERIOD_STR_COLUMN].unique())
+    initial_period = _initial_animation_period(period_values, selected_period)
+    active_period_index = period_values.index(initial_period)
+
     fig = px.scatter(
         df.sort_values([PERIOD_DATE_COLUMN, BROKER_GROUP_COLUMN, RISK_CODE_COLUMN]),
         x=BROKER_GROUP_COLUMN,
@@ -910,10 +926,11 @@ def plot_broker_risk_code_matrix(
         category_orders={
             BROKER_GROUP_COLUMN: broker_order,
             RISK_CODE_COLUMN: risk_code_order,
-            PERIOD_STR_COLUMN: sorted(df[PERIOD_STR_COLUMN].unique()),
+            PERIOD_STR_COLUMN: period_values,
         },
         title=f"Broker Group x Risk Code Diagnostic Matrix by {ulr_label} Over Time",
     )
+    fig = _figure_with_initial_animation_frame(fig, initial_period)
     fig.update_layout(
         height=max(820, len(risk_code_order) * 46),
         template="plotly_white",
@@ -954,6 +971,7 @@ def plot_broker_risk_code_matrix(
         fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = 900
         fig.layout.updatemenus[0].buttons[0].args[1]["transition"]["duration"] = 400
     if fig.layout.sliders:
+        fig.layout.sliders[0].active = active_period_index
         fig.layout.sliders[0].currentvalue = {
             "prefix": "Accounting Period: ",
             "font": {"size": 15, "color": "#000000"},
@@ -1580,9 +1598,9 @@ def _animation_buttons(frame_ids, y, frame_duration):
     }
 
 
-def _period_slider(slider_steps):
+def _period_slider(slider_steps, active=0):
     return {
-        "active": 0,
+        "active": active,
         "currentvalue": {
             "prefix": "Accounting Period: ",
             "font": {"size": 15, "color": "#000000"},
@@ -1620,6 +1638,34 @@ def _latest_period(df):
         return None
     period_df = period_df.sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN])
     return period_df.iloc[-1][PERIOD_STR_COLUMN]
+
+
+def _default_accounting_period(period_options):
+    if not period_options:
+        return None
+
+    period_values = [period for period, _ in period_options]
+    if DEFAULT_ACCOUNTING_PERIOD in period_values:
+        return DEFAULT_ACCOUNTING_PERIOD
+    return period_values[-1]
+
+
+def _initial_animation_period(period_list, selected_period=None):
+    if not period_list:
+        return None
+    if selected_period in period_list:
+        return selected_period
+    return period_list[-1]
+
+
+def _figure_with_initial_animation_frame(fig, initial_frame_name):
+    if not initial_frame_name or not fig.frames:
+        return fig
+
+    for frame in fig.frames:
+        if frame.name == initial_frame_name:
+            return go.Figure(data=frame.data, layout=fig.layout, frames=fig.frames)
+    return fig
 
 
 def _filter_period(df, period):
