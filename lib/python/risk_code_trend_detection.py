@@ -1537,7 +1537,14 @@ def _render_detection_summary(
 
 def _render_detection_html_table(display_df):
     styled_df = (
-        display_df.style.apply(
+        display_df.style.set_properties(
+            **{
+                "background-color": "#ffffff",
+                "color": "#111827",
+                "border-color": "#d7dee8",
+            }
+        )
+        .apply(
             lambda column: [_category_table_cell_style(value) for value in column],
             subset=["Category"],
         )
@@ -1567,23 +1574,23 @@ def _detection_table_height(display_df):
 
 def _category_table_cell_style(category):
     styles = {
-        "Priority Review": "background:#fee2e2;color:#7f1d1d;font-weight:700;",
-        "Positive Discipline": "background:#dcfce7;color:#14532d;font-weight:700;",
-        "Controlled Growth": "background:#dbeafe;color:#1e3a8a;font-weight:700;",
-        "Stable Material Performer": "background:#f3e8ff;color:#581c87;font-weight:700;",
-        "High-quality Growth": "background:#dcfce7;color:#14532d;font-weight:700;",
-        "Watch Only": "background:#fef3c7;color:#78350f;font-weight:700;",
+        "Priority Review": "background-color:#fee2e2;color:#111827;font-weight:700;",
+        "Positive Discipline": "background-color:#dcfce7;color:#111827;font-weight:700;",
+        "Controlled Growth": "background-color:#dbeafe;color:#111827;font-weight:700;",
+        "Stable Material Performer": "background-color:#f3e8ff;color:#111827;font-weight:700;",
+        "High-quality Growth": "background-color:#dcfce7;color:#111827;font-weight:700;",
+        "Watch Only": "background-color:#fef3c7;color:#111827;font-weight:700;",
     }
-    return styles.get(category, "background:#f1f5f9;color:#111827;font-weight:700;")
+    return styles.get(category, "background-color:#f1f5f9;color:#111827;font-weight:700;")
 
 
 def _severity_table_cell_style(severity):
     styles = {
-        "High": "background:#dc2626;color:#ffffff;font-weight:700;text-align:center;",
-        "Medium": "background:#f59e0b;color:#111827;font-weight:700;text-align:center;",
-        "Low": "background:#d1fae5;color:#065f46;font-weight:700;text-align:center;",
+        "High": "background-color:#fee2e2;color:#111827;font-weight:700;text-align:center;",
+        "Medium": "background-color:#fef3c7;color:#111827;font-weight:700;text-align:center;",
+        "Low": "background-color:#d1fae5;color:#111827;font-weight:700;text-align:center;",
     }
-    return styles.get(severity, "background:#f8fafc;color:#334155;text-align:center;")
+    return styles.get(severity, "background-color:#f8fafc;color:#111827;text-align:center;")
 
 
 def _render_headline_detection_cards(detection_df, thresholds):
