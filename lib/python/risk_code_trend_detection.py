@@ -1461,28 +1461,10 @@ def _render_detection_summary(detection_df, thresholds):
     st.markdown("**Combined detection table**")
 
     table_df = detection_df.copy()
-    rows_to_show = min(max(int(thresholds.get("top_n_alerts", 15)), 1), 15)
+    rows_to_show = min(max(int(thresholds.get("top_n_alerts", 10)), 1), 10)
     table_df = table_df.head(rows_to_show)
 
-    compact_columns = [
-        "Category",
-        "Risk code",
-        "Trigger ULR type",
-        "ULR movement",
-        "Share movement",
-        "Latest weighted GWP",
-        "Latest ULR",
-        "Computed reason",
-    ]
-    if table_df.empty:
-        st.info("No detection rows match the visible category filter.")
-    else:
-        st.caption(
-            f"Showing the top {len(table_df):,} rows; compact view is capped at 15 rows."
-        )
-        st.dataframe(table_df[compact_columns], hide_index=True, use_container_width=True)
-
-    detail_columns = [
+    display_columns = [
         "Category",
         "Risk code",
         "Trigger ULR type",
@@ -1495,16 +1477,32 @@ def _render_detection_summary(detection_df, thresholds):
         "Baseline weighted GWP",
         "Latest weighted GWP detail",
         "GWP change",
-        "Trend score",
-        "Positive score",
         "Severity",
         "Computed reason",
     ]
-    detail_df = detection_df[detail_columns].rename(
+
+    if table_df.empty:
+        st.info("No detection rows match the visible category filter.")
+        return
+
+    st.caption(f"Showing the top {len(table_df):,} rows; table is capped at 10 rows.")
+    display_df = table_df[display_columns].rename(
         columns={"Latest weighted GWP detail": "Latest weighted GWP"}
     )
-    with st.expander("Show full detection detail", expanded=False):
-        st.dataframe(detail_df, hide_index=True, use_container_width=True)
+    styled_df = display_df.style.set_properties(
+        **{"background-color": "#ffffff", "color": "#111827"}
+    ).set_table_styles(
+        [
+            {
+                "selector": "th",
+                "props": [
+                    ("background-color", "#ffffff"),
+                    ("color", "#111827"),
+                ],
+            }
+        ]
+    )
+    st.dataframe(styled_df, hide_index=True, use_container_width=True)
 
 
 def _render_headline_detection_cards(detection_df, thresholds):
