@@ -1,0 +1,176 @@
+{
+  "script": {
+    "steps": [],
+    "maxProcessedMemTableBytes": -1,
+    "columnsSelection": {
+      "mode": "ALL",
+      "list": [
+        {
+          "name": "ACCOUNTING_PERIOD",
+          "d": true
+        },
+        {
+          "name": "FINAL_RISK_CODE",
+          "d": true
+        },
+        {
+          "name": "RESERVING_SEGMENT",
+          "d": true
+        },
+        {
+          "name": "WEIGHTED_GWP",
+          "d": true
+        },
+        {
+          "name": "GW_ULR_WEIGHTED",
+          "d": true
+        },
+        {
+          "name": "GE_ULR_WEIGHTED",
+          "d": true
+        },
+        {
+          "name": "NW_ULR_WEIGHTED",
+          "d": true
+        },
+        {
+          "name": "NE_ULR_WEIGHTED",
+          "d": true
+        },
+        {
+          "name": "POLICY_COUNT",
+          "d": true
+        },
+        {
+          "name": "ROW_COUNT",
+          "d": true
+        }
+      ]
+    },
+    "columnOrder": [],
+    "columnWidthsByName": {
+      "ACCOUNTING_PERIOD": 143,
+      "FINAL_RISK_CODE": 128,
+      "RESERVING_SEGMENT": 246,
+      "WEIGHTED_GWP": 155,
+      "GW_ULR_WEIGHTED": 155,
+      "GE_ULR_WEIGHTED": 169,
+      "NW_ULR_WEIGHTED": 162,
+      "NE_ULR_WEIGHTED": 169,
+      "POLICY_COUNT": 105,
+      "ROW_COUNT": 100
+    },
+    "columnUseScientificNotationByName": {},
+    "coloring": {
+      "scheme": "MEANING_AND_STATUS",
+      "individualColumns": [],
+      "individualColumnsRules": [],
+      "valueColoringMode": "HASH",
+      "coloringGroups": []
+    },
+    "sorting": [
+      {
+        "column": "NE_ULR_WEIGHTED",
+        "ascending": true
+      }
+    ],
+    "analysisColumnData": {},
+    "explorationSampling": {
+      "selection": {
+        "maxRecordsForDisplay": -1,
+        "maxStoredBytes": 262144000,
+        "timeout": -1,
+        "filter": {
+          "distinct": false,
+          "enabled": false
+        },
+        "partitionSelectionMethod": "ALL",
+        "latestPartitionsN": 1,
+        "ordering": {
+          "enabled": false,
+          "rules": []
+        },
+        "samplingMethod": "HEAD_SEQUENTIAL",
+        "maxRecords": 10000,
+        "targetRatio": 0.02,
+        "ascending": true,
+        "withinFirstN": -1,
+        "maxReadUncompressedBytes": -1
+      },
+      "autoRefreshSample": false,
+      "_refreshTrigger": 0
+    },
+    "vizSampling": {
+      "selection": {
+        "useMemTable": false,
+        "filter": {
+          "distinct": false,
+          "enabled": false
+        },
+        "partitionSelectionMethod": "ALL",
+        "latestPartitionsN": 1,
+        "ordering": {
+          "enabled": false,
+          "rules": []
+        },
+        "samplingMethod": "FULL",
+        "maxRecords": -1,
+        "targetRatio": 0.02,
+        "ascending": true,
+        "withinFirstN": -1,
+        "maxReadUncompressedBytes": -1
+      },
+      "autoRefreshSample": false,
+      "_refreshTrigger": 0
+    },
+    "exploreUIParams": {
+      "autoRefresh": true
+    },
+    "globalSearchQuery": "",
+    "explorationFilters": [
+      {
+        "column": "ACCOUNTING_PERIOD",
+        "type": "columnFilter",
+        "currentMode": "FACET",
+        "active": true,
+        "facet": {
+          "type": "facet",
+          "column": "ACCOUNTING_PERIOD",
+          "columnType": "NUMERICAL",
+          "currentMode": "ALPHANUM",
+          "sort": "count",
+          "selectedValues": {
+            "202602": true
+          }
+        },
+        "alphanumFilter": {
+          "type": "alphanum",
+          "column": "ACCOUNTING_PERIOD",
+          "selectedValues": [],
+          "params": {
+            "mode": "full_string",
+            "normalization": "exact"
+          }
+        },
+        "validityFilter": {
+          "type": "validity",
+          "column": "ACCOUNTING_PERIOD",
+          "params": {
+            "type": "LongMeaning",
+            "ok": true,
+            "nok": true,
+            "empty": true
+          }
+        }
+      }
+    ],
+    "previewMode": "ALL_ROWS"
+  },
+  "charts": [],
+  "interactiveSearch": {
+    "savedQueries": []
+  },
+  "customMeasures": [],
+  "reusableDimensions": [],
+  "hierarchies": []
+}
