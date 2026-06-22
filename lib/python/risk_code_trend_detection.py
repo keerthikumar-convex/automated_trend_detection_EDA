@@ -1461,8 +1461,6 @@ def _render_detection_summary(detection_df, thresholds):
     st.markdown("**Combined detection table**")
 
     table_df = detection_df.copy()
-    rows_to_show = min(max(int(thresholds.get("top_n_alerts", 10)), 1), 10)
-    table_df = table_df.head(rows_to_show)
 
     display_columns = [
         "Category",
@@ -1485,7 +1483,9 @@ def _render_detection_summary(detection_df, thresholds):
         st.info("No detection rows match the visible category filter.")
         return
 
-    st.caption(f"Showing the top {len(table_df):,} rows; table is capped at 10 rows.")
+    st.caption(
+        f"Showing 10 visible rows at a time; scroll to review all {len(table_df):,} rows."
+    )
     display_df = table_df[display_columns].rename(
         columns={"Latest weighted GWP detail": "Latest weighted GWP"}
     )
@@ -2532,7 +2532,8 @@ def _apply_trend_page_style():
         .detection-table-scroll {
             width: 100%;
             overflow-x: auto;
-            overflow-y: hidden;
+            overflow-y: auto;
+            max-height: 445px;
             border: 1px solid #cfd8e3;
             border-radius: 8px;
             background: #ffffff;
@@ -2557,6 +2558,9 @@ def _apply_trend_page_style():
             background: #ffffff;
             color: #111827;
             font-weight: 800;
+            position: sticky;
+            top: 0;
+            z-index: 2;
         }
         .detection-detail-table tbody tr:nth-child(even) td {
             background-color: #fbfdff;
