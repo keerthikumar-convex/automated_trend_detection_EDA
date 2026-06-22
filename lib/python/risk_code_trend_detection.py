@@ -1536,33 +1536,42 @@ def _render_detection_summary(
 
 
 def _render_detection_html_table(display_df):
-    styled_df = (
-        display_df.style.apply(
-            lambda column: [_category_table_cell_style(value) for value in column],
-            subset=["Category"],
-        )
-        .apply(
-            lambda column: [_severity_table_cell_style(value) for value in column],
-            subset=["Severity"],
-        )
+    headers = "".join(
+        f"<th>{html.escape(str(column))}</th>" for column in display_df.columns
     )
-    st.dataframe(
-        styled_df,
-        hide_index=True,
-        use_container_width=True,
-        height=_detection_table_height(display_df),
-        column_config={
-            "Category": st.column_config.TextColumn("Category", width="medium"),
-            "Risk code": st.column_config.TextColumn("Risk code", width="small"),
-            "Trigger ULR type": st.column_config.TextColumn("Trigger ULR type", width="medium"),
-            "Computed reason": st.column_config.TextColumn("Computed reason", width="large"),
-        },
+    body_rows = []
+    for _, row in display_df.iterrows():
+        cells = []
+        for column in display_df.columns:
+            value = "" if pd.isna(row[column]) else str(row[column])
+            classes = []
+            style = ""
+            if column == "Category":
+                style = _category_table_cell_style(value)
+                classes.append("category-cell")
+            elif column == "Severity":
+                style = _severity_table_cell_style(value)
+                classes.append("severity-cell")
+            elif column == "Computed reason":
+                classes.append("reason-cell")
+            class_attr = f" class='{' '.join(classes)}'" if classes else ""
+            style_attr = f" style='{style}'" if style else ""
+            cells.append(
+                f"<td{class_attr}{style_attr}>{html.escape(value)}</td>"
+            )
+        body_rows.append("<tr>" + "".join(cells) + "</tr>")
+
+    st.markdown(
+        """
+        <div class="detection-table-scroll">
+            <table class="detection-detail-table">
+                <thead><tr>{headers}</tr></thead>
+                <tbody>{rows}</tbody>
+            </table>
+        </div>
+        """.format(headers=headers, rows="".join(body_rows)),
+        unsafe_allow_html=True,
     )
-
-
-def _detection_table_height(display_df):
-    visible_rows = min(max(len(display_df), 2), 10)
-    return 38 + visible_rows * 35
 
 
 def _category_table_cell_style(category):
@@ -2670,6 +2679,54 @@ def _apply_trend_page_style():
             border: 1px solid #dfe5ee;
             border-radius: 8px;
             overflow: hidden;
+        }
+        .detection-table-scroll {
+            width: 100%;
+            overflow-x: auto;
+            overflow-y: auto;
+            max-height: 445px;
+            border: 1px solid #cfd8e3;
+            border-radius: 8px;
+            background: #ffffff;
+        }
+        .detection-detail-table {
+            border-collapse: collapse;
+            min-width: 2100px;
+            width: max-content;
+            background: #ffffff;
+            color: #111827;
+            font-size: 13px;
+        }
+        .detection-detail-table th,
+        .detection-detail-table td {
+            border: 1px solid #d7dee8;
+            padding: 8px 10px;
+            text-align: left;
+            vertical-align: top;
+            white-space: nowrap;
+        }
+        .detection-detail-table th {
+            background: #ffffff;
+            color: #111827;
+            font-weight: 800;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+        .detection-detail-table tbody tr:nth-child(even) td {
+            background-color: #fbfdff;
+        }
+        .detection-detail-table tbody tr:hover td {
+            background-color: #f8fafc;
+        }
+        .detection-detail-table td.category-cell,
+        .detection-detail-table td.severity-cell {
+            position: relative;
+        }
+        .detection-detail-table td.reason-cell {
+            min-width: 760px;
+            max-width: none;
+            white-space: nowrap;
         }
         </style>
         """,
