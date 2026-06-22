@@ -1541,8 +1541,26 @@ def _render_detection_html_table(display_df):
             **{
                 "background-color": "#ffffff",
                 "color": "#111827",
-                "border-color": "#d7dee8",
+                "border": "1px solid #000000",
             }
+        )
+        .set_table_styles(
+            [
+                {
+                    "selector": "th",
+                    "props": [
+                        ("background-color", "#ffffff"),
+                        ("color", "#111827"),
+                        ("border", "1px solid #000000"),
+                    ],
+                },
+                {
+                    "selector": "td",
+                    "props": [
+                        ("border", "1px solid #000000"),
+                    ],
+                },
+            ]
         )
         .apply(
             lambda column: [_category_table_cell_style(value) for value in column],
@@ -2674,9 +2692,19 @@ def _apply_trend_page_style():
             overflow-wrap: anywhere;
         }
         div[data-testid="stDataFrame"] {
-            border: 1px solid #dfe5ee;
+            border: 1px solid #000000;
             border-radius: 8px;
             overflow: hidden;
+        }
+        div[data-testid="stDataFrame"] [role="columnheader"],
+        div[data-testid="stDataFrame"] [data-testid="stDataFrameResizableHeader"] {
+            background-color: #ffffff !important;
+            color: #111827 !important;
+            border-color: #000000 !important;
+        }
+        div[data-testid="stDataFrame"] [role="gridcell"],
+        div[data-testid="stDataFrame"] [role="row"] {
+            border-color: #000000 !important;
         }
         </style>
         """,
