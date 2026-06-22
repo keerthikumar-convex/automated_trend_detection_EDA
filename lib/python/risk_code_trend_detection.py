@@ -1489,20 +1489,67 @@ def _render_detection_summary(detection_df, thresholds):
     display_df = table_df[display_columns].rename(
         columns={"Latest weighted GWP detail": "Latest weighted GWP"}
     )
-    styled_df = display_df.style.set_properties(
-        **{"background-color": "#ffffff", "color": "#111827"}
-    ).set_table_styles(
-        [
-            {
-                "selector": "th",
-                "props": [
-                    ("background-color", "#ffffff"),
-                    ("color", "#111827"),
-                ],
-            }
-        ]
+    _render_detection_html_table(display_df)
+
+
+def _render_detection_html_table(display_df):
+    headers = "".join(
+        f"<th>{html.escape(str(column))}</th>" for column in display_df.columns
     )
-    st.dataframe(styled_df, hide_index=True, use_container_width=True)
+    body_rows = []
+    for _, row in display_df.iterrows():
+        cells = []
+        for column in display_df.columns:
+            value = "" if pd.isna(row[column]) else str(row[column])
+            classes = []
+            style = ""
+            if column == "Category":
+                style = _category_table_cell_style(value)
+                classes.append("category-cell")
+            elif column == "Severity":
+                style = _severity_table_cell_style(value)
+                classes.append("severity-cell")
+            elif column == "Computed reason":
+                classes.append("reason-cell")
+            class_attr = f" class='{' '.join(classes)}'" if classes else ""
+            style_attr = f" style='{style}'" if style else ""
+            cells.append(
+                f"<td{class_attr}{style_attr}>{html.escape(value)}</td>"
+            )
+        body_rows.append("<tr>" + "".join(cells) + "</tr>")
+
+    st.markdown(
+        """
+        <div class="detection-table-scroll">
+            <table class="detection-detail-table">
+                <thead><tr>{headers}</tr></thead>
+                <tbody>{rows}</tbody>
+            </table>
+        </div>
+        """.format(headers=headers, rows="".join(body_rows)),
+        unsafe_allow_html=True,
+    )
+
+
+def _category_table_cell_style(category):
+    styles = {
+        "Priority Review": "background:#fee2e2;color:#7f1d1d;font-weight:700;",
+        "Positive Discipline": "background:#dcfce7;color:#14532d;font-weight:700;",
+        "Controlled Growth": "background:#dbeafe;color:#1e3a8a;font-weight:700;",
+        "Stable Material Performer": "background:#f3e8ff;color:#581c87;font-weight:700;",
+        "High-quality Growth": "background:#dcfce7;color:#14532d;font-weight:700;",
+        "Watch Only": "background:#fef3c7;color:#78350f;font-weight:700;",
+    }
+    return styles.get(category, "background:#f1f5f9;color:#111827;font-weight:700;")
+
+
+def _severity_table_cell_style(severity):
+    styles = {
+        "High": "background:#dc2626;color:#ffffff;font-weight:700;text-align:center;",
+        "Medium": "background:#f59e0b;color:#111827;font-weight:700;text-align:center;",
+        "Low": "background:#d1fae5;color:#065f46;font-weight:700;text-align:center;",
+    }
+    return styles.get(severity, "background:#f8fafc;color:#334155;text-align:center;")
 
 
 def _render_headline_detection_cards(detection_df, thresholds):
@@ -2481,6 +2528,50 @@ def _apply_trend_page_style():
             border: 1px solid #dfe5ee;
             border-radius: 8px;
             overflow: hidden;
+        }
+        .detection-table-scroll {
+            width: 100%;
+            overflow-x: auto;
+            overflow-y: hidden;
+            border: 1px solid #cfd8e3;
+            border-radius: 8px;
+            background: #ffffff;
+        }
+        .detection-detail-table {
+            border-collapse: collapse;
+            min-width: 2100px;
+            width: max-content;
+            background: #ffffff;
+            color: #111827;
+            font-size: 13px;
+        }
+        .detection-detail-table th,
+        .detection-detail-table td {
+            border: 1px solid #d7dee8;
+            padding: 8px 10px;
+            text-align: left;
+            vertical-align: top;
+            white-space: nowrap;
+        }
+        .detection-detail-table th {
+            background: #ffffff;
+            color: #111827;
+            font-weight: 800;
+        }
+        .detection-detail-table tbody tr:nth-child(even) td {
+            background-color: #fbfdff;
+        }
+        .detection-detail-table tbody tr:hover td {
+            background-color: #f8fafc;
+        }
+        .detection-detail-table td.category-cell,
+        .detection-detail-table td.severity-cell {
+            position: relative;
+        }
+        .detection-detail-table td.reason-cell {
+            min-width: 760px;
+            max-width: none;
+            white-space: nowrap;
         }
         </style>
         """,
