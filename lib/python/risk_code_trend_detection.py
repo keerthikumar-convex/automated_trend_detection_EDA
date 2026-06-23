@@ -2110,12 +2110,18 @@ def _render_detection_summary(
         return
 
     st.caption(
-        f"Showing 10 visible rows at a time; scroll to review all {len(table_df):,} rows."
+        f"Showing 10 visible rows at a time; use the visible scrollbars to review all {len(table_df):,} rows and columns."
     )
     display_df = table_df[display_columns].rename(
         columns={"Latest weighted GWP detail": "Latest weighted GWP"}
     )
-    _render_detection_html_table(display_df)
+    with st.container():
+        st.markdown(
+            '<div class="trend-detection-table-shell">',
+            unsafe_allow_html=True,
+        )
+        _render_detection_html_table(display_df)
+        st.markdown("</div>", unsafe_allow_html=True)
 
 
 def _render_detection_html_table(display_df):
@@ -2124,7 +2130,9 @@ def _render_detection_html_table(display_df):
             **{
                 "background-color": "#ffffff",
                 "color": "#111827",
-                "border": "1px solid #000000",
+                "border": "1px solid #cbd5e1",
+                "padding": "5px 7px",
+                "white-space": "nowrap",
             }
         )
         .set_table_styles(
@@ -2132,15 +2140,19 @@ def _render_detection_html_table(display_df):
                 {
                     "selector": "th",
                     "props": [
-                        ("background-color", "#ffffff"),
-                        ("color", "#111827"),
-                        ("border", "1px solid #000000"),
+                        ("background-color", "#1f2430"),
+                        ("color", "#ffffff"),
+                        ("border", "1px solid #64748b"),
+                        ("padding", "6px 7px"),
+                        ("white-space", "nowrap"),
                     ],
                 },
                 {
                     "selector": "td",
                     "props": [
-                        ("border", "1px solid #000000"),
+                        ("border", "1px solid #d6dee8"),
+                        ("padding", "5px 7px"),
+                        ("white-space", "nowrap"),
                     ],
                 },
             ]
@@ -2153,31 +2165,62 @@ def _render_detection_html_table(display_df):
             lambda column: [_severity_table_cell_style(value) for value in column],
             subset=["Severity"],
         )
+        .apply(
+            lambda column: [_points_table_cell_style(value) for value in column],
+            subset=[
+                "ULR movement",
+                "Share movement inside segment",
+                "GWP change",
+            ],
+        )
     )
     st.dataframe(
         styled_df,
         hide_index=True,
         use_container_width=True,
         height=_detection_table_height(display_df),
-        column_config={
-            "Category": st.column_config.TextColumn("Category", width="medium"),
-            "Risk code": st.column_config.TextColumn("Risk code", width="small"),
-            "Reserving segment split": st.column_config.TextColumn(
-                "Reserving segment split", width="large"
-            ),
-            "Trigger ULR type": st.column_config.TextColumn(
-                "Trigger ULR type", width="medium"
-            ),
-            "Computed reason": st.column_config.TextColumn(
-                "Computed reason", width="large"
-            ),
-        },
+        column_config=_detection_table_column_config(),
     )
 
 
 def _detection_table_height(display_df):
     visible_rows = min(max(len(display_df), 2), 10)
-    return 38 + visible_rows * 35
+    return 44 + visible_rows * 31
+
+
+def _detection_table_column_config():
+    return {
+        "Category": st.column_config.TextColumn("Category", width=115),
+        "Risk code": st.column_config.TextColumn("Risk code", width=70),
+        "Reserving segment split": st.column_config.TextColumn(
+            "Reserving segment split", width=190
+        ),
+        "Trigger ULR type": st.column_config.TextColumn("Trigger ULR type", width=145),
+        "Baseline ULR": st.column_config.TextColumn("Baseline ULR", width=86),
+        "Latest ULR": st.column_config.TextColumn("Latest ULR", width=78),
+        "ULR movement": st.column_config.TextColumn("ULR movement", width=96),
+        "Baseline share inside segment": st.column_config.TextColumn(
+            "Baseline share inside segment", width=165
+        ),
+        "Current share inside segment": st.column_config.TextColumn(
+            "Current share inside segment", width=165
+        ),
+        "Share movement inside segment": st.column_config.TextColumn(
+            "Share movement inside segment", width=180
+        ),
+        "Latest portfolio share": st.column_config.TextColumn(
+            "Latest portfolio share", width=135
+        ),
+        "Baseline weighted GWP": st.column_config.TextColumn(
+            "Baseline weighted GWP", width=135
+        ),
+        "Latest weighted GWP": st.column_config.TextColumn(
+            "Latest weighted GWP", width=125
+        ),
+        "GWP change": st.column_config.TextColumn("GWP change", width=90),
+        "Severity": st.column_config.TextColumn("Severity", width=76),
+        "Computed reason": st.column_config.TextColumn("Computed reason", width=260),
+    }
 
 
 def _category_table_cell_style(category):
@@ -2198,6 +2241,43 @@ def _severity_table_cell_style(severity):
         "Low": "background-color:#d1fae5;color:#111827;font-weight:700;text-align:center;",
     }
     return styles.get(severity, "background-color:#f8fafc;color:#111827;text-align:center;")
+
+
+def _points_table_cell_style(value):
+    numeric_value = _numeric_value_from_display_text(value)
+    base_style = "font-weight:700;text-align:right;border:1px solid #d6dee8;"
+    if numeric_value is None:
+        return f"{base_style}background-color:#f8fafc;color:#475569;"
+    if numeric_value > 0:
+        return f"{base_style}background-color:#fee2e2;color:#991b1b;"
+    if numeric_value < 0:
+        return f"{base_style}background-color:#dcfce7;color:#166534;"
+    return f"{base_style}background-color:#f1f5f9;color:#334155;"
+
+
+def _numeric_value_from_display_text(value):
+    if value is None or pd.isna(value):
+        return None
+    text_value = str(value).strip()
+    if not text_value or text_value.upper() == "N/A":
+        return None
+    cleaned = (
+        text_value.replace("$", "")
+        .replace(",", "")
+        .replace("pts", "")
+        .replace("%", "")
+        .strip()
+    )
+    multiplier = 1.0
+    if cleaned.lower().endswith("bn"):
+        multiplier = 1_000.0
+        cleaned = cleaned[:-2].strip()
+    elif cleaned.lower().endswith("m"):
+        cleaned = cleaned[:-1].strip()
+    try:
+        return float(cleaned) * multiplier
+    except ValueError:
+        return None
 
 
 def _render_headline_detection_cards(detection_df, thresholds):
@@ -3502,6 +3582,44 @@ def _apply_trend_page_style():
         div[data-testid="stDataFrame"] [role="gridcell"],
         div[data-testid="stDataFrame"] [role="row"] {
             border-color: #000000 !important;
+        }
+        .trend-detection-table-shell div[data-testid="stDataFrame"] {
+            border: 1px solid #111827 !important;
+            border-radius: 6px !important;
+            overflow: hidden !important;
+        }
+        .trend-detection-table-shell div[data-testid="stDataFrame"] [role="grid"] {
+            border-collapse: collapse !important;
+        }
+        .trend-detection-table-shell div[data-testid="stDataFrame"] [role="columnheader"] {
+            background-color: #1f2430 !important;
+            color: #ffffff !important;
+            border-right: 1px solid #64748b !important;
+            border-bottom: 1px solid #111827 !important;
+            font-size: 12px !important;
+            font-weight: 700 !important;
+        }
+        .trend-detection-table-shell div[data-testid="stDataFrame"] [role="gridcell"] {
+            border-right: 1px solid #d6dee8 !important;
+            border-bottom: 1px solid #e2e8f0 !important;
+            font-size: 12px !important;
+            line-height: 1.2 !important;
+        }
+        .trend-detection-table-shell div[data-testid="stDataFrame"] ::-webkit-scrollbar {
+            width: 14px;
+            height: 14px;
+        }
+        .trend-detection-table-shell div[data-testid="stDataFrame"] ::-webkit-scrollbar-track {
+            background: #e5e7eb;
+            border: 1px solid #cbd5e1;
+        }
+        .trend-detection-table-shell div[data-testid="stDataFrame"] ::-webkit-scrollbar-thumb {
+            background: #64748b;
+            border-radius: 8px;
+            border: 2px solid #e5e7eb;
+        }
+        .trend-detection-table-shell div[data-testid="stDataFrame"] ::-webkit-scrollbar-thumb:hover {
+            background: #334155;
         }
         section[data-testid="stSidebar"] input,
         section[data-testid="stSidebar"] textarea,
