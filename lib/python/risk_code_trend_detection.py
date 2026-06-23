@@ -111,7 +111,6 @@ SENSITIVITY_PRESETS = {
         "min_ulr_deterioration_pts": 3.0,
         "min_current_ulr_pct": 50.0,
         "min_segment_share_increase_pts": 0.05,
-        "min_segment_share_reduction_pts": 0.05,
         "min_latest_gwp_m": 10.0,
         "min_latest_segment_share_pct": 0.10,
         "min_latest_portfolio_share_pct": 0.01,
@@ -123,13 +122,11 @@ SENSITIVITY_PRESETS = {
         "material_gwp_increase_threshold": 10_000_000.0,
         "material_gwp_growth_threshold": 0.15,
         "meaningful_share_reduction_abs_threshold": 0.010,
-        "meaningful_share_reduction_relative_threshold": 0.04,
     },
     "Balanced": {
         "min_ulr_deterioration_pts": 5.0,
         "min_current_ulr_pct": 50.0,
         "min_segment_share_increase_pts": 0.10,
-        "min_segment_share_reduction_pts": 0.10,
         "min_latest_gwp_m": 25.0,
         "min_latest_segment_share_pct": 0.25,
         "min_latest_portfolio_share_pct": 0.02,
@@ -141,13 +138,11 @@ SENSITIVITY_PRESETS = {
         "material_gwp_increase_threshold": 20_000_000.0,
         "material_gwp_growth_threshold": 0.20,
         "meaningful_share_reduction_abs_threshold": 0.015,
-        "meaningful_share_reduction_relative_threshold": 0.05,
     },
     "Conservative": {
         "min_ulr_deterioration_pts": 10.0,
         "min_current_ulr_pct": 60.0,
         "min_segment_share_increase_pts": 0.25,
-        "min_segment_share_reduction_pts": 0.25,
         "min_latest_gwp_m": 50.0,
         "min_latest_segment_share_pct": 0.50,
         "min_latest_portfolio_share_pct": 0.05,
@@ -159,7 +154,6 @@ SENSITIVITY_PRESETS = {
         "material_gwp_increase_threshold": 50_000_000.0,
         "material_gwp_growth_threshold": 0.25,
         "meaningful_share_reduction_abs_threshold": 0.020,
-        "meaningful_share_reduction_relative_threshold": 0.075,
     },
 }
 
@@ -176,7 +170,6 @@ CUSTOM_RULE_INPUT_LIMITS = {
     "min_ulr_deterioration_pts": (0.0, 200.0),
     "min_current_ulr_pct": (0.0, 300.0),
     "min_segment_share_increase_pts": (0.0, 100.0),
-    "min_segment_share_reduction_pts": (0.0, 100.0),
     "min_latest_gwp_m": (0.0, 10000.0),
     "min_latest_segment_share_pct": (0.0, 100.0),
     "min_latest_portfolio_share_pct": (0.0, 100.0),
@@ -188,7 +181,6 @@ CUSTOM_RULE_INPUT_LIMITS = {
     "material_gwp_increase_threshold": (0.0, 10000.0),
     "material_gwp_growth_threshold": (0.0, 1000.0),
     "meaningful_share_reduction_abs_threshold": (0.0, 100.0),
-    "meaningful_share_reduction_relative_threshold": (0.0, 1000.0),
 }
 
 CUSTOM_RULE_INPUT_FORMATS = {
@@ -197,7 +189,6 @@ CUSTOM_RULE_INPUT_FORMATS = {
     "material_gwp_increase_threshold": {"display_scale": 1 / 1_000_000.0, "storage_scale": 1_000_000.0},
     "material_gwp_growth_threshold": {"display_scale": 100.0, "storage_scale": 0.01},
     "meaningful_share_reduction_abs_threshold": {"display_scale": 100.0, "storage_scale": 0.01},
-    "meaningful_share_reduction_relative_threshold": {"display_scale": 100.0, "storage_scale": 0.01},
 }
 
 DETECTION_CARD_RULE_GROUPS = {
@@ -221,8 +212,7 @@ DETECTION_CARD_RULE_GROUPS = {
                 ("Current GWP", "current_gwp"),
                 ("GWP increase", "material_gwp_increase"),
                 ("GWP growth", "material_gwp_growth"),
-                ("Share reduction", "share_reduction_not_meaningful"),
-                ("Meaningful reduction definition", "meaningful_share_reduction_definition"),
+                ("Share reduction is not meaningful", "share_reduction_not_meaningful"),
             ),
         ),
         (
@@ -646,7 +636,6 @@ def _trend_result_signature(
         "min_ulr_deterioration_pts",
         "min_current_ulr_pct",
         "min_segment_share_increase_pts",
-        "min_segment_share_reduction_pts",
         "min_latest_gwp_m",
         "min_latest_segment_share_pct",
         "min_latest_portfolio_share_pct",
@@ -658,7 +647,6 @@ def _trend_result_signature(
         "material_gwp_increase_threshold",
         "material_gwp_growth_threshold",
         "meaningful_share_reduction_abs_threshold",
-        "meaningful_share_reduction_relative_threshold",
         "sensitivity_preset",
     )
     threshold_signature = tuple(
@@ -836,7 +824,6 @@ def build_risk_code_trend_detection(
                 else np.nan
             )
         row["SHARE_REDUCTION_ABS"] = _share_reduction_abs(row)
-        row["SHARE_REDUCTION_RELATIVE"] = _share_reduction_relative(row)
         row["MEANINGFUL_SHARE_REDUCTION"] = _meaningful_share_reduction(row, thresholds)
         row["SEVERE_PRIORITY_OVERRIDE"] = _severe_priority_override(row, thresholds)
         row["PRIORITY_TRIGGER_TYPE"] = _priority_trigger_type(row, thresholds)
@@ -2436,7 +2423,6 @@ def _complete_rule_values(values):
     alias_map = {
         "min_latest_ulr_pct": "min_current_ulr_pct",
         "min_share_increase_pts": "min_segment_share_increase_pts",
-        "share_reduction_threshold_pts": "min_segment_share_reduction_pts",
         "min_latest_share_pct": "min_latest_segment_share_pct",
         "stable_share_band_pts": "stable_segment_share_band_pts",
     }
@@ -2491,7 +2477,6 @@ def _visible_rule_values(values):
         "min_ulr_deterioration_pts": completed["min_ulr_deterioration_pts"],
         "min_current_ulr_pct": completed["min_current_ulr_pct"],
         "min_segment_share_increase_pts": completed["min_segment_share_increase_pts"],
-        "min_segment_share_reduction_pts": completed["min_segment_share_reduction_pts"],
         "min_latest_gwp_m": completed["min_latest_gwp_m"],
         "min_latest_segment_share_pct": completed["min_latest_segment_share_pct"],
         "min_latest_portfolio_share_pct": completed["min_latest_portfolio_share_pct"],
@@ -2503,7 +2488,6 @@ def _visible_rule_values(values):
         "material_gwp_increase_threshold": completed["material_gwp_increase_threshold"],
         "material_gwp_growth_threshold": completed["material_gwp_growth_threshold"],
         "meaningful_share_reduction_abs_threshold": completed["meaningful_share_reduction_abs_threshold"],
-        "meaningful_share_reduction_relative_threshold": completed["meaningful_share_reduction_relative_threshold"],
     }
 
 
@@ -2578,12 +2562,6 @@ def _render_custom_rule_form():
                 "Meaningful share reduction, points",
                 unit_help="percentage points",
             )
-            submitted_values["meaningful_share_reduction_relative_threshold"] = _render_custom_text_input(
-                "meaningful_share_reduction_relative_threshold",
-                draft_values,
-                "Meaningful share reduction, relative %",
-                unit_help="%",
-            )
             st.caption("Severe Priority Review override must be false.")
 
         with st.expander("Priority severe override rules", expanded=False):
@@ -2621,12 +2599,6 @@ def _render_custom_rule_form():
                 "Meaningful share reduction, points",
                 "meaningful_share_reduction_abs_threshold",
                 "signed_threshold_pts",
-                draft_values,
-            )
-            _render_shared_custom_rule(
-                "Meaningful share reduction, relative %",
-                "meaningful_share_reduction_relative_threshold",
-                "pct_threshold",
                 draft_values,
             )
 
@@ -2796,7 +2768,6 @@ def _custom_rule_error_label(rule_key):
         "material_gwp_increase_threshold": "Minimum GWP increase for severe override",
         "material_gwp_growth_threshold": "Minimum GWP growth % for severe override",
         "meaningful_share_reduction_abs_threshold": "Meaningful share reduction, points",
-        "meaningful_share_reduction_relative_threshold": "Meaningful share reduction, relative %",
     }
     return labels.get(rule_key, rule_key.replace("_", " "))
 
@@ -2846,9 +2817,8 @@ def _render_rule_summary(title, values):
         st.markdown("**Share inside segment rules**")
         st.caption(
             f"Share increase inside segment >= +{values['min_segment_share_increase_pts']:.2f} pts; "
-            "meaningful share reduction >= "
-            f"{values['meaningful_share_reduction_abs_threshold'] * 100.0:.2f} pts or "
-            f"{values['meaningful_share_reduction_relative_threshold'] * 100.0:.1f}% relative; "
+            "meaningful share reduction inside segment >= "
+            f"{values['meaningful_share_reduction_abs_threshold'] * 100.0:.2f} pts; "
             f"stable segment share movement band within +/-{values['stable_segment_share_band_pts']:.2f} pts"
         )
         st.markdown("**Materiality rules**")
@@ -2874,7 +2844,6 @@ def _thresholds_from_rule_values(values, sensitivity):
     min_ulr_deterioration_pts = float(values["min_ulr_deterioration_pts"])
     min_current_ulr_pct = float(values["min_current_ulr_pct"])
     min_segment_share_increase_pts = float(values["min_segment_share_increase_pts"])
-    min_segment_share_reduction_pts = float(values["min_segment_share_reduction_pts"])
     min_latest_gwp_m = float(values["min_latest_gwp_m"])
     min_latest_segment_share_pct = float(values["min_latest_segment_share_pct"])
     min_latest_portfolio_share_pct = float(values["min_latest_portfolio_share_pct"])
@@ -2888,9 +2857,6 @@ def _thresholds_from_rule_values(values, sensitivity):
     meaningful_share_reduction_abs_threshold = float(
         values["meaningful_share_reduction_abs_threshold"]
     )
-    meaningful_share_reduction_relative_threshold = float(
-        values["meaningful_share_reduction_relative_threshold"]
-    )
 
     return {
         "min_ulr_deterioration_pts": min_ulr_deterioration_pts,
@@ -2899,8 +2865,6 @@ def _thresholds_from_rule_values(values, sensitivity):
         "min_current_ulr": min_current_ulr_pct / 100.0,
         "min_segment_share_increase_pts": min_segment_share_increase_pts,
         "min_segment_share_increase": min_segment_share_increase_pts / 100.0,
-        "min_segment_share_reduction_pts": min_segment_share_reduction_pts,
-        "min_segment_share_reduction": min_segment_share_reduction_pts / 100.0,
         "min_latest_gwp": min_latest_gwp_m * 1_000_000,
         "min_latest_segment_share_pct": min_latest_segment_share_pct,
         "min_latest_segment_share": min_latest_segment_share_pct / 100.0,
@@ -2921,12 +2885,8 @@ def _thresholds_from_rule_values(values, sensitivity):
         "material_gwp_growth_threshold_pct": material_gwp_growth_threshold * 100.0,
         "meaningful_share_reduction_abs_threshold": meaningful_share_reduction_abs_threshold,
         "meaningful_share_reduction_abs_threshold_pts": meaningful_share_reduction_abs_threshold * 100.0,
-        "meaningful_share_reduction_relative_threshold": meaningful_share_reduction_relative_threshold,
-        "meaningful_share_reduction_relative_threshold_pct": meaningful_share_reduction_relative_threshold * 100.0,
         "min_share_increase_pts": min_segment_share_increase_pts,
         "min_share_increase": min_segment_share_increase_pts / 100.0,
-        "share_reduction_threshold_pts": min_segment_share_reduction_pts,
-        "share_reduction_threshold": min_segment_share_reduction_pts / 100.0,
         "min_latest_share_pct": min_latest_segment_share_pct,
         "min_latest_share": min_latest_segment_share_pct / 100.0,
         "stable_share_band_pts": stable_segment_share_band_pts,
@@ -3514,10 +3474,12 @@ def _detection_card_rule_values(thresholds):
         "material_gwp_growth": (
             f">= +{thresholds['material_gwp_growth_threshold_pct']:.1f}%"
         ),
-        "share_reduction_not_meaningful": "not meaningful",
+        "share_reduction_not_meaningful": (
+            "share reduction inside segment "
+            f"< {thresholds['meaningful_share_reduction_abs_threshold_pts']:.2f} pts"
+        ),
         "meaningful_share_reduction_definition": (
-            f">= {thresholds['meaningful_share_reduction_abs_threshold_pts']:.2f} pts "
-            f"OR >= {thresholds['meaningful_share_reduction_relative_threshold_pct']:.1f}% relative"
+            f">= {thresholds['meaningful_share_reduction_abs_threshold_pts']:.2f} pts"
         ),
         "severe_override_false": "false",
         "method": thresholds.get("detection_method", "Selected ULR method"),
@@ -3828,8 +3790,7 @@ def _render_dynamic_insights(
     if positive_discipline_count:
         insights.append(
             f"{positive_discipline_count:,} pockets show Positive Discipline because ULR worsened while segment share reduction was meaningful: "
-            f"at least {thresholds['meaningful_share_reduction_abs_threshold_pts']:.2f} pts or "
-            f"{thresholds['meaningful_share_reduction_relative_threshold_pct']:.1f}% relative."
+            f"at least {thresholds['meaningful_share_reduction_abs_threshold_pts']:.2f} pts."
         )
     st.markdown(_bullet_text(insights[:5]))
 
@@ -4124,32 +4085,17 @@ def _share_reduction_abs(row):
     latest_share = row.get("LATEST_SEGMENT_SHARE", row.get("LATEST_SHARE"))
     if pd.isna(baseline_share) or pd.isna(latest_share):
         return np.nan
-    return max(float(baseline_share) - float(latest_share), 0.0)
-
-
-def _share_reduction_relative(row):
-    baseline_share = row.get("BASELINE_SEGMENT_SHARE", row.get("BASELINE_SHARE"))
-    reduction_abs = row.get("SHARE_REDUCTION_ABS")
-    if pd.isna(baseline_share) or float(baseline_share) <= 0 or pd.isna(reduction_abs):
-        return np.nan
-    return float(reduction_abs) / float(baseline_share)
+    return float(baseline_share) - float(latest_share)
 
 
 def _meaningful_share_reduction(row, thresholds):
     reduction_abs = row.get("SHARE_REDUCTION_ABS")
-    reduction_relative = row.get("SHARE_REDUCTION_RELATIVE")
-    if pd.isna(reduction_abs) or float(reduction_abs) <= 0:
+    if pd.isna(reduction_abs):
         return False
-    absolute_meaningful = (
+    return bool(
         float(reduction_abs)
         >= thresholds["meaningful_share_reduction_abs_threshold"]
     )
-    relative_meaningful = (
-        pd.notna(reduction_relative)
-        and float(reduction_relative)
-        >= thresholds["meaningful_share_reduction_relative_threshold"]
-    )
-    return bool(absolute_meaningful or relative_meaningful)
 
 
 def _severe_priority_override(row, thresholds):
