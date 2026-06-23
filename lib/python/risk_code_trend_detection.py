@@ -1819,13 +1819,11 @@ def _render_detection_summary(
 ):
     if detection_df.empty:
         _render_headline_detection_cards(detection_df, thresholds)
-        _render_active_detection_rules(thresholds)
         st.markdown("**Combined detection table**")
         st.info("No segment/risk-code pocket movements met the selected detection thresholds.")
         return
 
     _render_headline_detection_cards(detection_df, thresholds)
-    _render_active_detection_rules(thresholds)
     st.markdown("**Combined detection table**")
 
     table_df = detection_df.copy()
@@ -2049,109 +2047,6 @@ def _rule_block_html(grouped_rules):
                 "</div>"
             )
     return "".join(rows)
-
-
-def _render_active_detection_rules(thresholds):
-    category_order = (
-        "Priority Review",
-        "Positive Discipline",
-        "Controlled Growth",
-        "Stable Material Performer",
-    )
-    rule_values = _detection_card_rule_values(thresholds)
-    category_cards = []
-    for category in category_order:
-        grouped_rules = []
-        for group_label, rules in DETECTION_CARD_RULE_GROUPS.get(category, ()):
-            visible_rules = [
-                (label, rule_values.get(rule_key))
-                for label, rule_key in rules
-                if rule_values.get(rule_key) not in (None, "")
-            ]
-            if visible_rules:
-                grouped_rules.append((group_label, visible_rules))
-        category_cards.append(
-            "<div class='trend-rules-card'>"
-            f"<div class='trend-rules-card-title'>{html.escape(category)} rules</div>"
-            f"{_compact_rule_block_html(grouped_rules)}"
-            "</div>"
-        )
-
-    st.markdown(
-        "<section class='trend-active-rules'>"
-        "<div class='trend-section-heading'>Active detection rules</div>"
-        "<div class='trend-section-note'>Counts are calculated on reserving-segment + risk-code pockets using the active rules below.</div>"
-        "<div class='trend-rules-grid'>"
-        + "".join(category_cards)
-        + "</div>"
-        "<div class='trend-rules-omission-note'>Rules not shown in a category box are not used by that category. Portfolio share is only used for Priority Review; share reduction is only used for Positive Discipline; stable movement bands are only used for Stable Material Performer.</div>"
-        + _active_preset_values_html(thresholds)
-        + "</section>",
-        unsafe_allow_html=True,
-    )
-
-
-def _compact_rule_block_html(grouped_rules):
-    rows = []
-    for group_label, rules in grouped_rules:
-        rows.append(
-            "<div class='trend-rule-group'>"
-            f"{html.escape(str(group_label))}"
-            "</div>"
-        )
-        for label, value in rules:
-            rows.append(
-                "<div class='trend-rule-row'>"
-                f"<span>{html.escape(str(label))}</span>"
-                f"<strong>{html.escape(str(value))}</strong>"
-                "</div>"
-            )
-    return "".join(rows)
-
-
-def _active_preset_values_html(thresholds):
-    preset = thresholds.get("sensitivity_preset", "Custom")
-    preset_rows = (
-        ("Minimum ULR deterioration", f"+{thresholds['min_ulr_deterioration_pts']:.1f} pts"),
-        ("Minimum current ULR", f"{thresholds['min_current_ulr_pct']:.1f}%"),
-        (
-            "Minimum segment share increase",
-            f"+{thresholds['min_segment_share_increase_pts']:.2f} pts",
-        ),
-        (
-            "Minimum segment share reduction",
-            f"-{thresholds['min_segment_share_reduction_pts']:.2f} pts",
-        ),
-        ("Minimum current GWP", format_currency(thresholds["min_latest_gwp"])),
-        (
-            "Minimum current share inside segment",
-            f"{thresholds['min_latest_segment_share_pct']:.2f}%",
-        ),
-        (
-            "Minimum current share of total portfolio",
-            f"{thresholds['min_latest_portfolio_share_pct']:.2f}%",
-        ),
-        ("Controlled ULR threshold", f"{thresholds['controlled_ulr_pct']:.1f}%"),
-        ("Stable ULR movement band", f"+/-{thresholds['stable_ulr_band_pts']:.1f} pts"),
-        (
-            "Stable segment share movement band",
-            f"+/-{thresholds['stable_segment_share_band_pts']:.2f} pts",
-        ),
-    )
-    rows_html = "".join(
-        "<div class='trend-preset-row'>"
-        f"<span>{html.escape(label)}</span>"
-        f"<strong>{html.escape(value)}</strong>"
-        "</div>"
-        for label, value in preset_rows
-    )
-    return (
-        "<div class='trend-preset-card'>"
-        "<div class='trend-preset-title'>Active preset values</div>"
-        f"<div class='trend-preset-name'>Preset: <strong>{html.escape(str(preset))}</strong></div>"
-        f"<div class='trend-preset-grid'>{rows_html}</div>"
-        "</div>"
-    )
 
 
 def _render_selected_risk_code_evidence(
@@ -3334,87 +3229,6 @@ def _apply_trend_page_style():
             font-weight: 700;
             text-align: right;
             overflow-wrap: anywhere;
-        }
-        .trend-active-rules {
-            margin: -4px 0 22px;
-        }
-        .trend-section-heading {
-            color: #142033;
-            font-size: 16px;
-            font-weight: 800;
-            margin: 2px 0 4px;
-        }
-        .trend-section-note,
-        .trend-rules-omission-note {
-            color: #64748b;
-            font-size: 12px;
-            line-height: 1.35;
-        }
-        .trend-section-note {
-            margin-bottom: 10px;
-        }
-        .trend-rules-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-            gap: 12px;
-            margin: 8px 0 10px;
-        }
-        .trend-rules-card,
-        .trend-preset-card {
-            background: #ffffff;
-            border: 1px solid #dfe5ee;
-            border-radius: 8px;
-            box-shadow: 0 1px 2px rgba(20,32,51,0.04);
-        }
-        .trend-rules-card {
-            padding: 12px 14px;
-        }
-        .trend-rules-card-title,
-        .trend-preset-title {
-            color: #142033;
-            font-size: 13px;
-            font-weight: 800;
-            margin-bottom: 8px;
-        }
-        .trend-rules-omission-note {
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            padding: 8px 10px;
-            margin: 10px 0 12px;
-        }
-        .trend-preset-card {
-            padding: 12px 14px 14px;
-        }
-        .trend-preset-name {
-            color: #475569;
-            font-size: 12px;
-            margin-bottom: 8px;
-        }
-        .trend-preset-name strong {
-            color: #111827;
-        }
-        .trend-preset-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 0 18px;
-        }
-        .trend-preset-row {
-            display: flex;
-            justify-content: space-between;
-            gap: 10px;
-            align-items: baseline;
-            border-top: 1px solid #eef2f7;
-            padding: 5px 0;
-        }
-        .trend-preset-row span {
-            color: #64748b;
-        }
-        .trend-preset-row strong {
-            color: #111827;
-            font-weight: 700;
-            text-align: right;
-            white-space: nowrap;
         }
         div[data-testid="stDataFrame"] {
             border: 1px solid #000000;
