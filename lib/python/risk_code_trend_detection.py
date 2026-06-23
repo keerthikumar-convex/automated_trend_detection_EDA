@@ -374,14 +374,7 @@ def render_risk_code_trend_detection_page():
     thresholds["selected_ulr_labels"] = [
         ULR_LABELS.get(col, col) for col in selected_ulr_columns
     ]
-    category_filter = st.sidebar.multiselect(
-        "Detection category filter",
-        options=CATEGORY_ORDER,
-        default=[CATEGORY_PRIORITY_REVIEW],
-        key="risk_code_trend_category_filter",
-    )
-    if not category_filter:
-        category_filter = CATEGORY_ORDER
+    category_filter = [CATEGORY_PRIORITY_REVIEW]
 
     active_risk_codes = (
         selected_risk_codes if selected_risk_codes else risk_code_options
@@ -1262,12 +1255,6 @@ def _render_threshold_controls():
         rule_values = _rule_values_from_preset(sensitivity)
         _render_rule_summary("Preset rules", rule_values)
 
-    include_positive_performers = st.sidebar.checkbox(
-        "Include positive performers",
-        value=True,
-        key="risk_code_trend_include_positive_performers",
-    )
-
     with st.sidebar.expander("Detection display options", expanded=False):
         positive_category_filter = st.multiselect(
             "Positive category filter",
@@ -1292,7 +1279,7 @@ def _render_threshold_controls():
     thresholds = _thresholds_from_rule_values(rule_values, sensitivity)
     thresholds.update(
         {
-            "include_positive_performers": bool(include_positive_performers),
+            "include_positive_performers": True,
             "positive_category_filter": positive_category_filter,
             "top_n_alerts": int(top_n_alerts),
         }
