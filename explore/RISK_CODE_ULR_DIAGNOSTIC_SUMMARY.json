@@ -70,7 +70,7 @@
     },
     "sorting": [
       {
-        "column": "NE_ULR_WEIGHTED",
+        "column": "GE_ULR_WEIGHTED",
         "ascending": true
       }
     ],
