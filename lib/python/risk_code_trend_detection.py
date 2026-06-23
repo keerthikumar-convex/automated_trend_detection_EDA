@@ -540,19 +540,6 @@ def render_risk_code_trend_detection_page():
         else:
             st.info("No ULR diagnostic bubble chart is available for the selected filters.")
 
-    st.subheader("6. Weighted GWP Ranking Context")
-    context_fig = plot_risk_code_weighted_gwp_context(
-        filtered_scope_df,
-        trend_df,
-        selected_period,
-        selected_ulr_columns,
-        top_n=min(max(top_n_alerts, 5), 15),
-    )
-    if context_fig is not None:
-        st.plotly_chart(context_fig, use_container_width=True)
-    else:
-        st.info("No weighted GWP ranking context is available for the selected filters.")
-
 
 @st.cache_data(show_spinner=False, ttl=600)
 def _load_trend_risk_source(include_unmapped):
