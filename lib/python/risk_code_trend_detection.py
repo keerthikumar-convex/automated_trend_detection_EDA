@@ -499,7 +499,30 @@ def render_risk_code_trend_detection_page():
         else:
             st.info("No categorized risk-code trends match the current category filter.")
 
-    st.subheader("4. Risk Code ULR Diagnostic Bubble Chart")
+    st.subheader("4. Why this risk-code pocket was flagged")
+    st.caption(
+        "Select a classified risk-code pocket to see how ULR, segment share, and GWP moved from the lookback period to the selected period."
+    )
+    selected_evidence_pocket = _render_selected_risk_code_evidence(
+        scope_period_df,
+        trend_df,
+        detection_results_df,
+        selected_ulr_columns,
+        selected_period,
+        lookback_start_period,
+        thresholds,
+    )
+    selected_risk_code = (
+        selected_evidence_pocket["risk_code"] if selected_evidence_pocket else None
+    )
+    selected_evidence_segment = (
+        selected_evidence_pocket["reserving_segment"]
+        if selected_evidence_pocket
+        else selected_reserving_segment
+    )
+    drilldown_reserving_segment = selected_reserving_segment or selected_evidence_segment
+
+    st.subheader("5. Risk Code ULR Diagnostic Bubble Chart")
     st.caption(
         "This chart shows the selected classified segment/risk-code pockets by weighted ULR and weighted GWP over time. Use the category selector to focus on Priority Review, Positive Discipline, Controlled Growth, Stable Material Performer, or Other."
     )
@@ -525,29 +548,6 @@ def render_risk_code_trend_detection_page():
             st.plotly_chart(bubble_fig, use_container_width=True)
         else:
             st.info("No ULR diagnostic bubble chart is available for the selected filters.")
-
-    st.subheader("5. Why this risk-code pocket was flagged")
-    st.caption(
-        "Select a classified risk-code pocket to see how ULR, segment share, and GWP moved from the lookback period to the selected period."
-    )
-    selected_evidence_pocket = _render_selected_risk_code_evidence(
-        scope_period_df,
-        trend_df,
-        detection_results_df,
-        selected_ulr_columns,
-        selected_period,
-        lookback_start_period,
-        thresholds,
-    )
-    selected_risk_code = (
-        selected_evidence_pocket["risk_code"] if selected_evidence_pocket else None
-    )
-    selected_evidence_segment = (
-        selected_evidence_pocket["reserving_segment"]
-        if selected_evidence_pocket
-        else selected_reserving_segment
-    )
-    drilldown_reserving_segment = selected_reserving_segment or selected_evidence_segment
 
     st.subheader("6. Broker and Reserving Segment Drilldown")
     _render_drilldown_section(
@@ -1681,20 +1681,20 @@ def plot_risk_code_ulr_diagnostic_bubble(
         for period, period_row in zip(period_values, periods)
     ]
 
-    height = min(max(680, rows * (300 + 24 * len(y_order)) + 170), 1450)
+    height = min(max(780, rows * (340 + 28 * len(y_order)) + 150), 1650)
     fig.update_layout(
         template="plotly_white",
         height=height,
-        margin=dict(l=240, r=135, t=100, b=150),
+        margin=dict(l=245, r=120, t=105, b=125),
         paper_bgcolor="white",
         plot_bgcolor="#fbfcfe",
-        font=dict(size=13, color="#111827"),
+        font=dict(size=14, color="#111827"),
         title=dict(
             text=(
                 f"Top {len(top_key_df)} {selected_category} segment/risk-code pockets "
                 "by weighted ULR over time"
             ),
-            font=dict(size=18, color="#111827"),
+            font=dict(size=20, color="#111827"),
             x=0,
             xanchor="left",
         ),
@@ -1705,9 +1705,9 @@ def plot_risk_code_ulr_diagnostic_bubble(
             colorbar=dict(
                 title=dict(
                     text="Weighted GWP ($bn)",
-                    font=dict(size=13, color="#111827"),
+                    font=dict(size=14, color="#111827"),
                 ),
-                tickfont=dict(size=12, color="#111827"),
+                tickfont=dict(size=13, color="#111827"),
             ),
         ),
         updatemenus=[
@@ -1715,14 +1715,14 @@ def plot_risk_code_ulr_diagnostic_bubble(
                 "type": "buttons",
                 "direction": "left",
                 "showactive": False,
-                "x": 0.0,
-                "y": -0.14,
+                "x": 0.31,
+                "y": -0.105,
                 "xanchor": "left",
                 "yanchor": "top",
                 "bgcolor": "white",
                 "bordercolor": "#94a3b8",
                 "borderwidth": 1,
-                "font": {"size": 12, "color": "#111827"},
+                "font": {"size": 13, "color": "#111827"},
                 "buttons": [
                     {
                         "label": "Play",
@@ -1754,9 +1754,9 @@ def plot_risk_code_ulr_diagnostic_bubble(
         sliders=[
             {
                 "active": active_period_index,
-                "x": 0.13,
-                "y": -0.14,
-                "len": 0.84,
+                "x": 0.405,
+                "y": -0.105,
+                "len": 0.43,
                 "bgcolor": "white",
                 "activebgcolor": "#dbeafe",
                 "bordercolor": "#94a3b8",
@@ -1765,10 +1765,10 @@ def plot_risk_code_ulr_diagnostic_bubble(
                 "ticklen": 7,
                 "currentvalue": {
                     "prefix": "Accounting Period: ",
-                    "font": {"size": 15, "color": "#111827"},
+                    "font": {"size": 16, "color": "#111827"},
                 },
-                "font": {"size": 11, "color": "#111827"},
-                "pad": {"t": 68, "b": 8},
+                "font": {"size": 12, "color": "#111827"},
+                "pad": {"t": 48, "b": 6},
                 "steps": slider_steps,
             }
         ],
@@ -1784,8 +1784,8 @@ def plot_risk_code_ulr_diagnostic_bubble(
                 ticksuffix="%",
                 gridcolor="#e5e7eb",
                 zerolinecolor="#cbd5e1",
-                title_font=dict(size=14, color="#111827"),
-                tickfont=dict(size=12, color="#111827"),
+                title_font=dict(size=15, color="#111827"),
+                tickfont=dict(size=13, color="#111827"),
                 row=row_index,
                 col=col_index,
             )
@@ -1794,8 +1794,8 @@ def plot_risk_code_ulr_diagnostic_bubble(
                 categoryarray=list(reversed(y_order)),
                 gridcolor="#eef2f7",
                 zerolinecolor="#e5e7eb",
-                title_font=dict(size=14, color="#111827"),
-                tickfont=dict(size=12, color="#111827"),
+                title_font=dict(size=15, color="#111827"),
+                tickfont=dict(size=13, color="#111827"),
                 automargin=True,
             )
             if col_index == 1:
@@ -1814,7 +1814,7 @@ def plot_risk_code_ulr_diagnostic_bubble(
                 )
             fig.update_yaxes(**y_axis_updates, row=row_index, col=col_index)
     fig.for_each_annotation(
-        lambda annotation: annotation.update(font=dict(size=13, color="#111827"))
+        lambda annotation: annotation.update(font=dict(size=14, color="#111827"))
     )
     return fig
 
