@@ -490,6 +490,7 @@ def render_risk_code_trend_detection_page():
         thresholds,
         category_filter=category_filter,
         positive_filter=positive_filter,
+        include_other=True,
     )
     _render_detection_summary(
         detection_results_df,
@@ -2965,6 +2966,7 @@ def _combined_detection_results(
     thresholds,
     category_filter=None,
     positive_filter=None,
+    include_other=False,
 ):
     if trend_df.empty:
         return pd.DataFrame()
@@ -2976,6 +2978,8 @@ def _combined_detection_results(
     allowed_categories = set()
     if CATEGORY_PRIORITY_REVIEW in category_filter:
         allowed_categories.add("Priority Review")
+    if include_other:
+        allowed_categories.add("Other")
     positive_category_display = {
         POSITIVE_DISCIPLINE: "Positive Discipline",
         POSITIVE_CONTROLLED_GROWTH: "Controlled Growth",
@@ -3133,6 +3137,17 @@ def _render_detection_summary(
     st.markdown("**Combined detection table**")
 
     table_df = detection_df.copy()
+    include_other_rows = st.checkbox(
+        "Include Other risk-code pockets",
+        value=False,
+        key="risk_code_trend_include_other_detection_table",
+        help=(
+            "Show risk-code pockets that did not fall into Priority Review, "
+            "Positive Discipline, Controlled Growth, or Stable Material Performer."
+        ),
+    )
+    if not include_other_rows and "Category" in table_df.columns:
+        table_df = table_df[table_df["Category"].ne("Other")].copy()
 
     display_columns = [
         "Category",
