@@ -44,6 +44,7 @@ from risk_code import (
 
 ALL_RESERVING_SEGMENTS = "All reserving segments"
 AVERAGE_ULR_COLUMN = "AVERAGE_SELECTED_ULR"
+RESERVING_SEGMENT_DISPLAY_COLUMN = "RESERVING_SEGMENT_DISPLAY"
 
 CATEGORY_PRIORITY_REVIEW = "Priority review"
 CATEGORY_WATCH_ONLY = "Watch only"
@@ -101,6 +102,7 @@ SENSITIVITY_PRESETS = {
     "Sensitive": {
         "min_ulr_deterioration_pts": 3.0,
         "min_share_increase_pts": 0.05,
+        "share_reduction_threshold_pts": 0.05,
         "min_latest_gwp_m": 10.0,
         "min_latest_share_pct": 0.05,
         "min_current_ulr_pct": 0.0,
@@ -112,6 +114,7 @@ SENSITIVITY_PRESETS = {
     "Balanced": {
         "min_ulr_deterioration_pts": 5.0,
         "min_share_increase_pts": 0.10,
+        "share_reduction_threshold_pts": 0.10,
         "min_latest_gwp_m": 25.0,
         "min_latest_share_pct": 0.10,
         "min_current_ulr_pct": 50.0,
@@ -123,6 +126,7 @@ SENSITIVITY_PRESETS = {
     "Conservative": {
         "min_ulr_deterioration_pts": 10.0,
         "min_share_increase_pts": 0.25,
+        "share_reduction_threshold_pts": 0.25,
         "min_latest_gwp_m": 50.0,
         "min_latest_share_pct": 0.25,
         "min_current_ulr_pct": 60.0,
@@ -494,6 +498,9 @@ def build_risk_code_trend_detection(
         latest_share = float(latest["RISK_CODE_SHARE"])
         row = {
             RISK_CODE_COLUMN: risk_code,
+            RESERVING_SEGMENT_DISPLAY_COLUMN: latest.get(
+                RESERVING_SEGMENT_DISPLAY_COLUMN, "N/A"
+            ),
             "BASELINE_PERIOD": baseline[PERIOD_STR_COLUMN],
             "BASELINE_PERIOD_LABEL": baseline[PERIOD_LABEL_COLUMN],
             "LATEST_PERIOD": latest[PERIOD_STR_COLUMN],
@@ -1064,156 +1071,273 @@ def _render_threshold_controls():
         index=1,
         key="risk_code_trend_sensitivity",
     )
-    defaults = SENSITIVITY_PRESETS.get(sensitivity, SENSITIVITY_PRESETS["Balanced"])
-    key_suffix = sensitivity.lower().replace(" ", "_")
 
-    min_ulr_deterioration_pts = st.sidebar.number_input(
-        "Minimum ULR deterioration in points",
-        min_value=0.0,
-        max_value=1000.0,
-        value=float(defaults["min_ulr_deterioration_pts"]),
-        step=0.5,
-        key=f"risk_code_trend_min_ulr_pts_{key_suffix}",
-    )
-    min_current_ulr_pct = st.sidebar.number_input(
-        "Minimum latest/current ULR percentage",
-        min_value=-1000.0,
-        max_value=1000.0,
-        value=float(defaults["min_current_ulr_pct"]),
-        step=5.0,
-        key=f"risk_code_trend_min_current_ulr_{key_suffix}",
-    )
-    apply_chart_cap = st.sidebar.checkbox(
-        "Cap chart display for extreme ULR outliers",
-        value=True,
-        key="risk_code_trend_apply_chart_cap",
-    )
-    chart_ulr_level_cap_pct = st.sidebar.number_input(
-        "Max ULR shown on evidence chart (%)",
-        min_value=10.0,
-        max_value=1000.0,
-        value=200.0,
-        step=10.0,
-        key="risk_code_trend_chart_ulr_level_cap",
-    )
-    chart_ulr_change_cap_pts = st.sidebar.number_input(
-        "Max ULR deterioration shown on map (pts)",
-        min_value=10.0,
-        max_value=1000.0,
-        value=200.0,
-        step=10.0,
-        key="risk_code_trend_chart_ulr_change_cap",
-    )
-    min_share_increase_pts = st.sidebar.number_input(
-        "Minimum mapped GWP share increase in points",
-        min_value=0.0,
-        max_value=100.0,
-        value=float(defaults["min_share_increase_pts"]),
-        step=0.05,
-        format="%.2f",
-        key=f"risk_code_trend_min_share_pts_{key_suffix}",
-    )
-    min_latest_gwp_m = st.sidebar.number_input(
-        "Minimum latest mapped GWP ($m)",
-        min_value=0.0,
-        max_value=100000.0,
-        value=float(defaults["min_latest_gwp_m"]),
-        step=5.0,
-        key=f"risk_code_trend_min_latest_gwp_{key_suffix}",
-    )
-    min_latest_share_pct = st.sidebar.number_input(
-        "Minimum latest mapped GWP share (%)",
-        min_value=0.0,
-        max_value=100.0,
-        value=float(defaults["min_latest_share_pct"]),
-        step=0.05,
-        format="%.2f",
-        key=f"risk_code_trend_min_latest_share_{key_suffix}",
-    )
+    if sensitivity == "Custom":
+        rule_values = _render_custom_rule_form()
+    else:
+        rule_values = _rule_values_from_preset(sensitivity)
+        _render_rule_summary("Preset rules", rule_values)
+
     include_positive_performers = st.sidebar.checkbox(
         "Include positive performers",
         value=True,
         key="risk_code_trend_include_positive_performers",
     )
-    controlled_ulr_pct = st.sidebar.number_input(
-        "Controlled ULR threshold (%)",
-        min_value=-1000.0,
-        max_value=1000.0,
-        value=float(defaults["controlled_ulr_pct"]),
-        step=5.0,
-        key=f"risk_code_trend_controlled_ulr_{key_suffix}",
+
+    with st.sidebar.expander("Detection display options", expanded=False):
+        positive_category_filter = st.multiselect(
+            "Positive category filter",
+            options=POSITIVE_ORDER,
+            default=[
+                POSITIVE_CONTROLLED_GROWTH,
+                POSITIVE_DISCIPLINE,
+                POSITIVE_STABLE_MATERIAL,
+            ],
+            key="risk_code_trend_positive_category_filter",
+        )
+        if not positive_category_filter:
+            positive_category_filter = POSITIVE_ORDER
+        top_n_alerts = st.slider(
+            "Top N alerts to show",
+            min_value=5,
+            max_value=50,
+            value=15,
+            key="risk_code_trend_top_n_alerts",
+        )
+
+    thresholds = _thresholds_from_rule_values(rule_values, sensitivity)
+    thresholds.update(
+        {
+            "include_positive_performers": bool(include_positive_performers),
+            "positive_category_filter": positive_category_filter,
+            "top_n_alerts": int(top_n_alerts),
+        }
     )
-    min_ulr_improvement_pts = st.sidebar.number_input(
-        "Minimum ULR improvement in points",
-        min_value=0.0,
-        max_value=1000.0,
-        value=float(defaults["min_ulr_improvement_pts"]),
-        step=0.5,
-        key=f"risk_code_trend_min_ulr_improvement_{key_suffix}",
+    return thresholds
+
+
+def _rule_values_from_preset(sensitivity):
+    values = SENSITIVITY_PRESETS.get(sensitivity, SENSITIVITY_PRESETS["Balanced"])
+    return _complete_rule_values(values)
+
+
+def _complete_rule_values(values):
+    defaults = SENSITIVITY_PRESETS["Balanced"]
+    completed = {key: float(defaults[key]) for key in defaults}
+    for key, value in (values or {}).items():
+        if key in completed:
+            completed[key] = float(value)
+    completed["share_reduction_threshold_pts"] = float(
+        values.get(
+            "share_reduction_threshold_pts",
+            values.get("min_share_increase_pts", completed["min_share_increase_pts"]),
+        )
+        if values
+        else completed["share_reduction_threshold_pts"]
     )
-    stable_ulr_band_pts = st.sidebar.number_input(
-        "Stable ULR movement band in points",
-        min_value=0.0,
-        max_value=1000.0,
-        value=float(defaults["stable_ulr_band_pts"]),
-        step=0.5,
-        key=f"risk_code_trend_stable_ulr_band_{key_suffix}",
-    )
-    stable_share_band_pts = st.sidebar.number_input(
-        "Stable share movement band in points",
-        min_value=0.0,
-        max_value=100.0,
-        value=float(defaults["stable_share_band_pts"]),
-        step=0.05,
-        format="%.2f",
-        key=f"risk_code_trend_stable_share_band_{key_suffix}",
-    )
-    positive_category_filter = st.sidebar.multiselect(
-        "Positive category filter",
-        options=POSITIVE_ORDER,
-        default=[
-            POSITIVE_CONTROLLED_GROWTH,
-            POSITIVE_DISCIPLINE,
-            POSITIVE_STABLE_MATERIAL,
-        ],
-        key="risk_code_trend_positive_category_filter",
-    )
-    if not positive_category_filter:
-        positive_category_filter = POSITIVE_ORDER
-    top_n_alerts = st.sidebar.slider(
-        "Top N alerts to show",
-        min_value=5,
-        max_value=50,
-        value=15,
-        key="risk_code_trend_top_n_alerts",
-    )
+    return completed
+
+
+def _custom_rule_session_values():
+    state_key = "risk_code_trend_applied_custom_rules"
+    if state_key not in st.session_state:
+        st.session_state[state_key] = _visible_rule_values(SENSITIVITY_PRESETS["Balanced"])
+    return _complete_rule_values(st.session_state[state_key])
+
+
+def _visible_rule_values(values):
+    completed = _complete_rule_values(values)
+    return {
+        "min_ulr_deterioration_pts": completed["min_ulr_deterioration_pts"],
+        "min_current_ulr_pct": completed["min_current_ulr_pct"],
+        "min_share_increase_pts": completed["min_share_increase_pts"],
+        "share_reduction_threshold_pts": completed["share_reduction_threshold_pts"],
+        "min_latest_gwp_m": completed["min_latest_gwp_m"],
+        "min_latest_share_pct": completed["min_latest_share_pct"],
+        "controlled_ulr_pct": completed["controlled_ulr_pct"],
+        "stable_ulr_band_pts": completed["stable_ulr_band_pts"],
+        "stable_share_band_pts": completed["stable_share_band_pts"],
+    }
+
+
+def _render_custom_rule_form():
+    applied_values = _custom_rule_session_values()
+    version_key = "risk_code_trend_custom_form_version"
+    st.session_state.setdefault(version_key, 0)
+    version = st.session_state[version_key]
+
+    with st.sidebar.expander("Custom detection rules", expanded=True):
+        with st.form(f"risk_code_trend_custom_rules_form_{version}"):
+            st.markdown("**ULR rules**")
+            min_ulr_deterioration_pts = st.number_input(
+                "Minimum ULR deterioration in points",
+                min_value=0.0,
+                max_value=1000.0,
+                value=float(applied_values["min_ulr_deterioration_pts"]),
+                step=0.5,
+            )
+            min_current_ulr_pct = st.number_input(
+                "Minimum latest/current ULR percentage",
+                min_value=-1000.0,
+                max_value=1000.0,
+                value=float(applied_values["min_current_ulr_pct"]),
+                step=5.0,
+            )
+            controlled_ulr_pct = st.number_input(
+                "Controlled ULR threshold percentage",
+                min_value=-1000.0,
+                max_value=1000.0,
+                value=float(applied_values["controlled_ulr_pct"]),
+                step=5.0,
+            )
+
+            st.markdown("**Mapped share rules**")
+            min_share_increase_pts = st.number_input(
+                "Minimum mapped GWP share increase in points",
+                min_value=0.0,
+                max_value=100.0,
+                value=float(applied_values["min_share_increase_pts"]),
+                step=0.05,
+                format="%.2f",
+            )
+            share_reduction_threshold_pts = st.number_input(
+                "Minimum mapped GWP share reduction in points",
+                min_value=0.0,
+                max_value=100.0,
+                value=float(applied_values["share_reduction_threshold_pts"]),
+                step=0.05,
+                format="%.2f",
+            )
+            stable_share_band_pts = st.number_input(
+                "Stable mapped share movement band in points",
+                min_value=0.0,
+                max_value=100.0,
+                value=float(applied_values["stable_share_band_pts"]),
+                step=0.05,
+                format="%.2f",
+            )
+
+            st.markdown("**Materiality rules**")
+            min_latest_gwp_m = st.number_input(
+                "Minimum latest mapped GWP ($m)",
+                min_value=0.0,
+                max_value=100000.0,
+                value=float(applied_values["min_latest_gwp_m"]),
+                step=5.0,
+            )
+            min_latest_share_pct = st.number_input(
+                "Minimum latest mapped GWP share (%)",
+                min_value=0.0,
+                max_value=100.0,
+                value=float(applied_values["min_latest_share_pct"]),
+                step=0.05,
+                format="%.2f",
+            )
+
+            st.markdown("**Stability rules**")
+            stable_ulr_band_pts = st.number_input(
+                "Stable ULR movement band in points",
+                min_value=0.0,
+                max_value=1000.0,
+                value=float(applied_values["stable_ulr_band_pts"]),
+                step=0.5,
+            )
+
+            apply_custom = st.form_submit_button("Apply custom rules")
+            reset_custom = st.form_submit_button("Reset custom rules to Balanced")
+
+    if apply_custom:
+        applied_values = _complete_rule_values(
+            {
+                "min_ulr_deterioration_pts": min_ulr_deterioration_pts,
+                "min_current_ulr_pct": min_current_ulr_pct,
+                "controlled_ulr_pct": controlled_ulr_pct,
+                "min_share_increase_pts": min_share_increase_pts,
+                "share_reduction_threshold_pts": share_reduction_threshold_pts,
+                "stable_share_band_pts": stable_share_band_pts,
+                "min_latest_gwp_m": min_latest_gwp_m,
+                "min_latest_share_pct": min_latest_share_pct,
+                "stable_ulr_band_pts": stable_ulr_band_pts,
+            }
+        )
+        st.session_state["risk_code_trend_applied_custom_rules"] = _visible_rule_values(
+            applied_values
+        )
+        st.sidebar.success("Custom rules applied.")
+        return applied_values
+
+    if reset_custom:
+        applied_values = _complete_rule_values(SENSITIVITY_PRESETS["Balanced"])
+        st.session_state["risk_code_trend_applied_custom_rules"] = _visible_rule_values(
+            applied_values
+        )
+        st.session_state[version_key] = version + 1
+        st.sidebar.success("Custom rules reset to Balanced.")
+        return applied_values
+
+    return applied_values
+
+
+def _render_rule_summary(title, values):
+    with st.sidebar.expander(title, expanded=False):
+        st.markdown("**ULR rules**")
+        st.caption(
+            f"ULR move >= +{values['min_ulr_deterioration_pts']:.1f} pts; "
+            f"latest ULR >= {values['min_current_ulr_pct']:.1f}%; "
+            f"controlled ULR <= {values['controlled_ulr_pct']:.1f}%"
+        )
+        st.markdown("**Mapped share rules**")
+        st.caption(
+            f"Share move >= +{values['min_share_increase_pts']:.2f} pts; "
+            f"share move <= -{values['share_reduction_threshold_pts']:.2f} pts; "
+            f"stable share band within +/-{values['stable_share_band_pts']:.2f} pts"
+        )
+        st.markdown("**Materiality rules**")
+        st.caption(
+            f"GWP >= {format_currency(values['min_latest_gwp_m'] * 1_000_000)}; "
+            f"share >= {values['min_latest_share_pct']:.2f}%"
+        )
+        st.markdown("**Stability rules**")
+        st.caption(f"ULR band within +/-{values['stable_ulr_band_pts']:.1f} pts")
+
+
+def _thresholds_from_rule_values(values, sensitivity):
+    values = _complete_rule_values(values)
+    min_ulr_deterioration_pts = float(values["min_ulr_deterioration_pts"])
+    min_current_ulr_pct = float(values["min_current_ulr_pct"])
+    min_share_increase_pts = float(values["min_share_increase_pts"])
+    share_reduction_threshold_pts = float(values["share_reduction_threshold_pts"])
+    min_latest_gwp_m = float(values["min_latest_gwp_m"])
+    min_latest_share_pct = float(values["min_latest_share_pct"])
+    controlled_ulr_pct = float(values["controlled_ulr_pct"])
+    min_ulr_improvement_pts = float(values["min_ulr_improvement_pts"])
+    stable_ulr_band_pts = float(values["stable_ulr_band_pts"])
+    stable_share_band_pts = float(values["stable_share_band_pts"])
 
     return {
-        "min_ulr_deterioration_pts": float(min_ulr_deterioration_pts),
-        "min_ulr_deterioration": float(min_ulr_deterioration_pts) / 100.0,
-        "min_current_ulr_pct": float(min_current_ulr_pct),
-        "min_current_ulr": float(min_current_ulr_pct) / 100.0,
-        "min_share_increase_pts": float(min_share_increase_pts),
-        "min_share_increase": float(min_share_increase_pts) / 100.0,
-        "min_latest_gwp": float(min_latest_gwp_m) * 1_000_000,
-        "min_latest_share_pct": float(min_latest_share_pct),
-        "min_latest_share": float(min_latest_share_pct) / 100.0,
-        "include_positive_performers": bool(include_positive_performers),
-        "controlled_ulr_pct": float(controlled_ulr_pct),
-        "controlled_ulr": float(controlled_ulr_pct) / 100.0,
-        "min_ulr_improvement_pts": float(min_ulr_improvement_pts),
-        "min_ulr_improvement": float(min_ulr_improvement_pts) / 100.0,
-        "stable_ulr_band_pts": float(stable_ulr_band_pts),
-        "stable_ulr_band": float(stable_ulr_band_pts) / 100.0,
-        "stable_share_band_pts": float(stable_share_band_pts),
-        "stable_share_band": float(stable_share_band_pts) / 100.0,
-        "share_reduction_threshold": float(min_share_increase_pts) / 100.0,
+        "min_ulr_deterioration_pts": min_ulr_deterioration_pts,
+        "min_ulr_deterioration": min_ulr_deterioration_pts / 100.0,
+        "min_current_ulr_pct": min_current_ulr_pct,
+        "min_current_ulr": min_current_ulr_pct / 100.0,
+        "min_share_increase_pts": min_share_increase_pts,
+        "min_share_increase": min_share_increase_pts / 100.0,
+        "share_reduction_threshold_pts": share_reduction_threshold_pts,
+        "share_reduction_threshold": share_reduction_threshold_pts / 100.0,
+        "min_latest_gwp": min_latest_gwp_m * 1_000_000,
+        "min_latest_share_pct": min_latest_share_pct,
+        "min_latest_share": min_latest_share_pct / 100.0,
+        "controlled_ulr_pct": controlled_ulr_pct,
+        "controlled_ulr": controlled_ulr_pct / 100.0,
+        "min_ulr_improvement_pts": min_ulr_improvement_pts,
+        "min_ulr_improvement": min_ulr_improvement_pts / 100.0,
+        "stable_ulr_band_pts": stable_ulr_band_pts,
+        "stable_ulr_band": stable_ulr_band_pts / 100.0,
+        "stable_share_band_pts": stable_share_band_pts,
+        "stable_share_band": stable_share_band_pts / 100.0,
         "sensitivity_preset": sensitivity,
-        "positive_category_filter": positive_category_filter,
-        "apply_chart_cap": bool(apply_chart_cap),
-        "chart_ulr_level_cap_pct": float(chart_ulr_level_cap_pct),
-        "chart_ulr_change_cap_pts": float(chart_ulr_change_cap_pts),
-        "top_n_alerts": int(top_n_alerts),
+        "apply_chart_cap": True,
+        "chart_ulr_level_cap_pct": 200.0,
+        "chart_ulr_change_cap_pts": 200.0,
     }
 
 
@@ -1333,11 +1457,18 @@ def _combined_detection_results(
             _display_category(POSITIVE_STABLE_MATERIAL),
             _display_category(POSITIVE_HIGH_QUALITY_GROWTH),
         }
-        reason = row.get("POSITIVE_REASON") if is_positive else row.get("COMPUTED_REASON")
+        reason = (
+            row.get("POSITIVE_REASON")
+            if is_positive
+            else row.get("COMPUTED_REASON")
+        )
         rows.append(
             {
                 "Category": category,
                 "Risk code": row[RISK_CODE_COLUMN],
+                "Reserving segment split": row.get(
+                    RESERVING_SEGMENT_DISPLAY_COLUMN, "N/A"
+                ),
                 "Trigger ULR type": row.get("TRIGGER_ULR_TYPE", "N/A"),
                 "ULR movement": _format_signed_pts(row.get("TRIGGER_ULR_CHANGE_PTS")),
                 "Share movement": _format_signed_pts(row.get("SHARE_CHANGE_PTS")),
@@ -1508,6 +1639,7 @@ def _render_detection_summary(
     display_columns = [
         "Category",
         "Risk code",
+        "Reserving segment split",
         "Trigger ULR type",
         "Baseline ULR",
         "Latest ULR",
@@ -1579,8 +1711,15 @@ def _render_detection_html_table(display_df):
         column_config={
             "Category": st.column_config.TextColumn("Category", width="medium"),
             "Risk code": st.column_config.TextColumn("Risk code", width="small"),
-            "Trigger ULR type": st.column_config.TextColumn("Trigger ULR type", width="medium"),
-            "Computed reason": st.column_config.TextColumn("Computed reason", width="large"),
+            "Reserving segment split": st.column_config.TextColumn(
+                "Reserving segment split", width="large"
+            ),
+            "Trigger ULR type": st.column_config.TextColumn(
+                "Trigger ULR type", width="medium"
+            ),
+            "Computed reason": st.column_config.TextColumn(
+                "Computed reason", width="large"
+            ),
         },
     )
 
@@ -1647,7 +1786,7 @@ def _render_headline_detection_cards(detection_df, thresholds):
             "detail_html": _rule_block_html(
                 [
                     ("ULR move", f">= +{thresholds['min_ulr_deterioration_pts']:.1f} pts"),
-                    ("Share move", f"<= -{thresholds['share_reduction_threshold'] * 100:.2f} pts"),
+                    ("Share move", f"<= -{thresholds['share_reduction_threshold_pts']:.2f} pts"),
                     ("GWP", f">= {format_currency(thresholds['min_latest_gwp'])}"),
                     ("Share", f">= {thresholds['min_latest_share_pct']:.2f}%"),
                     ("Method", thresholds.get("detection_method", "Selected ULR method")),
@@ -1970,7 +2109,7 @@ def _render_dynamic_insights(
     if positive_discipline_count:
         insights.append(
             f"{positive_discipline_count:,} risk codes show Positive discipline because ULR worsened while mapped share decreased by at least "
-            f"{thresholds['min_share_increase_pts']:.2f} pts."
+            f"{thresholds['share_reduction_threshold_pts']:.2f} pts."
         )
     st.markdown(_bullet_text(insights[:5]))
 
@@ -1984,8 +2123,13 @@ def _aggregate_scope_period_risk(scoped_source):
         PERIOD_LABEL_COLUMN,
         RISK_CODE_COLUMN,
     ]
+    segment_lookup = _reserving_segment_display_lookup(scoped_source, group_columns)
     aggregated = _aggregate_weighted_metrics(scoped_source, group_columns)
     aggregated = _normalise_prepared_ulrs(aggregated)
+    if not segment_lookup.empty:
+        aggregated = aggregated.merge(segment_lookup, on=group_columns, how="left")
+    if RESERVING_SEGMENT_DISPLAY_COLUMN not in aggregated.columns:
+        aggregated[RESERVING_SEGMENT_DISPLAY_COLUMN] = "N/A"
     period_totals = (
         aggregated.groupby(
             [PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, PERIOD_LABEL_COLUMN],
@@ -2005,6 +2149,100 @@ def _aggregate_scope_period_risk(scoped_source):
         / aggregated["SCOPE_MAPPED_GWP"].replace({0: np.nan})
     )
     return aggregated, period_totals
+
+
+def _reserving_segment_display_lookup(scoped_source, group_columns):
+    if (
+        scoped_source.empty
+        or RESERVING_SEGMENT_COLUMN not in scoped_source.columns
+    ):
+        return pd.DataFrame(
+            columns=group_columns + [RESERVING_SEGMENT_DISPLAY_COLUMN]
+        )
+
+    source = scoped_source[
+        group_columns + [RESERVING_SEGMENT_COLUMN, PREMIUM_COLUMN]
+    ].copy()
+    source[RESERVING_SEGMENT_COLUMN] = (
+        source[RESERVING_SEGMENT_COLUMN].astype("string").str.strip()
+    )
+    source = source[source[RESERVING_SEGMENT_COLUMN].fillna("").ne("")].copy()
+    if source.empty:
+        return pd.DataFrame(
+            columns=group_columns + [RESERVING_SEGMENT_DISPLAY_COLUMN]
+        )
+
+    source[PREMIUM_COLUMN] = pd.to_numeric(
+        source[PREMIUM_COLUMN], errors="coerce"
+    ).fillna(0)
+    rows = []
+    for keys, group in source.groupby(group_columns, dropna=False):
+        if not isinstance(keys, tuple):
+            keys = (keys,)
+        segment_gwp = (
+            group.groupby(RESERVING_SEGMENT_COLUMN, dropna=False, as_index=False)[
+                PREMIUM_COLUMN
+            ]
+            .sum()
+            .sort_values(
+                [PREMIUM_COLUMN, RESERVING_SEGMENT_COLUMN],
+                ascending=[False, True],
+            )
+        )
+        rows.append(
+            {
+                **dict(zip(group_columns, keys)),
+                RESERVING_SEGMENT_DISPLAY_COLUMN: _format_reserving_segment_membership(
+                    segment_gwp
+                ),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def _format_reserving_segment_membership(segment_gwp):
+    if segment_gwp is None or segment_gwp.empty:
+        return "N/A"
+
+    clean = segment_gwp.copy()
+    clean[RESERVING_SEGMENT_COLUMN] = (
+        clean[RESERVING_SEGMENT_COLUMN].astype("string").str.strip()
+    )
+    clean = clean[
+        clean[RESERVING_SEGMENT_COLUMN]
+        .fillna("")
+        .str.upper()
+        .map(lambda value: value not in INVALID_RISK_CODES)
+    ].copy()
+    clean[PREMIUM_COLUMN] = pd.to_numeric(
+        clean[PREMIUM_COLUMN], errors="coerce"
+    ).fillna(0)
+    clean = clean[clean[PREMIUM_COLUMN] > 0].copy()
+    if clean.empty:
+        return "N/A"
+
+    clean = clean.sort_values(
+        [PREMIUM_COLUMN, RESERVING_SEGMENT_COLUMN], ascending=[False, True]
+    )
+    total_gwp = clean[PREMIUM_COLUMN].sum()
+    if total_gwp <= 0:
+        return "N/A"
+
+    visible_count = 3
+    visible = clean.head(visible_count).copy()
+    labels = [
+        (
+            f"{row[RESERVING_SEGMENT_COLUMN]} "
+            f"{_format_pct(row[PREMIUM_COLUMN] / total_gwp)}"
+        )
+        for _, row in visible.iterrows()
+    ]
+    remaining = clean.iloc[visible_count:]
+    if not remaining.empty:
+        labels.append(
+            f"Other {_format_pct(remaining[PREMIUM_COLUMN].sum() / total_gwp)}"
+        )
+    return "; ".join(labels)
 
 
 def _normalise_prepared_ulrs(df):
