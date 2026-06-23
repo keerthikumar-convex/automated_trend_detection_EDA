@@ -471,16 +471,29 @@ def render_risk_code_trend_detection_page():
         "Each bubble is one reserving-segment/risk-code pocket. X-axis shows ULR deterioration. "
         "Y-axis shows change in risk-code share inside the reserving segment. Bubble size shows current GWP."
     )
-    map_fig = plot_contradiction_map(
-        combined_map_df,
+    map_frames = _build_portfolio_map_animation_frames(
+        filtered_scope_df,
+        lookback_start_period,
+        selected_period,
+        selected_ulr_columns,
+        detection_method,
         thresholds,
-        scope_label=scope_label,
-        period_range_label=f"{start_period_label} to {selected_period_label}",
+        category_filter=category_filter,
+        positive_filter=positive_filter,
     )
-    if map_fig is not None:
-        st.plotly_chart(map_fig, use_container_width=True)
+    if len(map_frames) < 2:
+        st.info("Select at least two accounting periods for trend detection and portfolio-map animation.")
     else:
-        st.info("No categorized risk-code trends match the current category filter.")
+        map_fig = plot_animated_contradiction_map(
+            map_frames,
+            thresholds,
+            scope_label=scope_label,
+            fallback_period_range_label=f"{start_period_label} to {selected_period_label}",
+        )
+        if map_fig is not None:
+            st.plotly_chart(map_fig, use_container_width=True)
+        else:
+            st.info("No categorized risk-code trends match the current category filter.")
 
     st.subheader("4. Risk Code ULR Diagnostic Bubble Chart")
     st.caption(
@@ -824,9 +837,254 @@ def build_risk_code_trend_detection(
     return _sort_trend_rows(trend_df)
 
 
+PORTFOLIO_MAP_HOVER_COLUMNS = [
+    RISK_CODE_POCKET_COLUMN,
+    RESERVING_SEGMENT_COLUMN,
+    RISK_CODE_COLUMN,
+    "COMBINED_CATEGORY",
+    "SEVERITY",
+    "TRIGGER_ULR_TYPE",
+    "BASELINE_ULR_LABEL",
+    "LATEST_ULR_LABEL",
+    "ULR_CHANGE_LABEL",
+    "BASELINE_SHARE_LABEL",
+    "LATEST_SHARE_LABEL",
+    "SHARE_CHANGE_LABEL",
+    "LATEST_PORTFOLIO_SHARE_LABEL",
+    "BASELINE_GWP_LABEL",
+    "LATEST_GWP_LABEL",
+    "GWP_CHANGE_LABEL",
+    "LATEST_PERIOD_LABEL",
+    "PERIOD_RANGE_LABEL",
+]
+
+
 def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label):
     if trend_df.empty:
         return None
+
+    display_df, bubble_sizeref = _prepare_portfolio_map_display_df(
+        trend_df,
+        period_range_label=period_range_label,
+    )
+    fig = go.Figure()
+    for category in COMBINED_CATEGORY_ORDER:
+        temp = display_df[display_df["COMBINED_CATEGORY"] == category].copy()
+        fig.add_trace(
+            _portfolio_map_trace(
+                temp,
+                category,
+                bubble_sizeref,
+                scope_label=scope_label,
+                visible=True if category == CATEGORY_PRIORITY_REVIEW else "legendonly",
+            )
+        )
+
+    x_threshold = thresholds["min_ulr_deterioration_pts"]
+    y_threshold = thresholds["min_segment_share_increase_pts"]
+    x_range = _chart_range(
+        display_df["ULR_CHANGE_DISPLAY"],
+        threshold=x_threshold,
+        cap=thresholds["chart_ulr_change_cap_pts"] if thresholds["apply_chart_cap"] else None,
+    )
+    y_range = _chart_range(display_df["SHARE_CHANGE_DISPLAY"], threshold=y_threshold)
+
+    _apply_portfolio_map_layout(
+        fig,
+        x_range,
+        y_range,
+        thresholds,
+        bottom_margin=85,
+        include_animation_controls=False,
+    )
+    return fig
+
+
+def plot_animated_contradiction_map(
+    map_frames,
+    thresholds,
+    scope_label,
+    fallback_period_range_label,
+):
+    if not map_frames:
+        return None
+
+    prepared_frames = []
+    all_display_frames = []
+    all_latest_gwp = []
+    for frame in map_frames:
+        frame_df = frame["map_df"].copy()
+        if not frame_df.empty:
+            all_latest_gwp.append(pd.to_numeric(frame_df["LATEST_GWP"], errors="coerce"))
+    visual_gwp_cap = _portfolio_map_visual_gwp_cap(
+        pd.concat(all_latest_gwp, ignore_index=True) if all_latest_gwp else pd.Series(dtype=float)
+    )
+    for frame in map_frames:
+        display_df, bubble_sizeref = _prepare_portfolio_map_display_df(
+            frame["map_df"],
+            period_range_label=frame.get("period_range_label", fallback_period_range_label),
+            visual_gwp_cap=visual_gwp_cap,
+        )
+        prepared_frames.append({**frame, "display_df": display_df, "bubble_sizeref": bubble_sizeref})
+        if not display_df.empty:
+            all_display_frames.append(display_df)
+
+    if not all_display_frames:
+        return None
+
+    all_display_df = pd.concat(all_display_frames, ignore_index=True)
+    x_threshold = thresholds["min_ulr_deterioration_pts"]
+    y_threshold = thresholds["min_segment_share_increase_pts"]
+    x_range = _chart_range(
+        all_display_df["ULR_CHANGE_DISPLAY"],
+        threshold=x_threshold,
+        cap=thresholds["chart_ulr_change_cap_pts"] if thresholds["apply_chart_cap"] else None,
+    )
+    y_range = _chart_range(all_display_df["SHARE_CHANGE_DISPLAY"], threshold=y_threshold)
+
+    initial_index = len(prepared_frames) - 1
+    initial_frame = prepared_frames[initial_index]
+    fig = go.Figure()
+    for category in COMBINED_CATEGORY_ORDER:
+        temp = _portfolio_map_category_frame(initial_frame["display_df"], category)
+        fig.add_trace(
+            _portfolio_map_trace(
+                temp,
+                category,
+                initial_frame["bubble_sizeref"],
+                scope_label=scope_label,
+                visible=True if category == CATEGORY_PRIORITY_REVIEW else "legendonly",
+            )
+        )
+
+    plotly_frames = []
+    frame_ids = []
+    slider_steps = []
+    for frame in prepared_frames:
+        frame_id = frame["period"]
+        frame_ids.append(frame_id)
+        plotly_frames.append(
+            go.Frame(
+                name=frame_id,
+                data=[
+                    _portfolio_map_trace(
+                        _portfolio_map_category_frame(frame["display_df"], category),
+                        category,
+                        frame["bubble_sizeref"],
+                        scope_label=scope_label,
+                        include_visible=False,
+                    )
+                    for category in COMBINED_CATEGORY_ORDER
+                ],
+            )
+        )
+        slider_steps.append(
+            {
+                "label": frame["period_slider_label"],
+                "method": "animate",
+                "args": [
+                    [frame_id],
+                    {
+                        "frame": {"duration": 0, "redraw": True},
+                        "mode": "immediate",
+                        "transition": {"duration": 0},
+                    },
+                ],
+            }
+        )
+    fig.frames = plotly_frames
+
+    _apply_portfolio_map_layout(
+        fig,
+        x_range,
+        y_range,
+        thresholds,
+        bottom_margin=155,
+        include_animation_controls=True,
+        frame_ids=frame_ids,
+        slider_steps=slider_steps,
+        active_period_index=initial_index,
+    )
+    return fig
+
+
+def _build_portfolio_map_animation_frames(
+    filtered_scope_df,
+    lookback_start_period,
+    selected_period,
+    selected_ulr_columns,
+    detection_method,
+    thresholds,
+    category_filter,
+    positive_filter,
+):
+    periods = _portfolio_map_animation_periods(
+        filtered_scope_df,
+        lookback_start_period,
+        selected_period,
+    )
+    frames = []
+    for period_row in periods:
+        frame_period = period_row[PERIOD_STR_COLUMN]
+        frame_trend_df = build_risk_code_trend_detection(
+            filtered_scope_df,
+            selected_period=frame_period,
+            lookback_start_period=lookback_start_period,
+            selected_ulr_columns=selected_ulr_columns,
+            detection_method=detection_method,
+            thresholds=thresholds,
+        )
+        frame_map_df = _combined_map_rows(
+            frame_trend_df,
+            category_filter=category_filter,
+            positive_filter=positive_filter,
+            include_positive_performers=thresholds.get("include_positive_performers", True),
+        )
+        start_label = periods[0][PERIOD_LABEL_COLUMN]
+        frame_label = period_row[PERIOD_LABEL_COLUMN]
+        frames.append(
+            {
+                "period": frame_period,
+                "period_label": frame_label,
+                "period_slider_label": pd.to_datetime(
+                    period_row[PERIOD_DATE_COLUMN]
+                ).strftime("%b %Y"),
+                "period_range_label": f"{start_label} to {frame_label}",
+                "trend_df": frame_trend_df,
+                "map_df": frame_map_df,
+            }
+        )
+    return frames
+
+
+def _portfolio_map_animation_periods(df, lookback_start_period, selected_period):
+    if df.empty:
+        return []
+    periods = (
+        df[[PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, PERIOD_LABEL_COLUMN]]
+        .dropna(subset=[PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN])
+        .drop_duplicates()
+        .sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN])
+    )
+    date_lookup = dict(zip(periods[PERIOD_STR_COLUMN], periods[PERIOD_DATE_COLUMN]))
+    start_date = date_lookup.get(lookback_start_period)
+    selected_date = date_lookup.get(selected_period)
+    if start_date is None or selected_date is None:
+        return []
+    periods = periods[
+        (periods[PERIOD_DATE_COLUMN] >= start_date)
+        & (periods[PERIOD_DATE_COLUMN] <= selected_date)
+    ]
+    return [row for _, row in periods.iterrows()]
+
+
+def _prepare_portfolio_map_display_df(
+    trend_df,
+    period_range_label,
+    visual_gwp_cap=None,
+):
+    if trend_df.empty:
+        return pd.DataFrame(), 1.0
 
     plot_df = trend_df.copy()
     if "COMBINED_CATEGORY" not in plot_df.columns:
@@ -835,11 +1093,8 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
     plot_df["SHARE_CHANGE_DISPLAY"] = (
         plot_df.get(SEGMENT_SHARE_CHANGE_COLUMN, plot_df["SHARE_CHANGE_PTS"]) * 100
     )
-    plot_df["LATEST_GWP_LABEL"] = plot_df["LATEST_GWP"].map(format_currency)
     latest_gwp = pd.to_numeric(plot_df["LATEST_GWP"], errors="coerce").fillna(0)
-    visual_gwp_cap = max(float(latest_gwp.quantile(0.95)), float(latest_gwp.max()), 1.0)
-    if len(latest_gwp) >= 8:
-        visual_gwp_cap = max(float(latest_gwp.quantile(0.95)), 1.0)
+    visual_gwp_cap = _portfolio_map_visual_gwp_cap(latest_gwp, visual_gwp_cap)
     plot_df["BUBBLE_SIZE_VALUE"] = latest_gwp.clip(lower=0, upper=visual_gwp_cap)
     bubble_sizeref = max(2.0 * visual_gwp_cap / (54.0**2), 1.0)
     plot_df["TEXT_LABEL"] = ""
@@ -856,84 +1111,111 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
         plot_df.loc[label_index, "TEXT_LABEL"] = plot_df.loc[label_index].apply(
             _portfolio_map_short_label, axis=1
         )
-
-    fig = go.Figure()
-    hover_cols = [
-        RISK_CODE_POCKET_COLUMN,
-        RESERVING_SEGMENT_COLUMN,
-        RISK_CODE_COLUMN,
-        "COMBINED_CATEGORY",
-        "SEVERITY",
-        "TRIGGER_ULR_TYPE",
-        "BASELINE_ULR_LABEL",
-        "LATEST_ULR_LABEL",
-        "ULR_CHANGE_LABEL",
-        "BASELINE_SHARE_LABEL",
-        "LATEST_SHARE_LABEL",
-        "SHARE_CHANGE_LABEL",
-        "LATEST_PORTFOLIO_SHARE_LABEL",
-        "BASELINE_GWP_LABEL",
-        "LATEST_GWP_LABEL",
-        "GWP_CHANGE_LABEL",
-    ]
+    plot_df["PERIOD_RANGE_LABEL"] = period_range_label
     display_df = _with_display_columns(plot_df)
-    for category in COMBINED_CATEGORY_ORDER:
-        temp = display_df[display_df["COMBINED_CATEGORY"] == category].copy()
-        if temp.empty:
-            continue
-        fig.add_trace(
-            go.Scatter(
-                x=temp["ULR_CHANGE_DISPLAY"],
-                y=temp["SHARE_CHANGE_DISPLAY"],
-                mode="markers+text",
-                name=_display_category(category),
-                visible=True if category == CATEGORY_PRIORITY_REVIEW else "legendonly",
-                text=temp["TEXT_LABEL"],
-                textposition="top center",
-                textfont=dict(size=11, color="#111827"),
-                cliponaxis=False,
-                marker=dict(
-                    size=temp["BUBBLE_SIZE_VALUE"],
-                    sizemode="area",
-                    sizeref=bubble_sizeref,
-                    sizemin=7,
-                    color=COMBINED_CATEGORY_COLORS.get(category, "#64748b"),
-                    opacity=0.78,
-                    line=dict(color="white", width=1),
-                ),
-                customdata=temp[hover_cols].to_numpy(),
-                hovertemplate=(
-                    "<b>%{customdata[0]}</b><br>"
-                    "Category: %{customdata[3]}<br>"
-                    "Reserving segment: %{customdata[1]}<br>"
-                    "Risk code: %{customdata[2]}<br>"
-                    "Trigger ULR: %{customdata[5]}<br>"
-                    "Baseline ULR: %{customdata[6]}<br>"
-                    "Current ULR: %{customdata[7]}<br>"
-                    "ULR change: %{customdata[8]}<br>"
-                    "Baseline share inside segment: %{customdata[9]}<br>"
-                    "Current share inside segment: %{customdata[10]}<br>"
-                    "Share change inside segment: %{customdata[11]}<br>"
-                    "Current share of total portfolio: %{customdata[12]}<br>"
-                    "Baseline weighted GWP: %{customdata[13]}<br>"
-                    "Current weighted GWP: %{customdata[14]}<br>"
-                    "GWP change: %{customdata[15]}<br>"
-                    f"Scope: {html.escape(str(scope_label))}<br>"
-                    f"Period range: {html.escape(str(period_range_label))}"
-                    "<extra></extra>"
-                ),
-            )
-        )
+    for column in PORTFOLIO_MAP_HOVER_COLUMNS:
+        if column not in display_df.columns:
+            display_df[column] = "N/A"
+    return display_df, bubble_sizeref
 
+
+def _portfolio_map_visual_gwp_cap(latest_gwp, override=None):
+    if override is not None:
+        return max(float(override), 1.0)
+    latest_gwp = pd.to_numeric(latest_gwp, errors="coerce").fillna(0)
+    if latest_gwp.empty:
+        return 1.0
+    if len(latest_gwp) >= 8:
+        return max(float(latest_gwp.quantile(0.95)), 1.0)
+    return max(float(latest_gwp.quantile(0.95)), float(latest_gwp.max()), 1.0)
+
+
+def _portfolio_map_category_frame(display_df, category):
+    if display_df.empty or "COMBINED_CATEGORY" not in display_df.columns:
+        return pd.DataFrame(columns=PORTFOLIO_MAP_HOVER_COLUMNS)
+    return display_df[display_df["COMBINED_CATEGORY"] == category].copy()
+
+
+def _portfolio_map_trace(
+    temp,
+    category,
+    bubble_sizeref,
+    scope_label,
+    visible=None,
+    include_visible=True,
+):
+    trace_kwargs = {}
+    if include_visible and visible is not None:
+        trace_kwargs["visible"] = visible
+    if temp.empty:
+        x_values = []
+        y_values = []
+        text_values = []
+        size_values = []
+        customdata = []
+    else:
+        x_values = temp["ULR_CHANGE_DISPLAY"]
+        y_values = temp["SHARE_CHANGE_DISPLAY"]
+        text_values = temp["TEXT_LABEL"]
+        size_values = temp["BUBBLE_SIZE_VALUE"]
+        customdata = temp[PORTFOLIO_MAP_HOVER_COLUMNS].to_numpy()
+    return go.Scatter(
+        x=x_values,
+        y=y_values,
+        mode="markers+text",
+        name=_display_category(category),
+        text=text_values,
+        textposition="top center",
+        textfont=dict(size=11, color="#111827"),
+        cliponaxis=False,
+        marker=dict(
+            size=size_values,
+            sizemode="area",
+            sizeref=bubble_sizeref,
+            sizemin=7,
+            color=COMBINED_CATEGORY_COLORS.get(category, "#64748b"),
+            opacity=0.78,
+            line=dict(color="white", width=1),
+        ),
+        customdata=customdata,
+        hovertemplate=(
+            "<b>%{customdata[0]}</b><br>"
+            "Category: %{customdata[3]}<br>"
+            "Reserving segment: %{customdata[1]}<br>"
+            "Risk code: %{customdata[2]}<br>"
+            "Current accounting period: %{customdata[16]}<br>"
+            "Trigger ULR: %{customdata[5]}<br>"
+            "Baseline ULR: %{customdata[6]}<br>"
+            "Current ULR: %{customdata[7]}<br>"
+            "ULR change: %{customdata[8]}<br>"
+            "Baseline share inside segment: %{customdata[9]}<br>"
+            "Current share inside segment: %{customdata[10]}<br>"
+            "Share change inside segment: %{customdata[11]}<br>"
+            "Current share of total portfolio: %{customdata[12]}<br>"
+            "Baseline weighted GWP: %{customdata[13]}<br>"
+            "Current weighted GWP: %{customdata[14]}<br>"
+            "GWP change: %{customdata[15]}<br>"
+            f"Scope: {html.escape(str(scope_label))}<br>"
+            "Period range: %{customdata[17]}"
+            "<extra></extra>"
+        ),
+        **trace_kwargs,
+    )
+
+
+def _apply_portfolio_map_layout(
+    fig,
+    x_range,
+    y_range,
+    thresholds,
+    bottom_margin,
+    include_animation_controls,
+    frame_ids=None,
+    slider_steps=None,
+    active_period_index=0,
+):
     x_threshold = thresholds["min_ulr_deterioration_pts"]
     y_threshold = thresholds["min_segment_share_increase_pts"]
-    x_range = _chart_range(
-        display_df["ULR_CHANGE_DISPLAY"],
-        threshold=x_threshold,
-        cap=thresholds["chart_ulr_change_cap_pts"] if thresholds["apply_chart_cap"] else None,
-    )
-    y_range = _chart_range(display_df["SHARE_CHANGE_DISPLAY"], threshold=y_threshold)
-
     fig.add_vline(
         x=x_threshold,
         line_dash="dash",
@@ -966,10 +1248,18 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
         borderpad=3,
     )
     _add_map_quadrant_labels(fig, x_range, y_range)
+    layout_kwargs = {}
+    if include_animation_controls and frame_ids and slider_steps:
+        layout_kwargs["updatemenus"] = [
+            _portfolio_map_animation_buttons(frame_ids, y=-0.18, frame_duration=700)
+        ]
+        layout_kwargs["sliders"] = [
+            _portfolio_map_period_slider(slider_steps, active=active_period_index)
+        ]
     fig.update_layout(
         template="plotly_white",
         height=760,
-        margin=dict(l=95, r=70, t=65, b=85),
+        margin=dict(l=95, r=70, t=65, b=bottom_margin),
         paper_bgcolor="white",
         plot_bgcolor="#fbfcfe",
         font=dict(color="#111827"),
@@ -984,6 +1274,7 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
         ),
         xaxis_title="ULR change from baseline to current, percentage points",
         yaxis_title="Change in risk-code share inside segment, percentage points",
+        **layout_kwargs,
     )
     fig.update_xaxes(
         range=x_range,
@@ -1003,7 +1294,57 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
         title_font=dict(color="#111827", size=15),
         tickfont=dict(color="#374151", size=14),
     )
-    return fig
+
+
+def _portfolio_map_animation_buttons(frame_ids, y, frame_duration):
+    return {
+        "type": "buttons",
+        "showactive": False,
+        "x": 0.02,
+        "y": y,
+        "buttons": [
+            {
+                "label": "Play",
+                "method": "animate",
+                "args": [
+                    frame_ids,
+                    {
+                        "frame": {"duration": frame_duration, "redraw": True},
+                        "transition": {"duration": frame_duration, "easing": "linear"},
+                        "fromcurrent": True,
+                        "mode": "immediate",
+                    },
+                ],
+            },
+            {
+                "label": "Pause",
+                "method": "animate",
+                "args": [
+                    [None],
+                    {
+                        "frame": {"duration": 0, "redraw": False},
+                        "mode": "immediate",
+                        "transition": {"duration": 0},
+                    },
+                ],
+            },
+        ],
+    }
+
+
+def _portfolio_map_period_slider(slider_steps, active=0):
+    return {
+        "active": active,
+        "currentvalue": {
+            "prefix": "Accounting Period: ",
+            "font": {"size": 15, "color": "#111827"},
+        },
+        "pad": {"t": 58},
+        "x": 0.08,
+        "len": 0.86,
+        "font": {"size": 12, "color": "#111827"},
+        "steps": slider_steps,
+    }
 
 
 def plot_risk_code_ulr_diagnostic_bubble(
@@ -2168,6 +2509,15 @@ def _render_detection_summary(
     st.caption(
         f"Showing 10 visible rows at a time; use the visible scrollbars to review all {len(table_df):,} rows and columns."
     )
+    column_width_pct = st.slider(
+        "Detection table column width",
+        min_value=65,
+        max_value=140,
+        value=85,
+        step=5,
+        key="risk_code_trend_detection_table_column_width_pct",
+        help="Use a lower value to fit more columns on screen, or a higher value for easier reading.",
+    )
     display_df = table_df[display_columns].rename(
         columns={"Latest weighted GWP detail": "Latest weighted GWP"}
     )
@@ -2176,13 +2526,13 @@ def _render_detection_summary(
             '<div class="trend-detection-table-shell">',
             unsafe_allow_html=True,
         )
-        _render_detection_html_table(display_df)
+        _render_detection_html_table(display_df, column_width_pct)
         st.markdown("</div>", unsafe_allow_html=True)
 
 
-def _render_detection_html_table(display_df):
+def _render_detection_html_table(display_df, column_width_pct):
     st.markdown(
-        _detection_table_html(display_df),
+        _detection_table_html(display_df, column_width_pct),
         unsafe_allow_html=True,
     )
 
@@ -2192,11 +2542,13 @@ def _detection_table_height(display_df):
     return 44 + visible_rows * 31
 
 
-def _detection_table_html(display_df):
-    column_widths = _detection_table_column_widths()
+def _detection_table_html(display_df, column_width_pct):
+    column_widths = _scaled_detection_table_column_widths(column_width_pct)
     header_html = "".join(
-        "<th style='width:{width}px;min-width:{width}px;max-width:{width}px'>{label}</th>".format(
+        "<th style='width:{width}px;min-width:{width}px;max-width:{width}px' "
+        "title='{title}'>{label}</th>".format(
             width=column_widths.get(column, 120),
+            title=html.escape(str(column)),
             label=html.escape(str(column)),
         )
         for column in display_df.columns
@@ -2232,24 +2584,32 @@ def _detection_table_html(display_df):
     )
 
 
+def _scaled_detection_table_column_widths(column_width_pct):
+    scale = float(column_width_pct) / 100.0
+    return {
+        column: max(48, int(width * scale))
+        for column, width in _detection_table_column_widths().items()
+    }
+
+
 def _detection_table_column_widths():
     return {
-        "Category": 120,
-        "Risk code": 70,
-        "Reserving segment split": 190,
-        "Trigger ULR type": 145,
-        "Baseline ULR": 86,
-        "Latest ULR": 78,
-        "ULR movement": 96,
-        "Baseline share inside segment": 165,
-        "Current share inside segment": 165,
-        "Share movement inside segment": 180,
-        "Latest portfolio share": 135,
-        "Baseline weighted GWP": 135,
-        "Latest weighted GWP": 125,
-        "GWP change": 90,
-        "Severity": 76,
-        "Computed reason": 300,
+        "Category": 112,
+        "Risk code": 58,
+        "Reserving segment split": 150,
+        "Trigger ULR type": 118,
+        "Baseline ULR": 68,
+        "Latest ULR": 62,
+        "ULR movement": 76,
+        "Baseline share inside segment": 118,
+        "Current share inside segment": 118,
+        "Share movement inside segment": 132,
+        "Latest portfolio share": 96,
+        "Baseline weighted GWP": 100,
+        "Latest weighted GWP": 95,
+        "GWP change": 76,
+        "Severity": 68,
+        "Computed reason": 220,
     }
 
 
@@ -3733,6 +4093,8 @@ def _apply_trend_page_style():
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            resize: horizontal;
+            cursor: col-resize;
         }
         .trend-html-detection-table td {
             border: 1px solid #94a3b8;
