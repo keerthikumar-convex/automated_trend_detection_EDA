@@ -3880,12 +3880,11 @@ def _chart_range(series, threshold, cap=None):
     values = pd.to_numeric(series, errors="coerce").dropna()
     if values.empty:
         values = pd.Series([0, threshold])
-    lower = min(values.min(), 0, -abs(threshold))
-    upper = max(values.max(), threshold, abs(threshold))
+    max_abs = max(values.abs().max(), abs(threshold), 0.1)
     if cap is not None:
-        upper = cap if values.max() > cap else min(upper, cap)
-    padding = max((upper - lower) * 0.15, abs(threshold) * 0.5, 0.1)
-    return [lower - padding, upper + padding]
+        max_abs = min(max_abs, cap)
+    padding = max(max_abs * 0.12, abs(threshold) * 0.5, 0.1)
+    return [-(max_abs + padding), max_abs + padding]
 
 
 def _add_map_quadrant_labels(fig, x_range, y_range):
