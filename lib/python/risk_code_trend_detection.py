@@ -152,13 +152,13 @@ DETECTION_CARD_RULE_GROUPS = {
             "Exposure checks",
             (
                 ("Share increase inside segment", "segment_share_increase"),
-                ("Current share inside segment", "current_segment_share"),
             ),
         ),
         (
             "Size / materiality checks",
             (
                 ("Current GWP", "current_gwp"),
+                ("Current share inside segment", "current_segment_share"),
                 ("Current share of total portfolio", "current_portfolio_share"),
             ),
         ),
@@ -181,13 +181,13 @@ DETECTION_CARD_RULE_GROUPS = {
             "Exposure checks",
             (
                 ("Share reduction inside segment", "segment_share_reduction"),
-                ("Current share inside segment", "current_segment_share"),
             ),
         ),
         (
             "Size / materiality checks",
             (
                 ("Current GWP", "current_gwp"),
+                ("Current share inside segment", "current_segment_share"),
             ),
         ),
         (
@@ -202,7 +202,7 @@ DETECTION_CARD_RULE_GROUPS = {
         (
             "Performance checks",
             (
-                ("ULR movement", "ulr_below_deterioration_threshold"),
+                ("ULR increase", "ulr_below_deterioration_threshold"),
                 ("Current ULR", "current_ulr_controlled"),
             ),
         ),
@@ -210,13 +210,13 @@ DETECTION_CARD_RULE_GROUPS = {
             "Exposure checks",
             (
                 ("Share increase inside segment", "segment_share_increase"),
-                ("Current share inside segment", "current_segment_share"),
             ),
         ),
         (
             "Size / materiality checks",
             (
                 ("Current GWP", "current_gwp"),
+                ("Current share inside segment", "current_segment_share"),
             ),
         ),
         (
@@ -238,14 +238,14 @@ DETECTION_CARD_RULE_GROUPS = {
         (
             "Exposure checks",
             (
-                ("Segment share band", "segment_share_band"),
-                ("Current share inside segment", "current_segment_share"),
+                ("Share movement inside segment", "segment_share_band"),
             ),
         ),
         (
             "Size / materiality checks",
             (
                 ("Current GWP", "current_gwp"),
+                ("Current share inside segment", "current_segment_share"),
             ),
         ),
         (
@@ -775,8 +775,8 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
                     "Trigger ULR: %{customdata[5]}<br>"
                     "Baseline/latest ULR: %{customdata[6]} to %{customdata[7]}<br>"
                     "ULR movement: %{customdata[8]}<br>"
-                    "Baseline/latest segment share: %{customdata[9]} to %{customdata[10]}<br>"
-                    "Segment share movement: %{customdata[11]}<br>"
+                    "Baseline/latest share inside segment: %{customdata[9]} to %{customdata[10]}<br>"
+                    "Share movement inside segment: %{customdata[11]}<br>"
                     "Baseline/latest weighted GWP: %{customdata[12]} to %{customdata[13]}<br>"
                     "GWP change: %{customdata[14]}<br>"
                     f"Scope: {html.escape(str(scope_label))}<br>"
@@ -928,7 +928,7 @@ def plot_risk_code_ulr_diagnostic_bubble(
                     f"ULR type: {html.escape(ULR_LABELS.get(ulr_col, ulr_col))}<br>"
                     "Weighted ULR: %{customdata[4]:.1f}%<br>"
                     "Weighted GWP: %{customdata[5]}<br>"
-                    "Segment share: %{customdata[6]}<br>"
+                    "Current share inside segment: %{customdata[6]}<br>"
                     "Detection category: %{customdata[7]}<br>"
                     "Positive category: %{customdata[8]}<br>"
                     "Combined category: %{customdata[9]}<br>"
@@ -1018,7 +1018,7 @@ def plot_selected_risk_code_evidence(
             hovertemplate=(
                 "<b>%{customdata[0]}</b><br>"
                 f"{html.escape(str(trigger_ulr_type))}: %{{customdata[1]:.1f}}%<br>"
-                "Segment share: %{customdata[2]:.2f}%<br>"
+                "Share inside segment: %{customdata[2]:.2f}%<br>"
                 "Weighted GWP: %{customdata[3]}"
                 "<extra></extra>"
             ),
@@ -1028,7 +1028,7 @@ def plot_selected_risk_code_evidence(
         go.Scatter(
             x=df[PERIOD_DATE_COLUMN],
             y=df["SHARE_DISPLAY"],
-            name="Segment GWP share",
+            name="Share inside segment",
             mode="lines+markers",
             line=dict(color="#2f6fed", width=3),
             marker=dict(size=8),
@@ -1036,7 +1036,7 @@ def plot_selected_risk_code_evidence(
             customdata=customdata,
             hovertemplate=(
                 "<b>%{customdata[0]}</b><br>"
-                "Segment share: %{customdata[2]:.2f}%<br>"
+                "Share inside segment: %{customdata[2]:.2f}%<br>"
                 f"{html.escape(str(trigger_ulr_type))}: %{{customdata[1]:.1f}}%<br>"
                 "Weighted GWP: %{customdata[3]}"
                 "<extra></extra>"
@@ -1157,7 +1157,7 @@ def plot_risk_code_weighted_gwp_context(
                 "Reserving segment: %{customdata[1]}<br>"
                 "Risk code: %{customdata[2]}<br>"
                 "Weighted GWP: %{customdata[3]}<br>"
-                "Segment share: %{customdata[4]}<br>"
+                "Current share inside segment: %{customdata[4]}<br>"
                 "Selected ULRs: %{customdata[5]}<br>"
                 "Trigger ULR: %{customdata[6]}<br>"
                 "ULR movement: %{customdata[7]}<br>"
@@ -1377,7 +1377,7 @@ def _render_custom_rule_form():
                 step=5.0,
             )
 
-            st.markdown("**Segment share rules**")
+            st.markdown("**Share inside segment rules**")
             min_segment_share_increase_pts = st.number_input(
                 "Minimum segment share increase in points",
                 min_value=0.0,
@@ -1477,21 +1477,21 @@ def _render_rule_summary(title, values):
     with st.sidebar.expander(title, expanded=False):
         st.markdown("**ULR rules**")
         st.caption(
-            f"ULR move >= +{values['min_ulr_deterioration_pts']:.1f} pts; "
-            f"latest ULR >= {values['min_current_ulr_pct']:.1f}%; "
+            f"ULR increase >= +{values['min_ulr_deterioration_pts']:.1f} pts; "
+            f"current ULR >= {values['min_current_ulr_pct']:.1f}%; "
             f"controlled ULR <= {values['controlled_ulr_pct']:.1f}%"
         )
-        st.markdown("**Segment share rules**")
+        st.markdown("**Share inside segment rules**")
         st.caption(
-            f"Segment share move >= +{values['min_segment_share_increase_pts']:.2f} pts; "
-            f"segment share move <= -{values['min_segment_share_reduction_pts']:.2f} pts; "
-            f"stable segment share band within +/-{values['stable_segment_share_band_pts']:.2f} pts"
+            f"Share increase inside segment >= +{values['min_segment_share_increase_pts']:.2f} pts; "
+            f"share reduction inside segment <= -{values['min_segment_share_reduction_pts']:.2f} pts; "
+            f"stable segment share movement band within +/-{values['stable_segment_share_band_pts']:.2f} pts"
         )
         st.markdown("**Materiality rules**")
         st.caption(
             f"GWP >= {format_currency(values['min_latest_gwp_m'] * 1_000_000)}; "
-            f"segment share >= {values['min_latest_segment_share_pct']:.2f}%; "
-            f"portfolio share >= {values['min_latest_portfolio_share_pct']:.2f}%"
+            f"current share inside segment >= {values['min_latest_segment_share_pct']:.2f}%; "
+            f"current share of total portfolio >= {values['min_latest_portfolio_share_pct']:.2f}%"
         )
         st.markdown("**Stability rules**")
         st.caption(f"ULR band within +/-{values['stable_ulr_band_pts']:.1f} pts")
@@ -1679,15 +1679,15 @@ def _combined_detection_results(
                 ),
                 "Trigger ULR type": row.get("TRIGGER_ULR_TYPE", "N/A"),
                 "ULR movement": _format_signed_pts(row.get("TRIGGER_ULR_CHANGE_PTS")),
-                "Segment share movement": _format_signed_pts(
+                "Share movement inside segment": _format_signed_pts(
                     row.get(SEGMENT_SHARE_CHANGE_COLUMN, row.get("SHARE_CHANGE_PTS"))
                 ),
                 "Latest weighted GWP": format_currency(row.get("LATEST_GWP")),
                 "Latest ULR": format_ulr(row.get("TRIGGER_LATEST_ULR")),
                 "Computed reason": _short_detection_reason(row, category, reason, thresholds),
                 "Baseline ULR": format_ulr(row.get("BASELINE_ULR")),
-                "Baseline segment share": _format_pct(row.get("BASELINE_SEGMENT_SHARE", row.get("BASELINE_SHARE"))),
-                "Latest segment share": _format_pct(row.get("LATEST_SEGMENT_SHARE", row.get("LATEST_SHARE"))),
+                "Baseline share inside segment": _format_pct(row.get("BASELINE_SEGMENT_SHARE", row.get("BASELINE_SHARE"))),
+                "Current share inside segment": _format_pct(row.get("LATEST_SEGMENT_SHARE", row.get("LATEST_SHARE"))),
                 "Latest portfolio share": _format_pct(row.get("LATEST_PORTFOLIO_SHARE")),
                 "Baseline weighted GWP": format_currency(row.get("BASELINE_GWP")),
                 "Latest weighted GWP detail": format_currency(row.get("LATEST_GWP")),
@@ -1788,7 +1788,8 @@ def _short_detection_reason(row, category, fallback_reason, thresholds):
     if category == "Controlled Growth":
         return (
             f"{risk_code} classified as Controlled Growth: segment share increased by "
-            f"{share_change}, ULR movement was {ulr_change} below the deterioration threshold, "
+            f"{share_change}, ULR increase was {ulr_change} against the "
+            f"+{thresholds['min_ulr_deterioration_pts']:.1f} pts deterioration threshold, "
             f"latest ULR stayed controlled at {latest_ulr}, latest GWP is {latest_gwp}."
         )
     if category == "Stable Material Performer":
@@ -1818,21 +1819,13 @@ def _render_detection_summary(
 ):
     if detection_df.empty:
         _render_headline_detection_cards(detection_df, thresholds)
-        _render_detection_methodology_expander(
-            thresholds,
-            start_period_label,
-            selected_period_label,
-        )
+        _render_active_detection_rules(thresholds)
         st.markdown("**Combined detection table**")
         st.info("No segment/risk-code pocket movements met the selected detection thresholds.")
         return
 
     _render_headline_detection_cards(detection_df, thresholds)
-    _render_detection_methodology_expander(
-        thresholds,
-        start_period_label,
-        selected_period_label,
-    )
+    _render_active_detection_rules(thresholds)
     st.markdown("**Combined detection table**")
 
     table_df = detection_df.copy()
@@ -1845,9 +1838,9 @@ def _render_detection_summary(
         "Baseline ULR",
         "Latest ULR",
         "ULR movement",
-        "Baseline segment share",
-        "Latest segment share",
-        "Segment share movement",
+        "Baseline share inside segment",
+        "Current share inside segment",
+        "Share movement inside segment",
         "Latest portfolio share",
         "Baseline weighted GWP",
         "Latest weighted GWP detail",
@@ -2027,7 +2020,9 @@ def _detection_card_rule_values(thresholds):
         "current_portfolio_share": (
             f">= {thresholds['min_latest_portfolio_share_pct']:.2f}%"
         ),
-        "ulr_below_deterioration_threshold": "below deterioration threshold",
+        "ulr_below_deterioration_threshold": (
+            f"< +{thresholds['min_ulr_deterioration_pts']:.1f} pts"
+        ),
         "current_ulr_controlled": f"<= {thresholds['controlled_ulr_pct']:.1f}%",
         "ulr_movement_band": f"within +/-{thresholds['stable_ulr_band_pts']:.1f} pts",
         "segment_share_band": (
@@ -2056,61 +2051,107 @@ def _rule_block_html(grouped_rules):
     return "".join(rows)
 
 
-def _render_detection_methodology_expander(
-    thresholds,
-    start_period_label,
-    selected_period_label,
-):
-    with st.expander("How these counts are calculated"):
-        method = thresholds.get("detection_method", "Selected ULR method")
-        preset = thresholds.get("sensitivity_preset", "Custom")
-        st.markdown(
-            "\n".join(
-                [
-                    "The model starts with all valid reserving-segment/risk-code pockets in the selected scope.",
-                    "",
-                    "For each reserving-segment/risk-code pocket it compares:",
-                    f"- Baseline period: {start_period_label}",
-                    f"- Latest period: {selected_period_label}",
-                    "",
-                    "The category rules follow the same business story as the cards:",
-                    "- Performance got worse or stayed controlled: ULR increase, current ULR, or ULR movement band",
-                    "- Exposure increased, reduced, or stayed stable: segment share movement and current share inside segment",
-                    "- Size is big enough to matter: current GWP and, where used, current share of total portfolio",
-                    "",
-                    "Supporting calculations:",
-                    "- ULR movement = latest ULR - baseline ULR",
-                    "- Segment share movement = latest segment-internal mapped share - baseline segment-internal mapped share",
-                    "- Current share of total portfolio = latest pocket GWP / latest whole-portfolio mapped GWP",
-                    "- GWP movement = latest weighted GWP - baseline weighted GWP",
-                    "",
-                    "ULR detection method:",
-                    f"- {_ulr_method_explanation(method, thresholds)}",
-                    "",
-                    "Sensitivity preset:",
-                    f"- {preset} applies the thresholds shown above.",
-                    "",
-                    "Only pockets meeting the relevant category rules are shown in the compact table.",
-                    "",
-                    "A pocket can increase in absolute GWP but still have lower segment share if the reserving segment grew faster.",
-                ]
+def _render_active_detection_rules(thresholds):
+    category_order = (
+        "Priority Review",
+        "Positive Discipline",
+        "Controlled Growth",
+        "Stable Material Performer",
+    )
+    rule_values = _detection_card_rule_values(thresholds)
+    category_cards = []
+    for category in category_order:
+        grouped_rules = []
+        for group_label, rules in DETECTION_CARD_RULE_GROUPS.get(category, ()):
+            visible_rules = [
+                (label, rule_values.get(rule_key))
+                for label, rule_key in rules
+                if rule_values.get(rule_key) not in (None, "")
+            ]
+            if visible_rules:
+                grouped_rules.append((group_label, visible_rules))
+        category_cards.append(
+            "<div class='trend-rules-card'>"
+            f"<div class='trend-rules-card-title'>{html.escape(category)} rules</div>"
+            f"{_compact_rule_block_html(grouped_rules)}"
+            "</div>"
+        )
+
+    st.markdown(
+        "<section class='trend-active-rules'>"
+        "<div class='trend-section-heading'>Active detection rules</div>"
+        "<div class='trend-section-note'>Counts are calculated on reserving-segment + risk-code pockets using the active rules below.</div>"
+        "<div class='trend-rules-grid'>"
+        + "".join(category_cards)
+        + "</div>"
+        "<div class='trend-rules-omission-note'>Rules not shown in a category box are not used by that category. Portfolio share is only used for Priority Review; share reduction is only used for Positive Discipline; stable movement bands are only used for Stable Material Performer.</div>"
+        + _active_preset_values_html(thresholds)
+        + "</section>",
+        unsafe_allow_html=True,
+    )
+
+
+def _compact_rule_block_html(grouped_rules):
+    rows = []
+    for group_label, rules in grouped_rules:
+        rows.append(
+            "<div class='trend-rule-group'>"
+            f"{html.escape(str(group_label))}"
+            "</div>"
+        )
+        for label, value in rules:
+            rows.append(
+                "<div class='trend-rule-row'>"
+                f"<span>{html.escape(str(label))}</span>"
+                f"<strong>{html.escape(str(value))}</strong>"
+                "</div>"
             )
-        )
+    return "".join(rows)
 
 
-def _ulr_method_explanation(method, thresholds):
-    if method == "Worst selected ULR deterioration":
-        return (
-            "For each segment/risk-code pocket, the model checks the selected ULR views and uses "
-            "the one with the largest deterioration as the trigger ULR."
-        )
-    if method == "Average selected ULR deterioration":
-        return (
-            "For each segment/risk-code pocket, the model averages the selected ULR views at baseline "
-            "and latest, then compares the average movement."
-        )
-    selected = ", ".join(thresholds.get("selected_ulr_labels", [])) or "the selected ULR"
-    return f"For each segment/risk-code pocket, the model uses {selected} as the trigger ULR."
+def _active_preset_values_html(thresholds):
+    preset = thresholds.get("sensitivity_preset", "Custom")
+    preset_rows = (
+        ("Minimum ULR deterioration", f"+{thresholds['min_ulr_deterioration_pts']:.1f} pts"),
+        ("Minimum current ULR", f"{thresholds['min_current_ulr_pct']:.1f}%"),
+        (
+            "Minimum segment share increase",
+            f"+{thresholds['min_segment_share_increase_pts']:.2f} pts",
+        ),
+        (
+            "Minimum segment share reduction",
+            f"-{thresholds['min_segment_share_reduction_pts']:.2f} pts",
+        ),
+        ("Minimum current GWP", format_currency(thresholds["min_latest_gwp"])),
+        (
+            "Minimum current share inside segment",
+            f"{thresholds['min_latest_segment_share_pct']:.2f}%",
+        ),
+        (
+            "Minimum current share of total portfolio",
+            f"{thresholds['min_latest_portfolio_share_pct']:.2f}%",
+        ),
+        ("Controlled ULR threshold", f"{thresholds['controlled_ulr_pct']:.1f}%"),
+        ("Stable ULR movement band", f"+/-{thresholds['stable_ulr_band_pts']:.1f} pts"),
+        (
+            "Stable segment share movement band",
+            f"+/-{thresholds['stable_segment_share_band_pts']:.2f} pts",
+        ),
+    )
+    rows_html = "".join(
+        "<div class='trend-preset-row'>"
+        f"<span>{html.escape(label)}</span>"
+        f"<strong>{html.escape(value)}</strong>"
+        "</div>"
+        for label, value in preset_rows
+    )
+    return (
+        "<div class='trend-preset-card'>"
+        "<div class='trend-preset-title'>Active preset values</div>"
+        f"<div class='trend-preset-name'>Preset: <strong>{html.escape(str(preset))}</strong></div>"
+        f"<div class='trend-preset-grid'>{rows_html}</div>"
+        "</div>"
+    )
 
 
 def _render_selected_risk_code_evidence(
@@ -3177,7 +3218,7 @@ def _add_map_quadrant_labels(fig, x_range, y_range):
     fig.add_annotation(
         x=x_min,
         y=y_max,
-        text="Controlled growth: ULR controlled + segment share higher",
+        text="Controlled growth: ULR controlled + share inside segment higher",
         showarrow=False,
         xanchor="left",
         yanchor="top",
@@ -3293,6 +3334,87 @@ def _apply_trend_page_style():
             font-weight: 700;
             text-align: right;
             overflow-wrap: anywhere;
+        }
+        .trend-active-rules {
+            margin: -4px 0 22px;
+        }
+        .trend-section-heading {
+            color: #142033;
+            font-size: 16px;
+            font-weight: 800;
+            margin: 2px 0 4px;
+        }
+        .trend-section-note,
+        .trend-rules-omission-note {
+            color: #64748b;
+            font-size: 12px;
+            line-height: 1.35;
+        }
+        .trend-section-note {
+            margin-bottom: 10px;
+        }
+        .trend-rules-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 12px;
+            margin: 8px 0 10px;
+        }
+        .trend-rules-card,
+        .trend-preset-card {
+            background: #ffffff;
+            border: 1px solid #dfe5ee;
+            border-radius: 8px;
+            box-shadow: 0 1px 2px rgba(20,32,51,0.04);
+        }
+        .trend-rules-card {
+            padding: 12px 14px;
+        }
+        .trend-rules-card-title,
+        .trend-preset-title {
+            color: #142033;
+            font-size: 13px;
+            font-weight: 800;
+            margin-bottom: 8px;
+        }
+        .trend-rules-omission-note {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 8px 10px;
+            margin: 10px 0 12px;
+        }
+        .trend-preset-card {
+            padding: 12px 14px 14px;
+        }
+        .trend-preset-name {
+            color: #475569;
+            font-size: 12px;
+            margin-bottom: 8px;
+        }
+        .trend-preset-name strong {
+            color: #111827;
+        }
+        .trend-preset-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 0 18px;
+        }
+        .trend-preset-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            align-items: baseline;
+            border-top: 1px solid #eef2f7;
+            padding: 5px 0;
+        }
+        .trend-preset-row span {
+            color: #64748b;
+        }
+        .trend-preset-row strong {
+            color: #111827;
+            font-weight: 700;
+            text-align: right;
+            white-space: nowrap;
         }
         div[data-testid="stDataFrame"] {
             border: 1px solid #000000;
