@@ -1642,9 +1642,7 @@ def plot_risk_code_ulr_diagnostic_bubble(
                     "transition": {"duration": 250},
                 },
             ],
-            "label": pd.to_datetime(period_row[PERIOD_DATE_COLUMN]).strftime(
-                "%b %Y"
-            ),
+            "label": str(period),
             "method": "animate",
         }
         for period, period_row in zip(period_values, periods)
@@ -1684,7 +1682,7 @@ def plot_risk_code_ulr_diagnostic_bubble(
                 "type": "buttons",
                 "direction": "left",
                 "showactive": False,
-                "x": 0.14,
+                "x": 0.12,
                 "y": -0.105,
                 "xanchor": "left",
                 "yanchor": "top",
@@ -1723,9 +1721,9 @@ def plot_risk_code_ulr_diagnostic_bubble(
         sliders=[
             {
                 "active": active_period_index,
-                "x": 0.235,
+                "x": 0.205,
                 "y": -0.105,
-                "len": 0.68,
+                "len": 0.72,
                 "bgcolor": "white",
                 "activebgcolor": "#dbeafe",
                 "bordercolor": "#94a3b8",
