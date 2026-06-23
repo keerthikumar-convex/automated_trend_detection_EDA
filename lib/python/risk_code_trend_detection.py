@@ -503,7 +503,7 @@ def render_risk_code_trend_detection_page():
     st.caption(
         "Select a classified risk-code pocket to see how ULR, segment share, and GWP moved from the lookback period to the selected period."
     )
-    selected_evidence_pocket = _render_selected_risk_code_evidence(
+    _render_selected_risk_code_evidence(
         scope_period_df,
         trend_df,
         detection_results_df,
@@ -512,15 +512,6 @@ def render_risk_code_trend_detection_page():
         lookback_start_period,
         thresholds,
     )
-    selected_risk_code = (
-        selected_evidence_pocket["risk_code"] if selected_evidence_pocket else None
-    )
-    selected_evidence_segment = (
-        selected_evidence_pocket["reserving_segment"]
-        if selected_evidence_pocket
-        else selected_reserving_segment
-    )
-    drilldown_reserving_segment = selected_reserving_segment or selected_evidence_segment
 
     st.subheader("5. Risk Code ULR Diagnostic Bubble Chart")
     st.caption(
@@ -549,19 +540,7 @@ def render_risk_code_trend_detection_page():
         else:
             st.info("No ULR diagnostic bubble chart is available for the selected filters.")
 
-    st.subheader("6. Broker and Reserving Segment Drilldown")
-    _render_drilldown_section(
-        broker_df,
-        segment_df,
-        selected_risk_code,
-        drilldown_reserving_segment,
-        selected_period,
-        lookback_start_period,
-        selected_ulr_columns,
-        trend_df,
-    )
-
-    st.subheader("7. Weighted GWP Ranking Context")
+    st.subheader("6. Weighted GWP Ranking Context")
     context_fig = plot_risk_code_weighted_gwp_context(
         filtered_scope_df,
         trend_df,
@@ -573,16 +552,6 @@ def render_risk_code_trend_detection_page():
         st.plotly_chart(context_fig, use_container_width=True)
     else:
         st.info("No weighted GWP ranking context is available for the selected filters.")
-
-    st.subheader("8. Auto-generated Insight")
-    _render_dynamic_insights(
-        trend_df,
-        categorized_df,
-        positive_df,
-        displayed_top_df,
-        thresholds,
-        category_filter,
-    )
 
 
 @st.cache_data(show_spinner=False, ttl=600)
