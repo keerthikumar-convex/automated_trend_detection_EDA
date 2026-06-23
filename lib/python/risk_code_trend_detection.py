@@ -3175,16 +3175,23 @@ def _render_detection_summary(
         st.info("No detection rows match the visible category filter.")
         return
 
-    st.caption(
-        f"Showing 10 visible rows at a time; use the visible scrollbars to review all {len(table_df):,} rows and columns."
-    )
     display_df = table_df[display_columns].rename(
         columns={
             "Reserving segment split": "Reserving segment",
             "Latest weighted GWP detail": "Latest weighted GWP",
         }
     )
+    unfiltered_row_count = len(display_df)
+    display_df = _render_detection_table_filters(display_df)
+    if display_df.empty:
+        st.info("No detection rows match the selected table filters.")
+        return
+
     with st.container():
+        st.caption(
+            "Showing 10 visible rows at a time; use the visible scrollbars to review "
+            f"{len(display_df):,} of {unfiltered_row_count:,} rows and all columns."
+        )
         st.markdown(
             '<div class="trend-detection-table-shell">',
             unsafe_allow_html=True,
@@ -3197,6 +3204,74 @@ def _render_detection_summary(
             column_config=_detection_table_column_config(),
         )
         st.markdown("</div>", unsafe_allow_html=True)
+
+
+def _render_detection_table_filters(display_df):
+    if display_df.empty:
+        return display_df
+
+    filtered_df = display_df.copy()
+    with st.expander("Table column filters", expanded=False):
+        filter_columns_key = "risk_code_trend_detection_table_filter_columns"
+        saved_columns = st.session_state.get(filter_columns_key, [])
+        valid_saved_columns = [
+            column for column in saved_columns if column in display_df.columns
+        ]
+        if saved_columns != valid_saved_columns:
+            st.session_state[filter_columns_key] = valid_saved_columns
+        selected_columns = st.multiselect(
+            "Filter by columns",
+            options=list(display_df.columns),
+            key=filter_columns_key,
+            help="Choose one or more visible table columns, then select values or type text to filter rows.",
+        )
+        for column in selected_columns:
+            filtered_df = _apply_detection_table_column_filter(filtered_df, column)
+    return filtered_df
+
+
+def _apply_detection_table_column_filter(display_df, column):
+    if column not in display_df.columns or display_df.empty:
+        return display_df
+
+    filter_key = _detection_table_filter_key(column)
+    values = display_df[column].fillna("N/A").astype(str)
+    unique_values = sorted(values.unique(), key=lambda value: value.lower())
+    if len(unique_values) <= 200:
+        values_key = f"{filter_key}_values"
+        saved_values = st.session_state.get(values_key, [])
+        valid_saved_values = [value for value in saved_values if value in unique_values]
+        if saved_values != valid_saved_values:
+            st.session_state[values_key] = valid_saved_values
+        selected_values = st.multiselect(
+            f"{column} values",
+            options=unique_values,
+            key=values_key,
+            help="Leave empty to keep all values for this column.",
+        )
+        if selected_values:
+            return display_df[values.isin(selected_values)].copy()
+        return display_df
+
+    search_text = st.text_input(
+        f"{column} contains",
+        value="",
+        key=f"{filter_key}_contains",
+        help="Case-insensitive text filter for this column.",
+    ).strip()
+    if search_text:
+        return display_df[
+            values.str.contains(search_text, case=False, na=False, regex=False)
+        ].copy()
+    return display_df
+
+
+def _detection_table_filter_key(column):
+    key = "".join(
+        character.lower() if character.isalnum() else "_"
+        for character in str(column)
+    ).strip("_")
+    return f"risk_code_trend_detection_table_filter_{key or 'column'}"
 
 
 def _style_detection_display_table(display_df):
