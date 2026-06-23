@@ -139,6 +139,10 @@ SENSITIVITY_PRESETS = {
     },
 }
 
+CUSTOM_RULE_STATE_KEY = "risk_code_trend_applied_custom_rules"
+CUSTOM_RULE_VERSION_KEY = "risk_code_trend_custom_rule_version"
+CUSTOM_RULE_WIDGET_PREFIX = "risk_code_trend_custom_rule"
+
 DETECTION_CARD_RULE_GROUPS = {
     "Priority Review": (
         (
@@ -1252,6 +1256,7 @@ def _render_threshold_controls():
     if sensitivity == "Custom":
         rule_values = _render_custom_rule_form()
     else:
+        _clear_custom_rule_session()
         rule_values = _rule_values_from_preset(sensitivity)
         _render_rule_summary("Preset rules", rule_values)
 
@@ -1296,6 +1301,7 @@ def _complete_rule_values(values):
     defaults = SENSITIVITY_PRESETS["Balanced"]
     completed = {key: float(defaults[key]) for key in defaults}
     alias_map = {
+        "min_latest_ulr_pct": "min_current_ulr_pct",
         "min_share_increase_pts": "min_segment_share_increase_pts",
         "share_reduction_threshold_pts": "min_segment_share_reduction_pts",
         "min_latest_share_pct": "min_latest_segment_share_pct",
@@ -1311,10 +1317,21 @@ def _complete_rule_values(values):
 
 
 def _custom_rule_session_values():
-    state_key = "risk_code_trend_applied_custom_rules"
-    if state_key not in st.session_state:
-        st.session_state[state_key] = _visible_rule_values(SENSITIVITY_PRESETS["Balanced"])
-    return _complete_rule_values(st.session_state[state_key])
+    if CUSTOM_RULE_STATE_KEY not in st.session_state:
+        st.session_state[CUSTOM_RULE_STATE_KEY] = _visible_rule_values(
+            SENSITIVITY_PRESETS["Balanced"]
+        )
+    return _complete_rule_values(st.session_state[CUSTOM_RULE_STATE_KEY])
+
+
+def _clear_custom_rule_session():
+    for key in list(st.session_state.keys()):
+        if (
+            key == CUSTOM_RULE_STATE_KEY
+            or key == CUSTOM_RULE_VERSION_KEY
+            or str(key).startswith(f"{CUSTOM_RULE_WIDGET_PREFIX}_")
+        ):
+            del st.session_state[key]
 
 
 def _visible_rule_values(values):
@@ -1334,130 +1351,255 @@ def _visible_rule_values(values):
 
 
 def _render_custom_rule_form():
-    applied_values = _custom_rule_session_values()
-    version_key = "risk_code_trend_custom_form_version"
-    st.session_state.setdefault(version_key, 0)
-    version = st.session_state[version_key]
+    rule_values = _custom_rule_session_values()
+    _initialise_custom_rule_widget_values(rule_values)
 
-    with st.sidebar.expander("Custom detection rules", expanded=True):
-        with st.form(f"risk_code_trend_custom_rules_form_{version}"):
-            st.markdown("**ULR rules**")
-            min_ulr_deterioration_pts = st.number_input(
-                "Minimum ULR deterioration in points",
-                min_value=0.0,
-                max_value=1000.0,
-                value=float(applied_values["min_ulr_deterioration_pts"]),
-                step=0.5,
-            )
-            min_current_ulr_pct = st.number_input(
-                "Minimum latest/current ULR percentage",
-                min_value=-1000.0,
-                max_value=1000.0,
-                value=float(applied_values["min_current_ulr_pct"]),
-                step=5.0,
-            )
-            controlled_ulr_pct = st.number_input(
-                "Controlled ULR threshold percentage",
-                min_value=-1000.0,
-                max_value=1000.0,
-                value=float(applied_values["controlled_ulr_pct"]),
-                step=5.0,
-            )
-
-            st.markdown("**Share inside segment rules**")
-            min_segment_share_increase_pts = st.number_input(
-                "Minimum segment share increase in points",
-                min_value=0.0,
-                max_value=100.0,
-                value=float(applied_values["min_segment_share_increase_pts"]),
-                step=0.05,
-                format="%.2f",
-            )
-            min_segment_share_reduction_pts = st.number_input(
-                "Minimum segment share reduction in points",
-                min_value=0.0,
-                max_value=100.0,
-                value=float(applied_values["min_segment_share_reduction_pts"]),
-                step=0.05,
-                format="%.2f",
-            )
-            stable_segment_share_band_pts = st.number_input(
-                "Stable segment share movement band in points",
-                min_value=0.0,
-                max_value=100.0,
-                value=float(applied_values["stable_segment_share_band_pts"]),
-                step=0.05,
-                format="%.2f",
-            )
-
-            st.markdown("**Materiality rules**")
-            min_latest_gwp_m = st.number_input(
-                "Minimum latest mapped GWP ($m)",
-                min_value=0.0,
-                max_value=100000.0,
-                value=float(applied_values["min_latest_gwp_m"]),
-                step=5.0,
-            )
-            min_latest_segment_share_pct = st.number_input(
-                "Minimum latest segment share (%)",
-                min_value=0.0,
-                max_value=100.0,
-                value=float(applied_values["min_latest_segment_share_pct"]),
-                step=0.05,
-                format="%.2f",
-            )
-            min_latest_portfolio_share_pct = st.number_input(
-                "Minimum latest portfolio share (%)",
-                min_value=0.0,
-                max_value=100.0,
-                value=float(applied_values["min_latest_portfolio_share_pct"]),
-                step=0.05,
-                format="%.2f",
-            )
-
-            st.markdown("**Stability rules**")
-            stable_ulr_band_pts = st.number_input(
-                "Stable ULR movement band in points",
-                min_value=0.0,
-                max_value=1000.0,
-                value=float(applied_values["stable_ulr_band_pts"]),
-                step=0.5,
-            )
-
-            apply_custom = st.form_submit_button("Apply custom rules")
-            reset_custom = st.form_submit_button("Reset custom rules to Balanced")
-
-    if apply_custom:
-        applied_values = _complete_rule_values(
-            {
-                "min_ulr_deterioration_pts": min_ulr_deterioration_pts,
-                "min_current_ulr_pct": min_current_ulr_pct,
-                "controlled_ulr_pct": controlled_ulr_pct,
-                "min_segment_share_increase_pts": min_segment_share_increase_pts,
-                "min_segment_share_reduction_pts": min_segment_share_reduction_pts,
-                "stable_segment_share_band_pts": stable_segment_share_band_pts,
-                "min_latest_gwp_m": min_latest_gwp_m,
-                "min_latest_segment_share_pct": min_latest_segment_share_pct,
-                "min_latest_portfolio_share_pct": min_latest_portfolio_share_pct,
-                "stable_ulr_band_pts": stable_ulr_band_pts,
-            }
+    st.sidebar.markdown("**Custom detection rules**")
+    with st.sidebar.expander("Priority Review rules", expanded=True):
+        _render_custom_number_input(
+            "min_ulr_deterioration_pts",
+            "ULR increase must be at least",
+            min_value=0.0,
+            max_value=200.0,
+            step=0.5,
+            unit_help="points",
         )
-        st.session_state["risk_code_trend_applied_custom_rules"] = _visible_rule_values(
-            applied_values
+        _render_custom_number_input(
+            "min_current_ulr_pct",
+            "Current ULR must be at least",
+            min_value=0.0,
+            max_value=300.0,
+            step=1.0,
+            unit_help="%",
         )
-        st.sidebar.success("Custom rules applied.")
-        return applied_values
+        _render_custom_number_input(
+            "min_segment_share_increase_pts",
+            "Share increase inside segment must be at least",
+            min_value=0.0,
+            max_value=100.0,
+            step=0.05,
+            unit_help="percentage points",
+        )
+        _render_custom_number_input(
+            "min_latest_gwp_m",
+            "Current GWP must be at least",
+            min_value=0.0,
+            max_value=10000.0,
+            step=5.0,
+            unit_help="$m",
+        )
+        _render_custom_number_input(
+            "min_latest_segment_share_pct",
+            "Current share inside segment must be at least",
+            min_value=0.0,
+            max_value=100.0,
+            step=0.01,
+            unit_help="%",
+        )
+        _render_custom_number_input(
+            "min_latest_portfolio_share_pct",
+            "Current share of total portfolio must be at least",
+            min_value=0.0,
+            max_value=100.0,
+            step=0.01,
+            unit_help="%",
+        )
+
+    with st.sidebar.expander("Positive Discipline rules", expanded=False):
+        _render_shared_custom_rule(
+            "Uses ULR increase threshold from Priority Review",
+            "min_ulr_deterioration_pts",
+            "signed_pts",
+        )
+        _render_custom_number_input(
+            "min_segment_share_reduction_pts",
+            "Share reduction inside segment must be at least",
+            min_value=0.0,
+            max_value=100.0,
+            step=0.05,
+            unit_help="percentage points",
+        )
+        _render_shared_custom_rule(
+            "Uses Current GWP threshold from Priority Review",
+            "min_latest_gwp_m",
+            "money_m",
+        )
+        _render_shared_custom_rule(
+            "Uses Current share inside segment from Priority Review",
+            "min_latest_segment_share_pct",
+            "pct",
+        )
+
+    with st.sidebar.expander("Controlled Growth rules", expanded=False):
+        _render_shared_custom_rule(
+            "Uses Share increase inside segment from Priority Review",
+            "min_segment_share_increase_pts",
+            "signed_pts",
+        )
+        _render_shared_custom_rule(
+            "Uses ULR increase threshold from Priority Review: must stay below",
+            "min_ulr_deterioration_pts",
+            "signed_pts",
+        )
+        _render_custom_number_input(
+            "controlled_ulr_pct",
+            "Current ULR must be at or below",
+            min_value=0.0,
+            max_value=300.0,
+            step=1.0,
+            unit_help="%",
+        )
+        _render_shared_custom_rule(
+            "Uses Current GWP threshold from Priority Review",
+            "min_latest_gwp_m",
+            "money_m",
+        )
+        _render_shared_custom_rule(
+            "Uses Current share inside segment from Priority Review",
+            "min_latest_segment_share_pct",
+            "pct",
+        )
+
+    with st.sidebar.expander("Stable Material Performer rules", expanded=False):
+        _render_shared_custom_rule(
+            "Uses Current ULR controlled threshold from Controlled Growth",
+            "controlled_ulr_pct",
+            "lte_pct",
+        )
+        _render_custom_number_input(
+            "stable_ulr_band_pts",
+            "ULR movement must stay within",
+            min_value=0.0,
+            max_value=200.0,
+            step=0.5,
+            unit_help="+/- points",
+        )
+        _render_custom_number_input(
+            "stable_segment_share_band_pts",
+            "Share movement inside segment must stay within",
+            min_value=0.0,
+            max_value=100.0,
+            step=0.05,
+            unit_help="+/- percentage points",
+        )
+        _render_shared_custom_rule(
+            "Uses Current GWP threshold from Priority Review",
+            "min_latest_gwp_m",
+            "money_m",
+        )
+        _render_shared_custom_rule(
+            "Uses Current share inside segment from Priority Review",
+            "min_latest_segment_share_pct",
+            "pct",
+        )
+
+    apply_custom = st.sidebar.button(
+        "Apply custom rules",
+        key="risk_code_trend_apply_custom_rules",
+    )
+    reset_custom = st.sidebar.button(
+        "Reset custom rules to Balanced",
+        key="risk_code_trend_reset_custom_rules",
+    )
 
     if reset_custom:
-        applied_values = _complete_rule_values(SENSITIVITY_PRESETS["Balanced"])
-        st.session_state["risk_code_trend_applied_custom_rules"] = _visible_rule_values(
-            applied_values
+        st.session_state[CUSTOM_RULE_STATE_KEY] = _visible_rule_values(
+            SENSITIVITY_PRESETS["Balanced"]
         )
-        st.session_state[version_key] = version + 1
-        st.sidebar.success("Custom rules reset to Balanced.")
-        return applied_values
+        st.session_state[CUSTOM_RULE_VERSION_KEY] = (
+            int(st.session_state.get(CUSTOM_RULE_VERSION_KEY, 0)) + 1
+        )
+        _rerun_streamlit_page()
 
-    return applied_values
+    if apply_custom:
+        st.session_state[CUSTOM_RULE_STATE_KEY] = _visible_rule_values(
+            _custom_rule_session_values()
+        )
+        st.sidebar.success("Custom rules applied.")
+
+    return _custom_rule_session_values()
+
+
+def _initialise_custom_rule_widget_values(rule_values):
+    version = int(st.session_state.setdefault(CUSTOM_RULE_VERSION_KEY, 0))
+    for rule_key, value in _complete_rule_values(rule_values).items():
+        widget_key = _custom_rule_widget_key(rule_key, version)
+        if widget_key not in st.session_state:
+            st.session_state[widget_key] = float(value)
+
+
+def _custom_rule_widget_key(rule_key, version=None):
+    if version is None:
+        version = int(st.session_state.get(CUSTOM_RULE_VERSION_KEY, 0))
+    return f"{CUSTOM_RULE_WIDGET_PREFIX}_{version}_{rule_key}"
+
+
+def _render_custom_number_input(
+    rule_key,
+    label,
+    min_value,
+    max_value,
+    step,
+    unit_help,
+):
+    widget_key = _custom_rule_widget_key(rule_key)
+    st.session_state[widget_key] = _bounded_float(
+        st.session_state.get(widget_key, SENSITIVITY_PRESETS["Balanced"][rule_key]),
+        min_value,
+        max_value,
+    )
+    value = st.number_input(
+        label,
+        min_value=float(min_value),
+        max_value=float(max_value),
+        step=float(step),
+        format="%.2f",
+        key=widget_key,
+        help=unit_help,
+        disabled=False,
+    )
+    custom_values = _custom_rule_session_values()
+    custom_values[rule_key] = float(value)
+    st.session_state[CUSTOM_RULE_STATE_KEY] = _visible_rule_values(custom_values)
+    st.caption(unit_help)
+    return float(value)
+
+
+def _bounded_float(value, min_value, max_value):
+    try:
+        numeric_value = float(value)
+    except (TypeError, ValueError):
+        numeric_value = float(min_value)
+    return min(max(numeric_value, float(min_value)), float(max_value))
+
+
+def _render_shared_custom_rule(label, rule_key, value_format):
+    values = _custom_rule_session_values()
+    st.caption(f"{label}: {_format_custom_rule_value(values[rule_key], value_format)}")
+
+
+def _format_custom_rule_value(value, value_format):
+    value = float(value)
+    if value_format == "signed_pts":
+        return f"+{_format_compact_number(value, 2)} pts"
+    if value_format == "money_m":
+        return f"${_format_compact_number(value, 2)}m"
+    if value_format == "lte_pct":
+        return f"<={_format_compact_number(value, 2)}%"
+    if value_format == "pct":
+        return f"{_format_compact_number(value, 2)}%"
+    return _format_compact_number(value, 2)
+
+
+def _format_compact_number(value, decimals):
+    return f"{float(value):.{decimals}f}".rstrip("0").rstrip(".")
+
+
+def _rerun_streamlit_page():
+    if hasattr(st, "rerun"):
+        st.rerun()
+    elif hasattr(st, "experimental_rerun"):
+        st.experimental_rerun()
 
 
 def _render_rule_summary(title, values):
@@ -3231,6 +3373,32 @@ def _apply_trend_page_style():
         div[data-testid="stDataFrame"] [role="gridcell"],
         div[data-testid="stDataFrame"] [role="row"] {
             border-color: #000000 !important;
+        }
+        section[data-testid="stSidebar"] input,
+        section[data-testid="stSidebar"] textarea,
+        section[data-testid="stSidebar"] [data-baseweb="input"] input {
+            color: #111827 !important;
+            -webkit-text-fill-color: #111827 !important;
+            opacity: 1 !important;
+        }
+        section[data-testid="stSidebar"] [data-baseweb="input"],
+        section[data-testid="stSidebar"] [data-baseweb="input"] > div {
+            background-color: #ffffff !important;
+            border-color: #94a3b8 !important;
+        }
+        section[data-testid="stSidebar"] div.stButton > button,
+        section[data-testid="stSidebar"] div.stFormSubmitButton > button {
+            background: #ffffff !important;
+            color: #111827 !important;
+            border: 1px solid #64748b !important;
+            border-radius: 6px !important;
+            font-weight: 700 !important;
+        }
+        section[data-testid="stSidebar"] div.stButton > button:hover,
+        section[data-testid="stSidebar"] div.stFormSubmitButton > button:hover {
+            background: #e8f0ff !important;
+            color: #0f172a !important;
+            border-color: #2f6fed !important;
         }
         </style>
         """,
