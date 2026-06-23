@@ -94,6 +94,13 @@ COMBINED_CATEGORY_COLORS = {
     POSITIVE_STABLE_MATERIAL: "#7e3f98",
     "Other": "#94a3b8",
 }
+BUBBLE_CHART_CATEGORIES = [
+    "Priority Review",
+    "Positive Discipline",
+    "Controlled Growth",
+    "Stable Material Performer",
+    "Other",
+]
 
 SEVERITY_ORDER = {"High": 0, "Medium": 1, "Low": 2}
 UNMAPPED_CODES = {"UNMAPPED"}
@@ -492,7 +499,34 @@ def render_risk_code_trend_detection_page():
         else:
             st.info("No categorized risk-code trends match the current category filter.")
 
-    st.subheader("4. Why this risk-code pocket was flagged")
+    st.subheader("4. Risk Code ULR Diagnostic Bubble Chart")
+    st.caption(
+        "This chart shows the selected classified segment/risk-code pockets by weighted ULR and weighted GWP over time. Use the category selector to focus on Priority Review, Positive Discipline, Controlled Growth, Stable Material Performer, or Other."
+    )
+    bubble_chart_category = st.selectbox(
+        "Bubble chart category",
+        options=BUBBLE_CHART_CATEGORIES,
+        index=0,
+        key="risk_code_trend_bubble_chart_category",
+    )
+    if selected_period == lookback_start_period:
+        st.info("At least two accounting periods are needed to animate ULR movement.")
+    else:
+        bubble_fig = plot_risk_code_ulr_diagnostic_bubble(
+            filtered_scope_df,
+            trend_df,
+            selected_period,
+            lookback_start_period,
+            selected_ulr_columns,
+            bubble_chart_category,
+            top_n=10,
+        )
+        if bubble_fig is not None:
+            st.plotly_chart(bubble_fig, use_container_width=True)
+        else:
+            st.info("No ULR diagnostic bubble chart is available for the selected filters.")
+
+    st.subheader("5. Why this risk-code pocket was flagged")
     st.caption(
         "Select a classified risk-code pocket to see how ULR, segment share, and GWP moved from the lookback period to the selected period."
     )
@@ -514,22 +548,6 @@ def render_risk_code_trend_detection_page():
         else selected_reserving_segment
     )
     drilldown_reserving_segment = selected_reserving_segment or selected_evidence_segment
-
-    st.subheader("5. Risk Code ULR Diagnostic Bubble Chart")
-    st.caption(
-        "This chart shows the selected reserving-segment/risk-code pockets by weighted ULR and weighted GWP for the selected accounting period and ULR views. It uses the same filtered data as the detection model."
-    )
-    bubble_fig = plot_risk_code_ulr_diagnostic_bubble(
-        filtered_scope_df,
-        trend_df,
-        selected_period,
-        selected_ulr_columns,
-        top_n=min(max(top_n_alerts, 10), 40),
-    )
-    if bubble_fig is not None:
-        st.plotly_chart(bubble_fig, use_container_width=True)
-    else:
-        st.info("No ULR diagnostic bubble chart is available for the selected filters.")
 
     st.subheader("6. Broker and Reserving Segment Drilldown")
     _render_drilldown_section(
@@ -1348,21 +1366,103 @@ def plot_risk_code_ulr_diagnostic_bubble(
     scope_period_df,
     trend_df,
     selected_period,
+    lookback_start_period,
     selected_ulr_columns,
+    selected_category,
     top_n=20,
 ):
-    if scope_period_df.empty or not selected_ulr_columns:
+    if scope_period_df.empty or trend_df.empty or not selected_ulr_columns:
+        return None
+
+    selected_category = (
+        selected_category
+        if selected_category in BUBBLE_CHART_CATEGORIES
+        else BUBBLE_CHART_CATEGORIES[0]
+    )
+    periods = _portfolio_map_animation_periods(
+        scope_period_df,
+        lookback_start_period,
+        selected_period,
+    )
+    if len(periods) < 2:
+        st.info("At least two accounting periods are needed to animate ULR movement.")
+        return None
+
+    selected_ulr_columns = [
+        col for col in selected_ulr_columns if col in scope_period_df.columns
+    ]
+    if not selected_ulr_columns:
+        return None
+
+    period_values = [row[PERIOD_STR_COLUMN] for row in periods]
+    initial_period = (
+        selected_period if selected_period in period_values else period_values[-1]
+    )
+    active_period_index = period_values.index(initial_period)
+
+    category_df = trend_df.copy()
+    category_df["BUBBLE_CATEGORY"] = category_df.apply(
+        _headline_detection_category,
+        axis=1,
+    )
+    category_df = category_df[
+        category_df["BUBBLE_CATEGORY"].isin(BUBBLE_CHART_CATEGORIES)
+        & category_df["BUBBLE_CATEGORY"].eq(selected_category)
+    ].copy()
+    if category_df.empty:
         return None
 
     latest_df = _period_or_latest_before(scope_period_df, selected_period)
-    if latest_df.empty:
+    latest_gwp_fallback = pd.DataFrame(
+        columns=POCKET_KEY_COLUMNS + ["CURRENT_PERIOD_GWP"]
+    )
+    if not latest_df.empty and PREMIUM_COLUMN in latest_df.columns:
+        latest_gwp_fallback = (
+            latest_df.groupby(POCKET_KEY_COLUMNS, as_index=False)[PREMIUM_COLUMN]
+            .sum()
+            .rename(columns={PREMIUM_COLUMN: "CURRENT_PERIOD_GWP"})
+        )
+
+    if "LATEST_GWP" not in category_df.columns:
+        category_df["LATEST_GWP"] = np.nan
+    ranking_df = category_df[POCKET_KEY_COLUMNS + ["LATEST_GWP"]].copy()
+    ranking_df = ranking_df.merge(
+        latest_gwp_fallback,
+        on=POCKET_KEY_COLUMNS,
+        how="left",
+    )
+    ranking_df["TOP_10_RANK_GWP"] = pd.to_numeric(
+        ranking_df["LATEST_GWP"], errors="coerce"
+    )
+    ranking_df["TOP_10_RANK_GWP"] = ranking_df["TOP_10_RANK_GWP"].fillna(
+        pd.to_numeric(ranking_df["CURRENT_PERIOD_GWP"], errors="coerce")
+    )
+    ranking_df["TOP_10_RANK_GWP"] = ranking_df["TOP_10_RANK_GWP"].fillna(0)
+    top_key_df = (
+        ranking_df.sort_values("TOP_10_RANK_GWP", ascending=False)
+        .drop_duplicates(POCKET_KEY_COLUMNS)
+        .head(top_n)
+        .copy()
+    )
+    if top_key_df.empty:
         return None
 
-    latest_df = latest_df.sort_values(PREMIUM_COLUMN, ascending=False).head(top_n).copy()
-    if latest_df.empty:
-        return None
+    top_keys = set(
+        zip(top_key_df[RESERVING_SEGMENT_COLUMN], top_key_df[RISK_CODE_COLUMN])
+    )
+    top_key_order = [
+        (row[RESERVING_SEGMENT_COLUMN], row[RISK_CODE_COLUMN])
+        for _, row in top_key_df.iterrows()
+    ]
+    y_order = [_format_risk_code_first_pocket_key(key) for key in top_key_order]
+    y_axis_tick_text = [
+        _format_risk_code_first_pocket_key(
+            (_truncate_label(segment, 42), risk_code)
+        )
+        for segment, risk_code in top_key_order
+    ]
 
-    category_cols = [
+    metadata_cols = [
         RESERVING_SEGMENT_COLUMN,
         RISK_CODE_COLUMN,
         "DETECTION_CATEGORY",
@@ -1370,112 +1470,319 @@ def plot_risk_code_ulr_diagnostic_bubble(
         "COMBINED_CATEGORY",
         "TRIGGER_ULR_TYPE",
         "TRIGGER_ULR_CHANGE_PTS",
+        "BASELINE_ULR",
+        "TRIGGER_LATEST_ULR",
+        "BASELINE_SEGMENT_SHARE",
+        "BASELINE_SHARE",
+        "LATEST_SEGMENT_SHARE",
+        "LATEST_SHARE",
+        SEGMENT_SHARE_CHANGE_COLUMN,
+        "SHARE_CHANGE_PTS",
     ]
-    categories = trend_df[[col for col in category_cols if col in trend_df.columns]].copy()
-    latest_df = latest_df.merge(categories, on=POCKET_KEY_COLUMNS, how="left")
-    if RISK_CODE_POCKET_COLUMN not in latest_df.columns:
-        latest_df[RISK_CODE_POCKET_COLUMN] = latest_df.apply(
-            lambda row: _format_pocket_label(
-                row[RESERVING_SEGMENT_COLUMN], row[RISK_CODE_COLUMN]
-            ),
-            axis=1,
-        )
-    latest_df["DETECTION_CATEGORY"] = latest_df["DETECTION_CATEGORY"].fillna("Below threshold")
-    latest_df["POSITIVE_CATEGORY"] = latest_df["POSITIVE_CATEGORY"].fillna("None")
-    latest_df["COMBINED_CATEGORY"] = latest_df["COMBINED_CATEGORY"].fillna("Other")
-    latest_df["TRIGGER_ULR_TYPE"] = latest_df["TRIGGER_ULR_TYPE"].fillna("N/A")
-    latest_df["TRIGGER_ULR_CHANGE_LABEL"] = latest_df["TRIGGER_ULR_CHANGE_PTS"].map(_format_signed_pts)
-    latest_df["WEIGHTED_GWP_LABEL"] = latest_df[PREMIUM_COLUMN].map(format_currency)
-    latest_df["SEGMENT_SHARE_LABEL"] = latest_df[SEGMENT_RISK_CODE_SHARE_COLUMN].map(_format_pct)
-    latest_df["WEIGHTED_GWP_BN"] = latest_df[PREMIUM_COLUMN] / 1_000_000_000
+    for col in metadata_cols:
+        if col not in category_df.columns:
+            category_df[col] = np.nan
+    metadata_df = (
+        category_df[metadata_cols + ["BUBBLE_CATEGORY"]]
+        .drop_duplicates(POCKET_KEY_COLUMNS)
+        .copy()
+    )
+    metadata_df["LATEST_CATEGORY_CLASSIFICATION"] = metadata_df["BUBBLE_CATEGORY"]
+    metadata_df["TRIGGER_ULR_TYPE"] = metadata_df["TRIGGER_ULR_TYPE"].fillna("N/A")
+    metadata_df["BASELINE_ULR_LABEL"] = metadata_df["BASELINE_ULR"].map(format_ulr)
+    metadata_df["LATEST_ULR_LABEL"] = metadata_df["TRIGGER_LATEST_ULR"].map(format_ulr)
+    metadata_df["ULR_CHANGE_LABEL"] = metadata_df["TRIGGER_ULR_CHANGE_PTS"].map(
+        _format_signed_pts
+    )
+    metadata_df["BASELINE_SHARE_LABEL"] = metadata_df.get(
+        "BASELINE_SEGMENT_SHARE", metadata_df["BASELINE_SHARE"]
+    ).map(_format_pct)
+    metadata_df["LATEST_SHARE_LABEL"] = metadata_df.get(
+        "LATEST_SEGMENT_SHARE", metadata_df["LATEST_SHARE"]
+    ).map(_format_pct)
+    metadata_df["SHARE_CHANGE_LABEL"] = metadata_df.get(
+        SEGMENT_SHARE_CHANGE_COLUMN, metadata_df["SHARE_CHANGE_PTS"]
+    ).map(_format_signed_pts)
 
-    risk_code_order = latest_df[RISK_CODE_POCKET_COLUMN].tolist()
+    chart_df = scope_period_df[
+        scope_period_df[PERIOD_STR_COLUMN].isin(period_values)
+    ].copy()
+    chart_df["__POCKET_KEY"] = list(
+        zip(chart_df[RESERVING_SEGMENT_COLUMN], chart_df[RISK_CODE_COLUMN])
+    )
+    chart_df = chart_df[chart_df["__POCKET_KEY"].isin(top_keys)].copy()
+    if chart_df.empty:
+        return None
+
+    chart_df = chart_df.merge(metadata_df, on=POCKET_KEY_COLUMNS, how="inner")
+    chart_df["RISK_CODE_FIRST_POCKET_FULL"] = chart_df["__POCKET_KEY"].map(
+        _format_risk_code_first_pocket_key
+    )
+    chart_df["WEIGHTED_GWP_LABEL"] = chart_df[PREMIUM_COLUMN].map(format_currency)
+    chart_df["WEIGHTED_GWP_BN"] = chart_df[PREMIUM_COLUMN] / 1_000_000_000
+
+    id_cols = [
+        PERIOD_STR_COLUMN,
+        PERIOD_LABEL_COLUMN,
+        PERIOD_DATE_COLUMN,
+        RESERVING_SEGMENT_COLUMN,
+        RISK_CODE_COLUMN,
+        "RISK_CODE_FIRST_POCKET_FULL",
+        "BUBBLE_CATEGORY",
+        "LATEST_CATEGORY_CLASSIFICATION",
+        PREMIUM_COLUMN,
+        "WEIGHTED_GWP_LABEL",
+        "WEIGHTED_GWP_BN",
+        "BASELINE_ULR_LABEL",
+        "LATEST_ULR_LABEL",
+        "ULR_CHANGE_LABEL",
+        "BASELINE_SHARE_LABEL",
+        "LATEST_SHARE_LABEL",
+        "SHARE_CHANGE_LABEL",
+    ]
+    long_df = chart_df.melt(
+        id_vars=id_cols,
+        value_vars=selected_ulr_columns,
+        var_name="ULR_COLUMN",
+        value_name="WEIGHTED_ULR",
+    ).dropna(subset=["WEIGHTED_ULR"])
+    if long_df.empty:
+        return None
+
+    long_df["WEIGHTED_ULR"] = _normalise_ulr_series(long_df["WEIGHTED_ULR"])
+    long_df["WEIGHTED_ULR_PCT"] = long_df["WEIGHTED_ULR"] * 100
+    long_df["ULR_TYPE"] = (
+        long_df["ULR_COLUMN"].map(ULR_LABELS).fillna(long_df["ULR_COLUMN"])
+    )
+
+    max_gwp = max(
+        float(pd.to_numeric(long_df[PREMIUM_COLUMN], errors="coerce").max()),
+        1.0,
+    )
+    max_gwp_bn = max(float(long_df["WEIGHTED_GWP_BN"].max()), 0.01)
+    bubble_sizeref = max(2.0 * max_gwp / (60.0**2), 1.0)
+    x_min = min(0.0, float(long_df["WEIGHTED_ULR_PCT"].min()) - 5.0)
+    x_max = float(long_df["WEIGHTED_ULR_PCT"].max()) + 5.0
+    if not np.isfinite(x_max) or x_max <= x_min:
+        x_max = x_min + 10.0
+
+    cols = 1 if len(selected_ulr_columns) == 1 else 2
+    rows = int(np.ceil(len(selected_ulr_columns) / cols))
     subplot_titles = [ULR_LABELS.get(col, col) for col in selected_ulr_columns]
     fig = make_subplots(
-        rows=len(selected_ulr_columns),
-        cols=1,
+        rows=rows,
+        cols=cols,
         shared_xaxes=False,
         subplot_titles=subplot_titles,
-        vertical_spacing=0.08,
+        horizontal_spacing=0.12,
+        vertical_spacing=0.12,
     )
-    max_gwp = max(latest_df[PREMIUM_COLUMN].max(), 1)
 
-    for row_index, ulr_col in enumerate(selected_ulr_columns, start=1):
-        if ulr_col not in latest_df.columns:
-            continue
-        plot_df = latest_df[latest_df[ulr_col].notna()].copy()
-        if plot_df.empty:
-            continue
-        plot_df["WEIGHTED_ULR_PCT"] = plot_df[ulr_col] * 100
-        plot_df["BUBBLE_SIZE"] = 18 + 42 * np.sqrt(plot_df[PREMIUM_COLUMN] / max_gwp)
-        hover_cols = [
-            RISK_CODE_POCKET_COLUMN,
-            RESERVING_SEGMENT_COLUMN,
-            RISK_CODE_COLUMN,
-            PERIOD_LABEL_COLUMN,
-            "WEIGHTED_ULR_PCT",
-            "WEIGHTED_GWP_LABEL",
-            "SEGMENT_SHARE_LABEL",
-            "DETECTION_CATEGORY",
-            "POSITIVE_CATEGORY",
-            "COMBINED_CATEGORY",
-            "TRIGGER_ULR_TYPE",
-            "TRIGGER_ULR_CHANGE_LABEL",
-        ]
-        fig.add_trace(
-            go.Scatter(
-                x=plot_df["WEIGHTED_ULR_PCT"],
-                y=plot_df[RISK_CODE_POCKET_COLUMN],
-                mode="markers",
-                name=ULR_LABELS.get(ulr_col, ulr_col),
-                marker=dict(
-                    size=plot_df["BUBBLE_SIZE"],
-                    color=plot_df["WEIGHTED_GWP_BN"],
-                    colorscale="Viridis",
-                    showscale=row_index == 1,
-                    colorbar=dict(title="Weighted GWP ($bn)") if row_index == 1 else None,
-                    opacity=0.78,
-                    line=dict(color="white", width=2),
-                ),
-                customdata=plot_df[hover_cols].to_numpy(),
-                hovertemplate=(
-                    "<b>%{customdata[0]}</b><br>"
-                    "Reserving segment: %{customdata[1]}<br>"
-                    "Risk code: %{customdata[2]}<br>"
-                    "Accounting period: %{customdata[3]}<br>"
-                    f"ULR type: {html.escape(ULR_LABELS.get(ulr_col, ulr_col))}<br>"
-                    "Weighted ULR: %{customdata[4]:.1f}%<br>"
-                    "Weighted GWP: %{customdata[5]}<br>"
-                    "Current share inside segment: %{customdata[6]}<br>"
-                    "Detection category: %{customdata[7]}<br>"
-                    "Positive category: %{customdata[8]}<br>"
-                    "Combined category: %{customdata[9]}<br>"
-                    "Trigger ULR: %{customdata[10]}<br>"
-                    "Trigger movement: %{customdata[11]}"
-                    "<extra></extra>"
-                ),
-                showlegend=False,
+    hover_cols = [
+        PERIOD_LABEL_COLUMN,
+        "BUBBLE_CATEGORY",
+        RESERVING_SEGMENT_COLUMN,
+        RISK_CODE_COLUMN,
+        "RISK_CODE_FIRST_POCKET_FULL",
+        "ULR_TYPE",
+        "WEIGHTED_ULR_PCT",
+        "WEIGHTED_GWP_LABEL",
+        "LATEST_CATEGORY_CLASSIFICATION",
+        "BASELINE_ULR_LABEL",
+        "LATEST_ULR_LABEL",
+        "ULR_CHANGE_LABEL",
+        "BASELINE_SHARE_LABEL",
+        "LATEST_SHARE_LABEL",
+        "SHARE_CHANGE_LABEL",
+    ]
+
+    def _bubble_trace(frame_period, ulr_col):
+        plot_df = long_df[
+            long_df[PERIOD_STR_COLUMN].eq(frame_period)
+            & long_df["ULR_COLUMN"].eq(ulr_col)
+        ].copy()
+        plot_df = plot_df.sort_values(
+            "RISK_CODE_FIRST_POCKET_FULL",
+            key=lambda series: series.map(
+                {label: idx for idx, label in enumerate(y_order)}
             ),
-            row=row_index,
-            col=1,
+        )
+        return go.Scatter(
+            x=plot_df["WEIGHTED_ULR_PCT"],
+            y=plot_df["RISK_CODE_FIRST_POCKET_FULL"],
+            mode="markers",
+            name=ULR_LABELS.get(ulr_col, ulr_col),
+            marker=dict(
+                size=plot_df[PREMIUM_COLUMN],
+                sizemode="area",
+                sizeref=bubble_sizeref,
+                sizemin=8,
+                color=plot_df["WEIGHTED_GWP_BN"],
+                coloraxis="coloraxis",
+                opacity=0.82,
+                line=dict(color="white", width=2),
+            ),
+            customdata=plot_df[hover_cols].to_numpy(),
+            hovertemplate=(
+                "<b>%{customdata[4]}</b><br>"
+                "Accounting period: %{customdata[0]}<br>"
+                "Category: %{customdata[1]}<br>"
+                "Reserving segment: %{customdata[2]}<br>"
+                "Risk code: %{customdata[3]}<br>"
+                "Display pocket name: %{customdata[4]}<br>"
+                "ULR type: %{customdata[5]}<br>"
+                "Weighted ULR: %{customdata[6]:.1f}%<br>"
+                "Weighted GWP: %{customdata[7]}<br>"
+                "Latest category classification: %{customdata[8]}<br>"
+                "Baseline ULR: %{customdata[9]}<br>"
+                "Latest/current ULR: %{customdata[10]}<br>"
+                "ULR movement: %{customdata[11]}<br>"
+                "Baseline share inside segment: %{customdata[12]}<br>"
+                "Current share inside segment: %{customdata[13]}<br>"
+                "Share movement inside segment: %{customdata[14]}"
+                "<extra></extra>"
+            ),
+            showlegend=False,
         )
 
-    height = max(430, len(selected_ulr_columns) * max(260, len(risk_code_order) * 24 + 90))
+    for trace_index, ulr_col in enumerate(selected_ulr_columns):
+        fig.add_trace(
+            _bubble_trace(initial_period, ulr_col),
+            row=(trace_index // cols) + 1,
+            col=(trace_index % cols) + 1,
+        )
+
+    fig.frames = [
+        go.Frame(
+            name=period,
+            data=[
+                _bubble_trace(period, ulr_col) for ulr_col in selected_ulr_columns
+            ],
+        )
+        for period in period_values
+    ]
+
+    slider_steps = [
+        {
+            "args": [
+                [period],
+                {
+                    "frame": {"duration": 550, "redraw": True},
+                    "mode": "immediate",
+                    "transition": {"duration": 250},
+                },
+            ],
+            "label": pd.to_datetime(period_row[PERIOD_DATE_COLUMN]).strftime(
+                "%b %Y"
+            ),
+            "method": "animate",
+        }
+        for period, period_row in zip(period_values, periods)
+    ]
+
+    height = min(max(560, rows * (230 + 18 * len(y_order)) + 120), 1180)
     fig.update_layout(
         template="plotly_white",
-        height=min(height, 1800),
-        margin=dict(l=120, r=90, t=75, b=70),
+        height=height,
+        margin=dict(l=250, r=105, t=95, b=105),
         paper_bgcolor="white",
         plot_bgcolor="#fbfcfe",
-        font=dict(color="#111827"),
+        font=dict(size=13, color="#111827"),
+        title=dict(
+            text=(
+                f"Top {len(top_key_df)} {selected_category} segment/risk-code pockets "
+                "by weighted ULR over time"
+            ),
+            font=dict(size=18, color="#111827"),
+            x=0,
+            xanchor="left",
+        ),
+        coloraxis=dict(
+            colorscale="Viridis",
+            cmin=0,
+            cmax=max_gwp_bn,
+            colorbar=dict(
+                title=dict(
+                    text="Weighted GWP ($bn)",
+                    font=dict(size=13, color="#111827"),
+                ),
+                tickfont=dict(size=12, color="#111827"),
+            ),
+        ),
+        updatemenus=[
+            {
+                "type": "buttons",
+                "direction": "left",
+                "showactive": False,
+                "x": 0,
+                "y": -0.11,
+                "xanchor": "left",
+                "yanchor": "top",
+                "buttons": [
+                    {
+                        "label": "Play",
+                        "method": "animate",
+                        "args": [
+                            None,
+                            {
+                                "frame": {"duration": 650, "redraw": True},
+                                "fromcurrent": True,
+                                "transition": {"duration": 250},
+                            },
+                        ],
+                    },
+                    {
+                        "label": "Pause",
+                        "method": "animate",
+                        "args": [
+                            [None],
+                            {
+                                "frame": {"duration": 0, "redraw": False},
+                                "mode": "immediate",
+                                "transition": {"duration": 0},
+                            },
+                        ],
+                    },
+                ],
+            }
+        ],
+        sliders=[
+            {
+                "active": active_period_index,
+                "currentvalue": {
+                    "prefix": "Accounting Period: ",
+                    "font": {"size": 14, "color": "#111827"},
+                },
+                "font": {"size": 11, "color": "#111827"},
+                "pad": {"t": 58},
+                "steps": slider_steps,
+            }
+        ],
     )
-    fig.update_xaxes(title_text="Weighted ULR (%)", gridcolor="#e5e7eb")
+    fig.update_xaxes(
+        title_text="Weighted ULR (%)",
+        range=[x_min, x_max],
+        ticksuffix="%",
+        gridcolor="#e5e7eb",
+        zerolinecolor="#cbd5e1",
+        title_font=dict(size=14, color="#111827"),
+        tickfont=dict(size=12, color="#111827"),
+    )
     fig.update_yaxes(
-        title_text="Segment / risk-code pocket",
+        title_text="Risk code + reserving segment",
         categoryorder="array",
-        categoryarray=list(reversed(risk_code_order)),
+        categoryarray=list(reversed(y_order)),
+        tickmode="array",
+        tickvals=y_order,
+        ticktext=y_axis_tick_text,
         gridcolor="#eef2f7",
+        zerolinecolor="#e5e7eb",
+        title_font=dict(size=14, color="#111827"),
+        tickfont=dict(size=12, color="#111827"),
         automargin=True,
+    )
+    fig.for_each_annotation(
+        lambda annotation: annotation.update(font=dict(size=13, color="#111827"))
     )
     return fig
 
@@ -2569,7 +2876,12 @@ def _render_detection_summary(
             '<div class="trend-detection-table-shell">',
             unsafe_allow_html=True,
         )
-        _render_detection_html_table(display_df)
+        st.dataframe(
+            display_df,
+            hide_index=True,
+            use_container_width=True,
+            height=_detection_table_height(display_df),
+        )
         st.markdown("</div>", unsafe_allow_html=True)
 
 
