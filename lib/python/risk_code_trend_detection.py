@@ -492,30 +492,13 @@ def render_risk_code_trend_detection_page():
         else:
             st.info("No categorized risk-code trends match the current category filter.")
 
-    st.subheader("4. Risk Code ULR Diagnostic Bubble Chart")
+    st.subheader("4. Why this risk-code pocket was flagged")
     st.caption(
-        "This chart shows the selected reserving-segment/risk-code pockets by weighted ULR and weighted GWP for the selected accounting period and ULR views. It uses the same filtered data as the detection model."
+        "Select a classified risk-code pocket to see how ULR, segment share, and GWP moved from the lookback period to the selected period."
     )
-    bubble_fig = plot_risk_code_ulr_diagnostic_bubble(
-        filtered_scope_df,
-        trend_df,
-        selected_period,
-        selected_ulr_columns,
-        top_n=min(max(top_n_alerts, 10), 40),
-    )
-    if bubble_fig is not None:
-        st.plotly_chart(bubble_fig, use_container_width=True)
-    else:
-        st.info("No ULR diagnostic bubble chart is available for the selected filters.")
-
-    st.subheader("5. Selected Segment / Risk Code Evidence")
     selected_evidence_pocket = _render_selected_risk_code_evidence(
         scope_period_df,
         trend_df,
-        displayed_df,
-        displayed_positive_df,
-        active_risk_codes,
-        selected_reserving_segment,
         selected_ulr_columns,
         selected_period,
         lookback_start_period,
@@ -530,6 +513,22 @@ def render_risk_code_trend_detection_page():
         else selected_reserving_segment
     )
     drilldown_reserving_segment = selected_reserving_segment or selected_evidence_segment
+
+    st.subheader("5. Risk Code ULR Diagnostic Bubble Chart")
+    st.caption(
+        "This chart shows the selected reserving-segment/risk-code pockets by weighted ULR and weighted GWP for the selected accounting period and ULR views. It uses the same filtered data as the detection model."
+    )
+    bubble_fig = plot_risk_code_ulr_diagnostic_bubble(
+        filtered_scope_df,
+        trend_df,
+        selected_period,
+        selected_ulr_columns,
+        top_n=min(max(top_n_alerts, 10), 40),
+    )
+    if bubble_fig is not None:
+        st.plotly_chart(bubble_fig, use_container_width=True)
+    else:
+        st.info("No ULR diagnostic bubble chart is available for the selected filters.")
 
     st.subheader("6. Broker and Reserving Segment Drilldown")
     _render_drilldown_section(
@@ -1487,6 +1486,7 @@ def plot_selected_risk_code_evidence(
     selected_ulr_columns,
     trigger_ulr_column,
     trigger_ulr_type,
+    category,
     selected_period,
     lookback_start_period,
     thresholds,
@@ -1514,19 +1514,31 @@ def plot_selected_risk_code_evidence(
     df["TRIGGER_ULR_DISPLAY"] = df["TRIGGER_ULR"] * 100
     df["SHARE_DISPLAY"] = df[SEGMENT_RISK_CODE_SHARE_COLUMN] * 100
     df["WEIGHTED_GWP_LABEL"] = df[PREMIUM_COLUMN].map(format_currency)
+    df["PORTFOLIO_SHARE_LABEL"] = (
+        df[PORTFOLIO_RISK_CODE_SHARE_COLUMN].map(_format_pct)
+        if PORTFOLIO_RISK_CODE_SHARE_COLUMN in df.columns
+        else "N/A"
+    )
+    df["CATEGORY"] = category
+    df["TRIGGER_ULR_TYPE"] = trigger_ulr_type
 
     customdata = df[
         [
             PERIOD_LABEL_COLUMN,
+            RESERVING_SEGMENT_COLUMN,
+            RISK_CODE_COLUMN,
+            "CATEGORY",
+            "TRIGGER_ULR_TYPE",
             "TRIGGER_ULR_DISPLAY",
             "SHARE_DISPLAY",
             "WEIGHTED_GWP_LABEL",
+            "PORTFOLIO_SHARE_LABEL",
         ]
     ].to_numpy()
     fig = go.Figure()
     fig.add_trace(
         go.Scatter(
-            x=df[PERIOD_DATE_COLUMN],
+            x=df[PERIOD_LABEL_COLUMN],
             y=df["TRIGGER_ULR_DISPLAY"],
             name=trigger_ulr_type,
             mode="lines+markers",
@@ -1534,17 +1546,22 @@ def plot_selected_risk_code_evidence(
             marker=dict(size=8),
             customdata=customdata,
             hovertemplate=(
-                "<b>%{customdata[0]}</b><br>"
-                f"{html.escape(str(trigger_ulr_type))}: %{{customdata[1]:.1f}}%<br>"
-                "Share inside segment: %{customdata[2]:.2f}%<br>"
-                "Weighted GWP: %{customdata[3]}"
+                "Accounting period: %{customdata[0]}<br>"
+                "Reserving segment: %{customdata[1]}<br>"
+                "Risk code: %{customdata[2]}<br>"
+                "Category: %{customdata[3]}<br>"
+                "Trigger ULR type: %{customdata[4]}<br>"
+                "Trigger ULR value: %{customdata[5]:.1f}%<br>"
+                "Share inside segment: %{customdata[6]:.2f}%<br>"
+                "Weighted GWP: %{customdata[7]}<br>"
+                "Portfolio share: %{customdata[8]}"
                 "<extra></extra>"
             ),
         )
     )
     fig.add_trace(
         go.Scatter(
-            x=df[PERIOD_DATE_COLUMN],
+            x=df[PERIOD_LABEL_COLUMN],
             y=df["SHARE_DISPLAY"],
             name="Share inside segment",
             mode="lines+markers",
@@ -1553,10 +1570,15 @@ def plot_selected_risk_code_evidence(
             yaxis="y2",
             customdata=customdata,
             hovertemplate=(
-                "<b>%{customdata[0]}</b><br>"
-                "Share inside segment: %{customdata[2]:.2f}%<br>"
-                f"{html.escape(str(trigger_ulr_type))}: %{{customdata[1]:.1f}}%<br>"
-                "Weighted GWP: %{customdata[3]}"
+                "Accounting period: %{customdata[0]}<br>"
+                "Reserving segment: %{customdata[1]}<br>"
+                "Risk code: %{customdata[2]}<br>"
+                "Category: %{customdata[3]}<br>"
+                "Trigger ULR type: %{customdata[4]}<br>"
+                "Trigger ULR value: %{customdata[5]:.1f}%<br>"
+                "Share inside segment: %{customdata[6]:.2f}%<br>"
+                "Weighted GWP: %{customdata[7]}<br>"
+                "Portfolio share: %{customdata[8]}"
                 "<extra></extra>"
             ),
         )
@@ -1564,27 +1586,56 @@ def plot_selected_risk_code_evidence(
     y_max = df["TRIGGER_ULR_DISPLAY"].max()
     if thresholds["apply_chart_cap"]:
         y_max = min(max(y_max, thresholds["min_current_ulr_pct"]), thresholds["chart_ulr_level_cap_pct"])
+    title_segment = _truncate_label(selected_reserving_segment, 42)
     fig.update_layout(
         template="plotly_white",
         height=430,
-        margin=dict(l=70, r=80, t=55, b=70),
+        margin=dict(l=78, r=90, t=72, b=76),
         paper_bgcolor="white",
         plot_bgcolor="#fbfcfe",
         font=dict(color="#111827"),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+        title=dict(
+            text=f"{selected_risk_code} in {title_segment} — {category}",
+            font=dict(color="#111827", size=17),
+            x=0,
+            xanchor="left",
+        ),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="left",
+            x=0,
+            font=dict(color="#111827", size=12),
+        ),
         xaxis_title="Accounting period",
         yaxis=dict(
-            title=f"{trigger_ulr_type} (%)",
+            title=dict(
+                text=f"{trigger_ulr_type} (%)",
+                font=dict(color="#111827"),
+            ),
             range=[0, max(y_max * 1.15, thresholds["min_current_ulr_pct"] + 5, 10)],
-            gridcolor="#e5e7eb",
+            gridcolor="#E5E7EB",
+            tickfont=dict(color="#374151"),
+            zerolinecolor="#CBD5E1",
         ),
         yaxis2=dict(
-            title="Segment GWP share (%)",
+            title=dict(
+                text="Risk-code share inside segment (%)",
+                font=dict(color="#111827"),
+            ),
             overlaying="y",
             side="right",
             rangemode="tozero",
             showgrid=False,
+            tickfont=dict(color="#374151"),
+            zerolinecolor="#CBD5E1",
         ),
+    )
+    fig.update_xaxes(
+        gridcolor="#E5E7EB",
+        title_font=dict(color="#111827"),
+        tickfont=dict(color="#374151"),
     )
     return fig
 
@@ -2784,59 +2835,29 @@ def _rule_block_html(grouped_rules):
 def _render_selected_risk_code_evidence(
     scope_period_df,
     trend_df,
-    displayed_df,
-    displayed_positive_df,
-    selected_risk_codes,
-    selected_reserving_segment,
     selected_ulr_columns,
     selected_period,
     lookback_start_period,
     thresholds,
 ):
-    default_pocket = _default_evidence_pocket(
-        displayed_df, displayed_positive_df, trend_df, selected_risk_codes
-    )
-    if not default_pocket:
-        st.info("No selected segment/risk-code pocket is available for evidence charts.")
+    evidence_options_df = _classified_evidence_options(trend_df)
+    if evidence_options_df.empty:
+        st.info("No classified risk-code pockets are available for the selected filters.")
         return None
 
-    priority_pockets = (
-        _pocket_keys_from_df(
-            displayed_df[displayed_df["DETECTION_CATEGORY"] == CATEGORY_PRIORITY_REVIEW]
-        )
-        if not displayed_df.empty
-        else []
-    )
-    positive_pockets = (
-        _pocket_keys_from_df(displayed_positive_df)
-        if not displayed_positive_df.empty
-        else []
-    )
-    eligible_trends = trend_df[
-        trend_df[RISK_CODE_COLUMN].isin(selected_risk_codes)
-    ].copy()
-    all_trend_pockets = _pocket_keys_from_df(eligible_trends)
-    options = _dedupe_preserve_order(
-        priority_pockets + positive_pockets + all_trend_pockets
-    )
-    if default_pocket not in options:
-        options.insert(0, default_pocket)
+    options = _pocket_keys_from_df(evidence_options_df)
+    default_pocket = options[0]
 
     selected_pocket = st.selectbox(
-        "Selected risk code"
-        if selected_reserving_segment
-        else "Selected segment/risk-code pocket",
+        "Select risk-code pocket",
         options=options,
         index=options.index(default_pocket),
-        format_func=(
-            (lambda pocket: pocket[1])
-            if selected_reserving_segment
-            else _format_pocket_key
-        ),
+        format_func=_format_risk_code_first_pocket_key,
         key="risk_code_trend_selected_evidence_code",
     )
     selected_segment, selected_risk_code = selected_pocket
     trend_row = _trend_row_for_pocket(trend_df, selected_pocket)
+    category = _evidence_category(trend_row) if trend_row is not None else "N/A"
     trigger_col = (
         trend_row["TRIGGER_ULR_COLUMN"]
         if trend_row is not None and "TRIGGER_ULR_COLUMN" in trend_row.index
@@ -2854,6 +2875,7 @@ def _render_selected_risk_code_evidence(
         selected_ulr_columns,
         trigger_col,
         trigger_type,
+        category,
         selected_period,
         lookback_start_period,
         thresholds,
@@ -2867,53 +2889,95 @@ def _render_selected_risk_code_evidence(
         )
 
     if trend_row is not None:
-        _render_evidence_cards(trend_row)
-        explanation = (
-            trend_row["POSITIVE_REASON"]
-            if trend_row.get("POSITIVE_CATEGORY")
-            and trend_row.get("DETECTION_CATEGORY") != CATEGORY_PRIORITY_REVIEW
-            else trend_row["COMPUTED_REASON"]
-        )
-        st.markdown(_bullet_text([explanation]))
+        st.info(_evidence_pointer_text(trend_row, category))
     return {
         "reserving_segment": selected_segment,
         "risk_code": selected_risk_code,
     }
 
 
-def _render_evidence_cards(row):
-    cards = [
-        {
-            "label": "Trigger ULR",
-            "value": f"{format_ulr(row['BASELINE_ULR'])} to {format_ulr(row['TRIGGER_LATEST_ULR'])}",
-            "detail": _format_signed_pts(row["TRIGGER_ULR_CHANGE_PTS"]),
-        },
-        {
-            "label": "Segment Share",
-            "value": f"{_format_pct(row['BASELINE_SHARE'])} to {_format_pct(row['LATEST_SHARE'])}",
-            "detail": _format_signed_pts(row["SHARE_CHANGE_PTS"]),
-        },
-        {
-            "label": "Portfolio Share",
-            "value": _format_pct(row.get("LATEST_PORTFOLIO_SHARE")),
-            "detail": "Latest whole-portfolio share",
-        },
-        {
-            "label": "Weighted GWP",
-            "value": f"{format_currency(row['BASELINE_GWP'])} to {format_currency(row['LATEST_GWP'])}",
-            "detail": _format_signed_currency(row["GWP_CHANGE"]),
-        },
-        {
-            "label": "Detection",
-            "value": row["DETECTION_CATEGORY"] or row["POSITIVE_CATEGORY"] or "Below threshold",
-            "detail": row["SEVERITY"] or (
-                f"Positive score {row['POSITIVE_SCORE']:.1f}"
-                if pd.notna(row.get("POSITIVE_SCORE"))
-                else "N/A"
-            ),
-        },
+def _classified_evidence_options(trend_df):
+    if trend_df.empty:
+        return pd.DataFrame()
+
+    output = trend_df.copy()
+    output["_EVIDENCE_CATEGORY"] = output.apply(_evidence_category, axis=1)
+    output = output[output["_EVIDENCE_CATEGORY"].isin(_evidence_category_order())].copy()
+    if output.empty:
+        return output
+
+    output["_CATEGORY_SORT"] = output["_EVIDENCE_CATEGORY"].map(
+        {category: index for index, category in enumerate(_evidence_category_order())}
+    )
+    output["_SEVERITY_SORT"] = output["SEVERITY"].map(SEVERITY_ORDER).fillna(99)
+    output["_LATEST_GWP_SORT"] = pd.to_numeric(
+        output.get("LATEST_GWP", 0), errors="coerce"
+    ).fillna(0)
+    output["_RISK_CODE_SORT"] = output[RISK_CODE_COLUMN].astype(str)
+    output["_SEGMENT_SORT"] = output[RESERVING_SEGMENT_COLUMN].astype(str)
+    output = output.sort_values(
+        [
+            "_CATEGORY_SORT",
+            "_SEVERITY_SORT",
+            "_LATEST_GWP_SORT",
+            "_RISK_CODE_SORT",
+            "_SEGMENT_SORT",
+        ],
+        ascending=[True, True, False, True, True],
+    )
+    return output.drop(
+        columns=[
+            "_CATEGORY_SORT",
+            "_SEVERITY_SORT",
+            "_LATEST_GWP_SORT",
+            "_RISK_CODE_SORT",
+            "_SEGMENT_SORT",
+        ]
+    )
+
+
+def _evidence_category_order():
+    return [
+        "Priority Review",
+        "Positive Discipline",
+        "Controlled Growth",
+        "Stable Material Performer",
     ]
-    _render_card_grid(cards)
+
+
+def _evidence_category(row):
+    if row is None:
+        return "Other"
+    return _display_category(_combined_category(row))
+
+
+def _evidence_pointer_text(row, category):
+    risk_code = row.get(RISK_CODE_COLUMN, "Risk code")
+    reserving_segment = row.get(RESERVING_SEGMENT_COLUMN, "reserving segment")
+    trigger_type = row.get("TRIGGER_ULR_TYPE", "selected ULR")
+    baseline_ulr = format_ulr(row.get("BASELINE_ULR"))
+    latest_ulr = format_ulr(row.get("TRIGGER_LATEST_ULR"))
+    ulr_movement = _format_signed_pts(row.get("TRIGGER_ULR_CHANGE_PTS"))
+    baseline_share = _format_pct(row.get("BASELINE_SHARE"))
+    latest_share = _format_pct(row.get("LATEST_SHARE"))
+    share_movement = _format_signed_share_pts(row.get("SHARE_CHANGE_PTS"))
+    latest_gwp = format_currency(row.get("LATEST_GWP"))
+    category_reason = {
+        "Positive Discipline": "ULR worsened, but share inside segment reduced",
+        "Controlled Growth": "share inside segment increased while ULR stayed controlled",
+        "Stable Material Performer": "ULR and share movement stayed within the stable bands",
+    }.get(category)
+
+    base = (
+        f"{risk_code} in {reserving_segment} was classified as {category} because "
+    )
+    if category_reason:
+        base += f"{category_reason}: "
+    return (
+        f"{base}{trigger_type} moved from {baseline_ulr} to {latest_ulr} "
+        f"({ulr_movement}), while share inside segment moved from {baseline_share} "
+        f"to {latest_share} ({share_movement}). Latest weighted GWP is {latest_gwp}."
+    )
 
 
 def _render_drilldown_section(
@@ -3627,23 +3691,6 @@ def _series_trigger_ulr(df, selected_ulr_columns, trigger_ulr_column):
     return df[selected_ulr_columns[0]]
 
 
-def _default_evidence_pocket(
-    displayed_df, displayed_positive_df, trend_df, selected_risk_codes
-):
-    priority = displayed_df[displayed_df["DETECTION_CATEGORY"] == CATEGORY_PRIORITY_REVIEW]
-    if not priority.empty:
-        return _pocket_key_from_row(_sort_trend_rows(priority).iloc[0])
-    if not displayed_positive_df.empty:
-        return _pocket_key_from_row(_sort_positive_rows(displayed_positive_df).iloc[0])
-    categorized = _categorized_trends(trend_df)
-    if not categorized.empty:
-        return _pocket_key_from_row(categorized.iloc[0])
-    eligible = trend_df[trend_df[RISK_CODE_COLUMN].isin(selected_risk_codes)].copy()
-    if eligible.empty:
-        return None
-    return _pocket_key_from_row(eligible.sort_values("LATEST_GWP", ascending=False).iloc[0])
-
-
 def _pocket_keys_from_df(df):
     if df is None or df.empty:
         return []
@@ -3669,6 +3716,13 @@ def _normalise_pocket_key(pocket_key):
 def _format_pocket_key(pocket_key):
     segment, risk_code = _normalise_pocket_key(pocket_key)
     return _format_pocket_label(segment, risk_code)
+
+
+def _format_risk_code_first_pocket_key(pocket_key):
+    segment, risk_code = _normalise_pocket_key(pocket_key)
+    segment = str(segment or "Unknown").strip() or "Unknown"
+    code = str(risk_code or "").strip()
+    return f"{code} + {segment}" if code else segment
 
 
 def _format_pocket_label(reserving_segment, risk_code):
@@ -4084,6 +4138,21 @@ def _apply_trend_page_style():
         .trend-html-detection-table tbody tr:nth-child(even) td {
             background-color: #f8fafc;
         }
+        div[data-baseweb="select"] > div {
+            background-color: #ffffff !important;
+            color: #111827 !important;
+            border-color: #94a3b8 !important;
+        }
+        div[data-baseweb="select"] span,
+        div[data-baseweb="select"] div {
+            color: #111827 !important;
+            -webkit-text-fill-color: #111827 !important;
+        }
+        div[data-baseweb="select"]:focus-within > div {
+            background-color: #ffffff !important;
+            border-color: #2f6fed !important;
+            box-shadow: 0 0 0 1px #2f6fed !important;
+        }
         section[data-testid="stSidebar"] input,
         section[data-testid="stSidebar"] textarea,
         section[data-testid="stSidebar"] [data-baseweb="input"] input {
@@ -4133,6 +4202,13 @@ def _format_signed_pts(value):
         return "N/A"
     sign = "+" if value > 0 else ""
     return f"{sign}{float(value) * 100:.1f} pts"
+
+
+def _format_signed_share_pts(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    sign = "+" if value > 0 else ""
+    return f"{sign}{float(value) * 100:.2f} pts"
 
 
 def _format_abs_pts(value):
