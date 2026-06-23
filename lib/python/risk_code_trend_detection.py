@@ -467,6 +467,10 @@ def render_risk_code_trend_detection_page():
     st.caption(
         "Use this map to separate worsening growth pockets from disciplined reductions and stable/controlled performers."
     )
+    st.caption(
+        "Each bubble is one reserving-segment/risk-code pocket. X-axis shows ULR deterioration. "
+        "Y-axis shows change in risk-code share inside the reserving segment. Bubble size shows current GWP."
+    )
     map_fig = plot_contradiction_map(
         combined_map_df,
         thresholds,
@@ -946,28 +950,26 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
         line_dash="dash",
         line_color="#334155",
         line_width=2,
-        annotation_text=f"Share increase threshold: +{y_threshold:.2f} pts",
-        annotation_position="right",
-        annotation_font_size=12,
-        annotation_font_color="#111827",
-        annotation_bgcolor="rgba(255,255,255,0.80)",
+    )
+    fig.add_annotation(
+        x=x_range[1],
+        y=y_threshold,
+        text=f"Share increase threshold: +{y_threshold:.2f} pts",
+        showarrow=False,
+        xanchor="right",
+        yanchor="bottom",
+        xshift=-8,
+        yshift=6,
+        font=dict(size=12, color="#111827"),
+        bgcolor="rgba(255,255,255,0.85)",
+        bordercolor="rgba(0,0,0,0.08)",
+        borderpad=3,
     )
     _add_map_quadrant_labels(fig, x_range, y_range)
     fig.update_layout(
-        title=dict(
-            text=(
-                "Risk Code Trend Opportunity & Alert Map"
-                "<br><sup>Each bubble is one reserving-segment/risk-code pocket. "
-                "X-axis shows ULR deterioration. Y-axis shows change in risk-code share inside the reserving segment. "
-                "Bubble size shows current GWP.</sup>"
-            ),
-            x=0,
-            xanchor="left",
-            font=dict(size=18, color="#111827"),
-        ),
         template="plotly_white",
         height=760,
-        margin=dict(l=90, r=60, t=105, b=80),
+        margin=dict(l=95, r=70, t=65, b=85),
         paper_bgcolor="white",
         plot_bgcolor="#fbfcfe",
         font=dict(color="#111827"),
@@ -975,7 +977,7 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
             title=dict(text="Detection category", font=dict(color="#111827", size=12)),
             orientation="h",
             yanchor="bottom",
-            y=1.01,
+            y=1.04,
             xanchor="left",
             x=0,
             font=dict(color="#111827", size=12),
@@ -989,8 +991,8 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
         zeroline=True,
         zerolinecolor="#CBD5E1",
         zerolinewidth=1,
-        title_font=dict(color="#111827", size=14),
-        tickfont=dict(color="#374151", size=12),
+        title_font=dict(color="#111827", size=15),
+        tickfont=dict(color="#374151", size=14),
     )
     fig.update_yaxes(
         range=y_range,
@@ -998,8 +1000,8 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
         zeroline=True,
         zerolinecolor="#CBD5E1",
         zerolinewidth=1,
-        title_font=dict(color="#111827", size=14),
-        tickfont=dict(color="#374151", size=12),
+        title_font=dict(color="#111827", size=15),
+        tickfont=dict(color="#374151", size=14),
     )
     return fig
 
@@ -3530,7 +3532,7 @@ def _add_map_quadrant_labels(fig, x_range, y_range):
     fig.add_annotation(
         x=x_min,
         y=y_min,
-        text="<b>Lower exposure</b> / improving or stable",
+        text="<b>Stable Material Performer / Other:</b> improving or stable",
         xanchor="left",
         yanchor="bottom",
         **annotation_style,
