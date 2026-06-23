@@ -465,9 +465,6 @@ def render_risk_code_trend_detection_page():
 
     st.subheader("3. Risk Code Trend Opportunity & Alert Map")
     st.caption(
-        "Use this map to separate worsening growth pockets from disciplined reductions and stable/controlled performers."
-    )
-    st.caption(
         "Each bubble is one reserving-segment/risk-code pocket. X-axis shows ULR deterioration. "
         "Y-axis shows change in risk-code share inside the reserving segment. Bubble size shows current GWP."
     )
@@ -1259,7 +1256,7 @@ def _apply_portfolio_map_layout(
     fig.update_layout(
         template="plotly_white",
         height=760,
-        margin=dict(l=95, r=70, t=65, b=bottom_margin),
+        margin=dict(l=95, r=70, t=50, b=bottom_margin),
         paper_bgcolor="white",
         plot_bgcolor="#fbfcfe",
         font=dict(color="#111827"),
@@ -1267,7 +1264,7 @@ def _apply_portfolio_map_layout(
             title=dict(text="Detection category", font=dict(color="#111827", size=12)),
             orientation="h",
             yanchor="bottom",
-            y=1.04,
+            y=1.02,
             xanchor="left",
             x=0,
             font=dict(color="#111827", size=12),
