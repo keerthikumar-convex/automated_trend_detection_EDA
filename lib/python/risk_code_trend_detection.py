@@ -1107,20 +1107,6 @@ def _prepare_portfolio_map_display_df(
     visual_gwp_cap = _portfolio_map_visual_gwp_cap(latest_gwp, visual_gwp_cap)
     plot_df["BUBBLE_SIZE_VALUE"] = latest_gwp.clip(lower=0, upper=visual_gwp_cap)
     bubble_sizeref = max(2.0 * visual_gwp_cap / (54.0**2), 1.0)
-    plot_df["TEXT_LABEL"] = ""
-    for category, label_limit in (
-        (CATEGORY_PRIORITY_REVIEW, 10),
-        (POSITIVE_DISCIPLINE, 8),
-    ):
-        label_index = (
-            plot_df[plot_df["COMBINED_CATEGORY"].eq(category)]
-            .sort_values("LATEST_GWP", ascending=False)
-            .head(label_limit)
-            .index
-        )
-        plot_df.loc[label_index, "TEXT_LABEL"] = plot_df.loc[label_index].apply(
-            _portfolio_map_short_label, axis=1
-        )
     plot_df["PERIOD_RANGE_LABEL"] = period_range_label
     display_df = _with_display_columns(plot_df)
     for column in PORTFOLIO_MAP_HOVER_COLUMNS:
@@ -1160,23 +1146,18 @@ def _portfolio_map_trace(
     if temp.empty:
         x_values = []
         y_values = []
-        text_values = []
         size_values = []
         customdata = []
     else:
         x_values = temp["ULR_CHANGE_DISPLAY"]
         y_values = temp["SHARE_CHANGE_DISPLAY"]
-        text_values = temp["TEXT_LABEL"]
         size_values = temp["BUBBLE_SIZE_VALUE"]
         customdata = temp[PORTFOLIO_MAP_HOVER_COLUMNS].to_numpy()
     return go.Scatter(
         x=x_values,
         y=y_values,
-        mode="markers+text",
+        mode="markers",
         name=_display_category(category),
-        text=text_values,
-        textposition="top center",
-        textfont=dict(size=11, color="#111827"),
         cliponaxis=False,
         marker=dict(
             size=size_values,
@@ -4328,14 +4309,6 @@ def _with_display_columns(df):
         "MEANINGFUL_SHARE_REDUCTION", pd.Series(index=output.index, dtype=object)
     ).map(_format_bool_flag)
     return output
-
-
-def _portfolio_map_short_label(row, max_segment_chars=26):
-    segment = row.get(RESERVING_SEGMENT_DISPLAY_COLUMN) or row.get(
-        RESERVING_SEGMENT_COLUMN, ""
-    )
-    risk_code = row.get(RISK_CODE_COLUMN, "")
-    return f"{_truncate_label(segment, max_segment_chars)} + {risk_code}"
 
 
 def _truncate_label(value, max_chars):
