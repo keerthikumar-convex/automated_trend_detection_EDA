@@ -81,7 +81,6 @@ POSITIVE_ORDER = [
 POSITIVE_SORT = {category: index for index, category in enumerate(POSITIVE_ORDER)}
 COMBINED_CATEGORY_ORDER = [
     CATEGORY_PRIORITY_REVIEW,
-    CATEGORY_WATCH_ONLY,
     POSITIVE_DISCIPLINE,
     POSITIVE_CONTROLLED_GROWTH,
     POSITIVE_STABLE_MATERIAL,
@@ -464,7 +463,10 @@ def render_risk_code_trend_detection_page():
         selected_period_label,
     )
 
-    st.subheader("3. Combined Positive / Negative Portfolio Map")
+    st.subheader("3. Risk Code Trend Opportunity & Alert Map")
+    st.caption(
+        "Use this map to separate worsening growth pockets from disciplined reductions and stable/controlled performers."
+    )
     map_fig = plot_contradiction_map(
         combined_map_df,
         thresholds,
@@ -830,15 +832,26 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
         plot_df.get(SEGMENT_SHARE_CHANGE_COLUMN, plot_df["SHARE_CHANGE_PTS"]) * 100
     )
     plot_df["LATEST_GWP_LABEL"] = plot_df["LATEST_GWP"].map(format_currency)
-    max_gwp = max(plot_df["LATEST_GWP"].max(), 1)
-    plot_df["BUBBLE_SIZE"] = 18 + 46 * np.sqrt(plot_df["LATEST_GWP"] / max_gwp)
-    plot_df["TEXT_LABEL"] = np.where(
-        plot_df["COMBINED_CATEGORY"].isin(
-            [CATEGORY_PRIORITY_REVIEW, POSITIVE_CONTROLLED_GROWTH]
-        ),
-        plot_df[RISK_CODE_POCKET_COLUMN],
-        "",
-    )
+    latest_gwp = pd.to_numeric(plot_df["LATEST_GWP"], errors="coerce").fillna(0)
+    visual_gwp_cap = max(float(latest_gwp.quantile(0.95)), float(latest_gwp.max()), 1.0)
+    if len(latest_gwp) >= 8:
+        visual_gwp_cap = max(float(latest_gwp.quantile(0.95)), 1.0)
+    plot_df["BUBBLE_SIZE_VALUE"] = latest_gwp.clip(lower=0, upper=visual_gwp_cap)
+    bubble_sizeref = max(2.0 * visual_gwp_cap / (54.0**2), 1.0)
+    plot_df["TEXT_LABEL"] = ""
+    for category, label_limit in (
+        (CATEGORY_PRIORITY_REVIEW, 10),
+        (POSITIVE_DISCIPLINE, 8),
+    ):
+        label_index = (
+            plot_df[plot_df["COMBINED_CATEGORY"].eq(category)]
+            .sort_values("LATEST_GWP", ascending=False)
+            .head(label_limit)
+            .index
+        )
+        plot_df.loc[label_index, "TEXT_LABEL"] = plot_df.loc[label_index].apply(
+            _portfolio_map_short_label, axis=1
+        )
 
     fig = go.Figure()
     hover_cols = [
@@ -854,6 +867,7 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
         "BASELINE_SHARE_LABEL",
         "LATEST_SHARE_LABEL",
         "SHARE_CHANGE_LABEL",
+        "LATEST_PORTFOLIO_SHARE_LABEL",
         "BASELINE_GWP_LABEL",
         "LATEST_GWP_LABEL",
         "GWP_CHANGE_LABEL",
@@ -868,29 +882,38 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
                 x=temp["ULR_CHANGE_DISPLAY"],
                 y=temp["SHARE_CHANGE_DISPLAY"],
                 mode="markers+text",
-                name=category,
+                name=_display_category(category),
+                visible=True if category == CATEGORY_PRIORITY_REVIEW else "legendonly",
                 text=temp["TEXT_LABEL"],
                 textposition="top center",
+                textfont=dict(size=11, color="#111827"),
+                cliponaxis=False,
                 marker=dict(
-                    size=temp["BUBBLE_SIZE"],
+                    size=temp["BUBBLE_SIZE_VALUE"],
+                    sizemode="area",
+                    sizeref=bubble_sizeref,
+                    sizemin=7,
                     color=COMBINED_CATEGORY_COLORS.get(category, "#64748b"),
                     opacity=0.78,
-                    line=dict(color="white", width=2),
+                    line=dict(color="white", width=1),
                 ),
                 customdata=temp[hover_cols].to_numpy(),
                 hovertemplate=(
                     "<b>%{customdata[0]}</b><br>"
+                    "Category: %{customdata[3]}<br>"
                     "Reserving segment: %{customdata[1]}<br>"
                     "Risk code: %{customdata[2]}<br>"
-                    "Category: %{customdata[3]}<br>"
-                    "Severity: %{customdata[4]}<br>"
                     "Trigger ULR: %{customdata[5]}<br>"
-                    "Baseline/latest ULR: %{customdata[6]} to %{customdata[7]}<br>"
-                    "ULR movement: %{customdata[8]}<br>"
-                    "Baseline/latest share inside segment: %{customdata[9]} to %{customdata[10]}<br>"
-                    "Share movement inside segment: %{customdata[11]}<br>"
-                    "Baseline/latest weighted GWP: %{customdata[12]} to %{customdata[13]}<br>"
-                    "GWP change: %{customdata[14]}<br>"
+                    "Baseline ULR: %{customdata[6]}<br>"
+                    "Current ULR: %{customdata[7]}<br>"
+                    "ULR change: %{customdata[8]}<br>"
+                    "Baseline share inside segment: %{customdata[9]}<br>"
+                    "Current share inside segment: %{customdata[10]}<br>"
+                    "Share change inside segment: %{customdata[11]}<br>"
+                    "Current share of total portfolio: %{customdata[12]}<br>"
+                    "Baseline weighted GWP: %{customdata[13]}<br>"
+                    "Current weighted GWP: %{customdata[14]}<br>"
+                    "GWP change: %{customdata[15]}<br>"
                     f"Scope: {html.escape(str(scope_label))}<br>"
                     f"Period range: {html.escape(str(period_range_label))}"
                     "<extra></extra>"
@@ -899,7 +922,7 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
         )
 
     x_threshold = thresholds["min_ulr_deterioration_pts"]
-    y_threshold = thresholds["min_share_increase_pts"]
+    y_threshold = thresholds["min_segment_share_increase_pts"]
     x_range = _chart_range(
         display_df["ULR_CHANGE_DISPLAY"],
         threshold=x_threshold,
@@ -910,31 +933,74 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
     fig.add_vline(
         x=x_threshold,
         line_dash="dash",
-        line_color="#94a3b8",
-        annotation_text=f"ULR +{x_threshold:.1f} pts",
+        line_color="#334155",
+        line_width=2,
+        annotation_text=f"ULR alert threshold: +{x_threshold:.1f} pts",
         annotation_position="top",
+        annotation_font_size=12,
+        annotation_font_color="#111827",
+        annotation_bgcolor="rgba(255,255,255,0.80)",
     )
     fig.add_hline(
         y=y_threshold,
         line_dash="dash",
-        line_color="#94a3b8",
-        annotation_text=f"Segment share +{y_threshold:.2f} pts",
+        line_color="#334155",
+        line_width=2,
+        annotation_text=f"Share increase threshold: +{y_threshold:.2f} pts",
         annotation_position="right",
+        annotation_font_size=12,
+        annotation_font_color="#111827",
+        annotation_bgcolor="rgba(255,255,255,0.80)",
     )
     _add_map_quadrant_labels(fig, x_range, y_range)
     fig.update_layout(
+        title=dict(
+            text=(
+                "Risk Code Trend Opportunity & Alert Map"
+                "<br><sup>Each bubble is one reserving-segment/risk-code pocket. "
+                "X-axis shows ULR deterioration. Y-axis shows change in risk-code share inside the reserving segment. "
+                "Bubble size shows current GWP.</sup>"
+            ),
+            x=0,
+            xanchor="left",
+            font=dict(size=18, color="#111827"),
+        ),
         template="plotly_white",
-        height=620,
-        margin=dict(l=80, r=70, t=75, b=90),
+        height=760,
+        margin=dict(l=90, r=60, t=105, b=80),
         paper_bgcolor="white",
         plot_bgcolor="#fbfcfe",
         font=dict(color="#111827"),
-        legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="left", x=0),
-        xaxis_title="Trigger ULR deterioration, percentage points",
-        yaxis_title="Segment-internal mapped GWP share change, percentage points",
+        legend=dict(
+            title=dict(text="Detection category", font=dict(color="#111827", size=12)),
+            orientation="h",
+            yanchor="bottom",
+            y=1.01,
+            xanchor="left",
+            x=0,
+            font=dict(color="#111827", size=12),
+        ),
+        xaxis_title="ULR change from baseline to current, percentage points",
+        yaxis_title="Change in risk-code share inside segment, percentage points",
     )
-    fig.update_xaxes(range=x_range, gridcolor="#e5e7eb", zeroline=True, zerolinecolor="#cbd5e1")
-    fig.update_yaxes(range=y_range, gridcolor="#e5e7eb", zeroline=True, zerolinecolor="#cbd5e1")
+    fig.update_xaxes(
+        range=x_range,
+        gridcolor="#E5E7EB",
+        zeroline=True,
+        zerolinecolor="#CBD5E1",
+        zerolinewidth=1,
+        title_font=dict(color="#111827", size=14),
+        tickfont=dict(color="#374151", size=12),
+    )
+    fig.update_yaxes(
+        range=y_range,
+        gridcolor="#E5E7EB",
+        zeroline=True,
+        zerolinecolor="#CBD5E1",
+        zerolinewidth=1,
+        title_font=dict(color="#111827", size=14),
+        tickfont=dict(color="#374151", size=12),
+    )
     return fig
 
 
@@ -1378,18 +1444,6 @@ def _render_threshold_controls():
         _render_rule_summary("Preset rules", rule_values)
 
     with st.sidebar.expander("Detection display options", expanded=False):
-        positive_category_filter = st.multiselect(
-            "Positive category filter",
-            options=POSITIVE_ORDER,
-            default=[
-                POSITIVE_CONTROLLED_GROWTH,
-                POSITIVE_DISCIPLINE,
-                POSITIVE_STABLE_MATERIAL,
-            ],
-            key="risk_code_trend_positive_category_filter",
-        )
-        if not positive_category_filter:
-            positive_category_filter = POSITIVE_ORDER
         top_n_alerts = st.slider(
             "Top N alerts to show",
             min_value=5,
@@ -1402,7 +1456,7 @@ def _render_threshold_controls():
     thresholds.update(
         {
             "include_positive_performers": True,
-            "positive_category_filter": positive_category_filter,
+            "positive_category_filter": POSITIVE_ORDER,
             "top_n_alerts": int(top_n_alerts),
         }
     )
@@ -2125,61 +2179,9 @@ def _render_detection_summary(
 
 
 def _render_detection_html_table(display_df):
-    styled_df = (
-        display_df.style.set_properties(
-            **{
-                "background-color": "#ffffff",
-                "color": "#111827",
-                "border": "1px solid #cbd5e1",
-                "padding": "5px 7px",
-                "white-space": "nowrap",
-            }
-        )
-        .set_table_styles(
-            [
-                {
-                    "selector": "th",
-                    "props": [
-                        ("background-color", "#1f2430"),
-                        ("color", "#ffffff"),
-                        ("border", "1px solid #64748b"),
-                        ("padding", "6px 7px"),
-                        ("white-space", "nowrap"),
-                    ],
-                },
-                {
-                    "selector": "td",
-                    "props": [
-                        ("border", "1px solid #d6dee8"),
-                        ("padding", "5px 7px"),
-                        ("white-space", "nowrap"),
-                    ],
-                },
-            ]
-        )
-        .apply(
-            lambda column: [_category_table_cell_style(value) for value in column],
-            subset=["Category"],
-        )
-        .apply(
-            lambda column: [_severity_table_cell_style(value) for value in column],
-            subset=["Severity"],
-        )
-        .apply(
-            lambda column: [_points_table_cell_style(value) for value in column],
-            subset=[
-                "ULR movement",
-                "Share movement inside segment",
-                "GWP change",
-            ],
-        )
-    )
-    st.dataframe(
-        styled_df,
-        hide_index=True,
-        use_container_width=True,
-        height=_detection_table_height(display_df),
-        column_config=_detection_table_column_config(),
+    st.markdown(
+        _detection_table_html(display_df),
+        unsafe_allow_html=True,
     )
 
 
@@ -2188,39 +2190,90 @@ def _detection_table_height(display_df):
     return 44 + visible_rows * 31
 
 
-def _detection_table_column_config():
+def _detection_table_html(display_df):
+    column_widths = _detection_table_column_widths()
+    header_html = "".join(
+        "<th style='width:{width}px;min-width:{width}px;max-width:{width}px'>{label}</th>".format(
+            width=column_widths.get(column, 120),
+            label=html.escape(str(column)),
+        )
+        for column in display_df.columns
+    )
+    rows_html = []
+    for _, row in display_df.iterrows():
+        cell_html = []
+        for column in display_df.columns:
+            value = row[column]
+            cell_html.append(
+                "<td style='{style}' title='{title}'>{value}</td>".format(
+                    style=_detection_table_cell_style(column, value),
+                    title=html.escape(str(value)),
+                    value=html.escape(str(value)),
+                )
+            )
+        rows_html.append("<tr>" + "".join(cell_html) + "</tr>")
+
+    table_width = sum(column_widths.get(column, 120) for column in display_df.columns)
+    table_height = _detection_table_height(display_df)
+    return (
+        "<div class='trend-html-table-scroll' style='max-height:{height}px;'>"
+        "<table class='trend-html-detection-table' style='min-width:{width}px;'>"
+        "<thead><tr>{header}</tr></thead>"
+        "<tbody>{rows}</tbody>"
+        "</table>"
+        "</div>"
+    ).format(
+        height=table_height,
+        width=table_width,
+        header=header_html,
+        rows="".join(rows_html),
+    )
+
+
+def _detection_table_column_widths():
     return {
-        "Category": st.column_config.TextColumn("Category", width=115),
-        "Risk code": st.column_config.TextColumn("Risk code", width=70),
-        "Reserving segment split": st.column_config.TextColumn(
-            "Reserving segment split", width=190
-        ),
-        "Trigger ULR type": st.column_config.TextColumn("Trigger ULR type", width=145),
-        "Baseline ULR": st.column_config.TextColumn("Baseline ULR", width=86),
-        "Latest ULR": st.column_config.TextColumn("Latest ULR", width=78),
-        "ULR movement": st.column_config.TextColumn("ULR movement", width=96),
-        "Baseline share inside segment": st.column_config.TextColumn(
-            "Baseline share inside segment", width=165
-        ),
-        "Current share inside segment": st.column_config.TextColumn(
-            "Current share inside segment", width=165
-        ),
-        "Share movement inside segment": st.column_config.TextColumn(
-            "Share movement inside segment", width=180
-        ),
-        "Latest portfolio share": st.column_config.TextColumn(
-            "Latest portfolio share", width=135
-        ),
-        "Baseline weighted GWP": st.column_config.TextColumn(
-            "Baseline weighted GWP", width=135
-        ),
-        "Latest weighted GWP": st.column_config.TextColumn(
-            "Latest weighted GWP", width=125
-        ),
-        "GWP change": st.column_config.TextColumn("GWP change", width=90),
-        "Severity": st.column_config.TextColumn("Severity", width=76),
-        "Computed reason": st.column_config.TextColumn("Computed reason", width=260),
+        "Category": 120,
+        "Risk code": 70,
+        "Reserving segment split": 190,
+        "Trigger ULR type": 145,
+        "Baseline ULR": 86,
+        "Latest ULR": 78,
+        "ULR movement": 96,
+        "Baseline share inside segment": 165,
+        "Current share inside segment": 165,
+        "Share movement inside segment": 180,
+        "Latest portfolio share": 135,
+        "Baseline weighted GWP": 135,
+        "Latest weighted GWP": 125,
+        "GWP change": 90,
+        "Severity": 76,
+        "Computed reason": 300,
     }
+
+
+def _detection_table_cell_style(column, value):
+    style = (
+        "border:1px solid #94a3b8;padding:6px 8px;color:#111827;"
+        "background-color:#ffffff;white-space:nowrap;overflow:hidden;"
+        "text-overflow:ellipsis;"
+    )
+    if column == "Category":
+        return style + _category_table_cell_style(value)
+    if column == "Severity":
+        return style + _severity_table_cell_style(value)
+    if column in {"ULR movement", "Share movement inside segment", "GWP change"}:
+        return style + _points_table_cell_style(value)
+    if column in {
+        "Baseline ULR",
+        "Latest ULR",
+        "Baseline share inside segment",
+        "Current share inside segment",
+        "Latest portfolio share",
+        "Baseline weighted GWP",
+        "Latest weighted GWP",
+    }:
+        return style + "text-align:right;"
+    return style
 
 
 def _category_table_cell_style(category):
@@ -3094,6 +3147,21 @@ def _with_display_columns(df):
     return output
 
 
+def _portfolio_map_short_label(row, max_segment_chars=26):
+    segment = row.get(RESERVING_SEGMENT_DISPLAY_COLUMN) or row.get(
+        RESERVING_SEGMENT_COLUMN, ""
+    )
+    risk_code = row.get(RISK_CODE_COLUMN, "")
+    return f"{_truncate_label(segment, max_segment_chars)} + {risk_code}"
+
+
+def _truncate_label(value, max_chars):
+    text = str(value).strip()
+    if len(text) <= max_chars:
+        return text
+    return text[: max_chars - 1].rstrip() + "..."
+
+
 def _categorized_trends(trend_df):
     if trend_df.empty or "DETECTION_CATEGORY" not in trend_df.columns:
         return pd.DataFrame()
@@ -3428,45 +3496,44 @@ def _chart_range(series, threshold, cap=None):
 def _add_map_quadrant_labels(fig, x_range, y_range):
     x_min, x_max = x_range
     y_min, y_max = y_range
+    annotation_style = dict(
+        showarrow=False,
+        font=dict(size=13, color="#111827"),
+        bgcolor="rgba(255,255,255,0.75)",
+        bordercolor="rgba(0,0,0,0.08)",
+        borderpad=3,
+    )
     fig.add_annotation(
         x=x_max,
         y=y_max,
-        text="Priority review: ULR worse + share higher",
-        showarrow=False,
+        text="<b>Priority Review:</b> ULR worse + share higher",
         xanchor="right",
         yanchor="top",
-        font=dict(size=12, color="#b42318"),
-        bgcolor="rgba(255,255,255,0.85)",
+        **annotation_style,
     )
     fig.add_annotation(
         x=x_max,
         y=y_min,
-        text="Positive discipline: ULR worse + share lower",
-        showarrow=False,
+        text="<b>Positive Discipline:</b> ULR worse + share lower",
         xanchor="right",
         yanchor="bottom",
-        font=dict(size=12, color="#475569"),
-        bgcolor="rgba(255,255,255,0.85)",
+        **annotation_style,
     )
     fig.add_annotation(
         x=x_min,
         y=y_max,
-        text="Controlled growth: ULR controlled + share inside segment higher",
-        showarrow=False,
+        text="<b>Controlled Growth:</b> share higher, ULR controlled",
         xanchor="left",
         yanchor="top",
-        font=dict(size=12, color="#475569"),
-        bgcolor="rgba(255,255,255,0.85)",
+        **annotation_style,
     )
     fig.add_annotation(
         x=x_min,
         y=y_min,
-        text="Lower exposure / improving or stable",
-        showarrow=False,
+        text="<b>Lower exposure</b> / improving or stable",
         xanchor="left",
         yanchor="bottom",
-        font=dict(size=12, color="#475569"),
-        bgcolor="rgba(255,255,255,0.85)",
+        **annotation_style,
     )
 
 
@@ -3620,6 +3687,61 @@ def _apply_trend_page_style():
         }
         .trend-detection-table-shell div[data-testid="stDataFrame"] ::-webkit-scrollbar-thumb:hover {
             background: #334155;
+        }
+        .trend-html-table-scroll {
+            width: 100%;
+            overflow: scroll;
+            border: 1px solid #111827;
+            border-radius: 6px;
+            background: #ffffff;
+            scrollbar-color: #64748b #e5e7eb;
+            scrollbar-width: auto;
+        }
+        .trend-html-table-scroll::-webkit-scrollbar {
+            width: 14px;
+            height: 14px;
+        }
+        .trend-html-table-scroll::-webkit-scrollbar-track {
+            background: #e5e7eb;
+            border: 1px solid #cbd5e1;
+        }
+        .trend-html-table-scroll::-webkit-scrollbar-thumb {
+            background: #64748b;
+            border-radius: 8px;
+            border: 2px solid #e5e7eb;
+        }
+        .trend-html-table-scroll::-webkit-scrollbar-thumb:hover {
+            background: #334155;
+        }
+        .trend-html-detection-table {
+            border-collapse: collapse;
+            table-layout: fixed;
+            background: #ffffff;
+            font-size: 12px;
+        }
+        .trend-html-detection-table th {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            background: #1f2430;
+            color: #ffffff;
+            border: 1px solid #64748b;
+            padding: 7px 8px;
+            text-align: left;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .trend-html-detection-table td {
+            border: 1px solid #94a3b8;
+            padding: 6px 8px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            background: #ffffff;
+        }
+        .trend-html-detection-table tbody tr:nth-child(even) td {
+            background-color: #f8fafc;
         }
         section[data-testid="stSidebar"] input,
         section[data-testid="stSidebar"] textarea,
