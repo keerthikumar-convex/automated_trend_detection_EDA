@@ -2877,12 +2877,31 @@ def _render_detection_summary(
             unsafe_allow_html=True,
         )
         st.dataframe(
-            display_df,
+            _style_detection_display_table(display_df),
             hide_index=True,
             use_container_width=True,
             height=_detection_table_height(display_df),
+            column_config=_detection_table_column_config(),
         )
         st.markdown("</div>", unsafe_allow_html=True)
+
+
+def _style_detection_display_table(display_df):
+    return display_df.style.apply(_detection_table_row_styles, axis=1)
+
+
+def _detection_table_row_styles(row):
+    return [
+        _detection_table_cell_style(column, row[column])
+        for column in row.index
+    ]
+
+
+def _detection_table_column_config():
+    return {
+        column: st.column_config.Column(width=width)
+        for column, width in _detection_table_column_widths().items()
+    }
 
 
 def _render_detection_html_table(display_df):
@@ -2940,21 +2959,21 @@ def _detection_table_html(display_df):
 
 def _detection_table_column_widths():
     return {
-        "Category": 120,
-        "Risk code": 70,
-        "Reserving segment split": 190,
-        "Trigger ULR type": 145,
-        "Baseline ULR": 86,
-        "Latest ULR": 78,
-        "ULR movement": 96,
-        "Baseline share inside segment": 165,
-        "Current share inside segment": 165,
-        "Share movement inside segment": 180,
-        "Latest portfolio share": 135,
-        "Baseline weighted GWP": 135,
-        "Latest weighted GWP": 125,
-        "GWP change": 90,
-        "Severity": 76,
+        "Category": 105,
+        "Risk code": 44,
+        "Reserving segment split": 128,
+        "Trigger ULR type": 100,
+        "Baseline ULR": 70,
+        "Latest ULR": 65,
+        "ULR movement": 82,
+        "Baseline share inside segment": 72,
+        "Current share inside segment": 82,
+        "Share movement inside segment": 88,
+        "Latest portfolio share": 90,
+        "Baseline weighted GWP": 98,
+        "Latest weighted GWP": 98,
+        "GWP change": 80,
+        "Severity": 72,
         "Computed reason": 300,
     }
 
