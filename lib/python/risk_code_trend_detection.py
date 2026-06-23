@@ -2536,10 +2536,8 @@ def _detection_table_height(display_df):
 def _detection_table_html(display_df):
     column_widths = _detection_table_column_widths()
     header_html = "".join(
-        "<th title='{title}'>"
-        "<div class='trend-resizable-column-header' "
-        "style='width:{width}px;min-width:48px;'>{label}</div>"
-        "</th>".format(
+        "<th style='width:{width}px;min-width:{width}px;max-width:{width}px' "
+        "title='{title}'>{label}</th>".format(
             width=column_widths.get(column, 120),
             title=html.escape(str(column)),
             label=html.escape(str(column)),
@@ -4061,7 +4059,7 @@ def _apply_trend_page_style():
         }
         .trend-html-detection-table {
             border-collapse: collapse;
-            table-layout: auto;
+            table-layout: fixed;
             background: #ffffff;
             font-size: 12px;
         }
@@ -4077,26 +4075,6 @@ def _apply_trend_page_style():
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-        }
-        .trend-html-detection-table th::after {
-            content: "";
-            position: absolute;
-            top: 0;
-            right: 0;
-            width: 6px;
-            height: 100%;
-            border-right: 2px solid #94a3b8;
-            cursor: col-resize;
-        }
-        .trend-resizable-column-header {
-            display: block;
-            resize: horizontal;
-            overflow: hidden;
-            max-width: 520px;
-            white-space: nowrap;
-            text-overflow: ellipsis;
-            cursor: col-resize;
-            padding-right: 8px;
         }
         .trend-html-detection-table td {
             border: 1px solid #94a3b8;
