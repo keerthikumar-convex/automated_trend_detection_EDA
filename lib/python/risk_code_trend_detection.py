@@ -3495,7 +3495,7 @@ def _render_selected_risk_code_evidence(
     lookback_start_period,
     thresholds,
 ):
-    evidence_options_df = _combined_table_evidence_options(detection_results_df)
+    evidence_options_df = _all_evidence_options(trend_df, detection_results_df)
     if evidence_options_df.empty:
         st.info("No classified risk-code pockets are available for the selected filters.")
         return None
@@ -3607,6 +3607,52 @@ def _combined_table_evidence_options(detection_results_df):
             "Latest ULR", pd.Series(index=output.index, dtype=object)
         ).map(_numeric_value_from_display_text)
 
+    return _sort_evidence_options(output)
+
+
+def _trend_evidence_options(trend_df):
+    if trend_df is None or trend_df.empty:
+        return pd.DataFrame()
+
+    rows = []
+    for _, row in trend_df.iterrows():
+        rows.append(
+            {
+                "Category": _headline_detection_category(row),
+                "_reserving_segment": row.get(RESERVING_SEGMENT_COLUMN, "Unknown"),
+                "_risk_code": row.get(RISK_CODE_COLUMN, ""),
+                "_latest_ulr": row.get("TRIGGER_LATEST_ULR", np.nan),
+            }
+        )
+    return _sort_evidence_options(pd.DataFrame(rows))
+
+
+def _all_evidence_options(trend_df, detection_results_df):
+    option_frames = [
+        frame
+        for frame in (
+            _combined_table_evidence_options(detection_results_df),
+            _trend_evidence_options(trend_df),
+        )
+        if frame is not None and not frame.empty
+    ]
+    if not option_frames:
+        return pd.DataFrame()
+
+    output = pd.concat(option_frames, ignore_index=True)
+    output = output[output["Category"].isin(_evidence_category_order())].copy()
+    output = output.drop_duplicates(
+        subset=["Category", "_reserving_segment", "_risk_code"],
+        keep="first",
+    )
+    return _sort_evidence_options(output)
+
+
+def _sort_evidence_options(options_df):
+    if options_df is None or options_df.empty:
+        return pd.DataFrame()
+
+    output = options_df.copy()
     output["_CATEGORY_SORT"] = output["Category"].map(
         {category: index for index, category in enumerate(_evidence_category_order())}
     )
@@ -3640,6 +3686,7 @@ def _evidence_category_order():
         "Positive Discipline",
         "Controlled Growth",
         "Stable Material Performer",
+        "Other",
     ]
 
 
