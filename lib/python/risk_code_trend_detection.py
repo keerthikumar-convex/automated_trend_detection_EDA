@@ -2509,15 +2509,6 @@ def _render_detection_summary(
     st.caption(
         f"Showing 10 visible rows at a time; use the visible scrollbars to review all {len(table_df):,} rows and columns."
     )
-    column_width_pct = st.slider(
-        "Detection table column width",
-        min_value=65,
-        max_value=140,
-        value=85,
-        step=5,
-        key="risk_code_trend_detection_table_column_width_pct",
-        help="Use a lower value to fit more columns on screen, or a higher value for easier reading.",
-    )
     display_df = table_df[display_columns].rename(
         columns={"Latest weighted GWP detail": "Latest weighted GWP"}
     )
@@ -2526,13 +2517,13 @@ def _render_detection_summary(
             '<div class="trend-detection-table-shell">',
             unsafe_allow_html=True,
         )
-        _render_detection_html_table(display_df, column_width_pct)
+        _render_detection_html_table(display_df)
         st.markdown("</div>", unsafe_allow_html=True)
 
 
-def _render_detection_html_table(display_df, column_width_pct):
+def _render_detection_html_table(display_df):
     st.markdown(
-        _detection_table_html(display_df, column_width_pct),
+        _detection_table_html(display_df),
         unsafe_allow_html=True,
     )
 
@@ -2542,8 +2533,8 @@ def _detection_table_height(display_df):
     return 44 + visible_rows * 31
 
 
-def _detection_table_html(display_df, column_width_pct):
-    column_widths = _scaled_detection_table_column_widths(column_width_pct)
+def _detection_table_html(display_df):
+    column_widths = _detection_table_column_widths()
     header_html = "".join(
         "<th style='width:{width}px;min-width:{width}px;max-width:{width}px' "
         "title='{title}'>{label}</th>".format(
@@ -2583,33 +2574,24 @@ def _detection_table_html(display_df, column_width_pct):
         rows="".join(rows_html),
     )
 
-
-def _scaled_detection_table_column_widths(column_width_pct):
-    scale = float(column_width_pct) / 100.0
-    return {
-        column: max(48, int(width * scale))
-        for column, width in _detection_table_column_widths().items()
-    }
-
-
 def _detection_table_column_widths():
     return {
-        "Category": 112,
-        "Risk code": 58,
-        "Reserving segment split": 150,
-        "Trigger ULR type": 118,
-        "Baseline ULR": 68,
-        "Latest ULR": 62,
-        "ULR movement": 76,
-        "Baseline share inside segment": 118,
-        "Current share inside segment": 118,
-        "Share movement inside segment": 132,
-        "Latest portfolio share": 96,
-        "Baseline weighted GWP": 100,
-        "Latest weighted GWP": 95,
-        "GWP change": 76,
-        "Severity": 68,
-        "Computed reason": 220,
+        "Category": 120,
+        "Risk code": 70,
+        "Reserving segment split": 190,
+        "Trigger ULR type": 145,
+        "Baseline ULR": 86,
+        "Latest ULR": 78,
+        "ULR movement": 96,
+        "Baseline share inside segment": 165,
+        "Current share inside segment": 165,
+        "Share movement inside segment": 180,
+        "Latest portfolio share": 135,
+        "Baseline weighted GWP": 135,
+        "Latest weighted GWP": 125,
+        "GWP change": 90,
+        "Severity": 76,
+        "Computed reason": 300,
     }
 
 
@@ -4093,8 +4075,6 @@ def _apply_trend_page_style():
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            resize: horizontal;
-            cursor: col-resize;
         }
         .trend-html-detection-table td {
             border: 1px solid #94a3b8;
