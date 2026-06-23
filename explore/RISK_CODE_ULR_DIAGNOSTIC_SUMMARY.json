@@ -70,7 +70,7 @@
     },
     "sorting": [
       {
-        "column": "GE_ULR_WEIGHTED",
+        "column": "ACCOUNTING_PERIOD",
         "ascending": true
       }
     ],
