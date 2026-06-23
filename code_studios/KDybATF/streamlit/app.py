@@ -1,3 +1,5 @@
+import importlib
+
 import streamlit as st
 
 from acq_cost import render_acq_cost_page
@@ -7,7 +9,12 @@ from executive_insights import render_executive_insights_page
 from placing_basis import render_placing_basis_page
 from reserve_segment import render_reserve_segment_page
 from risk_code import render_risk_code_page
-from risk_code_trend_detection import render_risk_code_trend_detection_page
+import risk_code_trend_detection
+
+risk_code_trend_detection = importlib.reload(risk_code_trend_detection)
+render_risk_code_trend_detection_page = (
+    risk_code_trend_detection.render_risk_code_trend_detection_page
+)
 
 
 st.set_page_config(
