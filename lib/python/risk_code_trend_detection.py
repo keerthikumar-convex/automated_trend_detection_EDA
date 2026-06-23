@@ -4075,6 +4075,18 @@ def _apply_trend_page_style():
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            resize: horizontal;
+            cursor: col-resize;
+        }
+        .trend-html-detection-table th::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 6px;
+            height: 100%;
+            border-right: 2px solid #94a3b8;
+            cursor: col-resize;
         }
         .trend-html-detection-table td {
             border: 1px solid #94a3b8;
