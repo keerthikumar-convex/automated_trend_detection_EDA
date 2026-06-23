@@ -144,6 +144,21 @@ CUSTOM_RULE_VERSION_KEY = "risk_code_trend_custom_rule_version"
 CUSTOM_RULE_WIDGET_PREFIX = "risk_code_trend_custom_rule"
 ACTIVE_RULE_STATE_KEY = "risk_code_trend_active_rule_values"
 ACTIVE_SENSITIVITY_STATE_KEY = "risk_code_trend_active_sensitivity"
+TREND_RESULT_SIGNATURE_KEY = "risk_code_trend_result_signature"
+TREND_RESULT_DF_KEY = "risk_code_trend_result_df"
+
+CUSTOM_RULE_INPUT_LIMITS = {
+    "min_ulr_deterioration_pts": (0.0, 200.0),
+    "min_current_ulr_pct": (0.0, 300.0),
+    "min_segment_share_increase_pts": (0.0, 100.0),
+    "min_segment_share_reduction_pts": (0.0, 100.0),
+    "min_latest_gwp_m": (0.0, 10000.0),
+    "min_latest_segment_share_pct": (0.0, 100.0),
+    "min_latest_portfolio_share_pct": (0.0, 100.0),
+    "controlled_ulr_pct": (0.0, 300.0),
+    "stable_ulr_band_pts": (0.0, 200.0),
+    "stable_segment_share_band_pts": (0.0, 100.0),
+}
 
 DETECTION_CARD_RULE_GROUPS = {
     "Priority Review": (
@@ -282,19 +297,9 @@ def render_risk_code_trend_detection_page():
         help="Default is mapped risk codes only. Include UNMAPPED only for reconciliation and data-quality context.",
     )
 
-    risk_source = prepare_trend_risk_code_data(
-        load_dataiku_dataset(RISK_CODE_DATASET),
-        include_unmapped=include_unmapped,
-        dataset_label=RISK_CODE_DATASET,
-    )
-    broker_df = _normalise_prepared_ulrs(
-        prepare_broker_risk_code_data(load_dataiku_dataset(BROKER_RISK_CODE_DATASET))
-    )
-    segment_df = _normalise_prepared_ulrs(
-        prepare_segment_risk_code_data(
-            load_dataiku_dataset(RESERVING_SEGMENT_RISK_CODE_DATASET)
-        )
-    )
+    risk_source = _load_trend_risk_source(include_unmapped)
+    broker_df = _load_trend_broker_source()
+    segment_df = _load_trend_segment_source()
 
     if risk_source.empty:
         st.warning("No usable risk-code trend source rows are available.")
@@ -390,13 +395,24 @@ def render_risk_code_trend_detection_page():
         filtered_scope_df = filtered_scope_df[
             filtered_scope_df[RISK_CODE_COLUMN].isin(selected_risk_codes)
         ].copy()
-    trend_df = build_risk_code_trend_detection(
-        filtered_scope_df,
+    trend_signature = _trend_result_signature(
+        include_unmapped=include_unmapped,
+        selected_reserving_segment=selected_reserving_segment,
         selected_period=selected_period,
         lookback_start_period=lookback_start_period,
+        selected_risk_codes=selected_risk_codes,
         selected_ulr_columns=selected_ulr_columns,
         detection_method=detection_method,
         thresholds=thresholds,
+    )
+    trend_df = _trend_result_from_session_cache(
+        trend_signature,
+        filtered_scope_df,
+        selected_period,
+        lookback_start_period,
+        selected_ulr_columns,
+        detection_method,
+        thresholds,
     )
     if trend_df.empty:
         st.warning("No risk-code rows have enough baseline and latest data for the selected period range.")
@@ -533,6 +549,103 @@ def render_risk_code_trend_detection_page():
         thresholds,
         category_filter,
     )
+
+
+@st.cache_data(show_spinner=False, ttl=600)
+def _load_trend_risk_source(include_unmapped):
+    return prepare_trend_risk_code_data(
+        load_dataiku_dataset(RISK_CODE_DATASET),
+        include_unmapped=include_unmapped,
+        dataset_label=RISK_CODE_DATASET,
+    )
+
+
+@st.cache_data(show_spinner=False, ttl=600)
+def _load_trend_broker_source():
+    return _normalise_prepared_ulrs(
+        prepare_broker_risk_code_data(load_dataiku_dataset(BROKER_RISK_CODE_DATASET))
+    )
+
+
+@st.cache_data(show_spinner=False, ttl=600)
+def _load_trend_segment_source():
+    return _normalise_prepared_ulrs(
+        prepare_segment_risk_code_data(
+            load_dataiku_dataset(RESERVING_SEGMENT_RISK_CODE_DATASET)
+        )
+    )
+
+
+def _trend_result_from_session_cache(
+    signature,
+    filtered_scope_df,
+    selected_period,
+    lookback_start_period,
+    selected_ulr_columns,
+    detection_method,
+    thresholds,
+):
+    if (
+        st.session_state.get(TREND_RESULT_SIGNATURE_KEY) == signature
+        and TREND_RESULT_DF_KEY in st.session_state
+    ):
+        return st.session_state[TREND_RESULT_DF_KEY].copy()
+
+    trend_df = build_risk_code_trend_detection(
+        filtered_scope_df,
+        selected_period=selected_period,
+        lookback_start_period=lookback_start_period,
+        selected_ulr_columns=selected_ulr_columns,
+        detection_method=detection_method,
+        thresholds=thresholds,
+    )
+    st.session_state[TREND_RESULT_SIGNATURE_KEY] = signature
+    st.session_state[TREND_RESULT_DF_KEY] = trend_df.copy()
+    return trend_df
+
+
+def _trend_result_signature(
+    include_unmapped,
+    selected_reserving_segment,
+    selected_period,
+    lookback_start_period,
+    selected_risk_codes,
+    selected_ulr_columns,
+    detection_method,
+    thresholds,
+):
+    threshold_keys = (
+        "min_ulr_deterioration_pts",
+        "min_current_ulr_pct",
+        "min_segment_share_increase_pts",
+        "min_segment_share_reduction_pts",
+        "min_latest_gwp_m",
+        "min_latest_segment_share_pct",
+        "min_latest_portfolio_share_pct",
+        "controlled_ulr_pct",
+        "stable_ulr_band_pts",
+        "stable_segment_share_band_pts",
+        "sensitivity_preset",
+    )
+    threshold_signature = tuple(
+        (key, _signature_value(thresholds.get(key))) for key in threshold_keys
+    )
+    return (
+        bool(include_unmapped),
+        selected_reserving_segment or ALL_RESERVING_SEGMENTS,
+        selected_period,
+        lookback_start_period,
+        tuple(sorted(str(code) for code in selected_risk_codes)),
+        tuple(str(col) for col in selected_ulr_columns),
+        detection_method,
+        threshold_signature,
+    )
+
+
+def _signature_value(value):
+    if isinstance(value, float):
+        return round(value, 8)
+    return value
 
 
 def prepare_trend_risk_code_data(df, include_unmapped=False, dataset_label="risk-code dataset"):
@@ -1380,58 +1493,40 @@ def _render_custom_rule_form():
         f"risk_code_trend_custom_rules_form_{st.session_state.get(CUSTOM_RULE_VERSION_KEY, 0)}"
     ):
         with st.expander("Priority Review rules", expanded=True):
-            submitted_values["min_ulr_deterioration_pts"] = _render_custom_number_input(
+            submitted_values["min_ulr_deterioration_pts"] = _render_custom_text_input(
                 "min_ulr_deterioration_pts",
                 draft_values,
                 "ULR increase must be at least",
-                min_value=0.0,
-                max_value=200.0,
-                step=0.5,
                 unit_help="points",
             )
-            submitted_values["min_current_ulr_pct"] = _render_custom_number_input(
+            submitted_values["min_current_ulr_pct"] = _render_custom_text_input(
                 "min_current_ulr_pct",
                 draft_values,
                 "Current ULR must be at least",
-                min_value=0.0,
-                max_value=300.0,
-                step=1.0,
                 unit_help="%",
             )
-            submitted_values["min_segment_share_increase_pts"] = _render_custom_number_input(
+            submitted_values["min_segment_share_increase_pts"] = _render_custom_text_input(
                 "min_segment_share_increase_pts",
                 draft_values,
                 "Share increase inside segment must be at least",
-                min_value=0.0,
-                max_value=100.0,
-                step=0.05,
                 unit_help="percentage points",
             )
-            submitted_values["min_latest_gwp_m"] = _render_custom_number_input(
+            submitted_values["min_latest_gwp_m"] = _render_custom_text_input(
                 "min_latest_gwp_m",
                 draft_values,
                 "Current GWP must be at least",
-                min_value=0.0,
-                max_value=10000.0,
-                step=5.0,
                 unit_help="$m",
             )
-            submitted_values["min_latest_segment_share_pct"] = _render_custom_number_input(
+            submitted_values["min_latest_segment_share_pct"] = _render_custom_text_input(
                 "min_latest_segment_share_pct",
                 draft_values,
                 "Current share inside segment must be at least",
-                min_value=0.0,
-                max_value=100.0,
-                step=0.01,
                 unit_help="%",
             )
-            submitted_values["min_latest_portfolio_share_pct"] = _render_custom_number_input(
+            submitted_values["min_latest_portfolio_share_pct"] = _render_custom_text_input(
                 "min_latest_portfolio_share_pct",
                 draft_values,
                 "Current share of total portfolio must be at least",
-                min_value=0.0,
-                max_value=100.0,
-                step=0.01,
                 unit_help="%",
             )
 
@@ -1442,13 +1537,10 @@ def _render_custom_rule_form():
                 "signed_pts",
                 draft_values,
             )
-            submitted_values["min_segment_share_reduction_pts"] = _render_custom_number_input(
+            submitted_values["min_segment_share_reduction_pts"] = _render_custom_text_input(
                 "min_segment_share_reduction_pts",
                 draft_values,
                 "Share reduction inside segment must be at least",
-                min_value=0.0,
-                max_value=100.0,
-                step=0.05,
                 unit_help="percentage points",
             )
             _render_shared_custom_rule(
@@ -1477,13 +1569,10 @@ def _render_custom_rule_form():
                 "signed_pts",
                 draft_values,
             )
-            submitted_values["controlled_ulr_pct"] = _render_custom_number_input(
+            submitted_values["controlled_ulr_pct"] = _render_custom_text_input(
                 "controlled_ulr_pct",
                 draft_values,
                 "Current ULR must be at or below",
-                min_value=0.0,
-                max_value=300.0,
-                step=1.0,
                 unit_help="%",
             )
             _render_shared_custom_rule(
@@ -1506,22 +1595,16 @@ def _render_custom_rule_form():
                 "lte_pct",
                 draft_values,
             )
-            submitted_values["stable_ulr_band_pts"] = _render_custom_number_input(
+            submitted_values["stable_ulr_band_pts"] = _render_custom_text_input(
                 "stable_ulr_band_pts",
                 draft_values,
                 "ULR movement must stay within",
-                min_value=0.0,
-                max_value=200.0,
-                step=0.5,
                 unit_help="+/- points",
             )
-            submitted_values["stable_segment_share_band_pts"] = _render_custom_number_input(
+            submitted_values["stable_segment_share_band_pts"] = _render_custom_text_input(
                 "stable_segment_share_band_pts",
                 draft_values,
                 "Share movement inside segment must stay within",
-                min_value=0.0,
-                max_value=100.0,
-                step=0.05,
                 unit_help="+/- percentage points",
             )
             _render_shared_custom_rule(
@@ -1550,7 +1633,10 @@ def _render_custom_rule_form():
         _rerun_streamlit_page()
 
     if apply_custom:
-        applied_values = _complete_rule_values({**draft_values, **submitted_values})
+        applied_values, errors = _parse_custom_rule_inputs(submitted_values, draft_values)
+        if errors:
+            st.sidebar.error("Check custom rule values: " + "; ".join(errors))
+            return _active_rule_session_values(), _active_sensitivity_label()
         st.session_state[CUSTOM_RULE_STATE_KEY] = _visible_rule_values(applied_values)
         _set_active_rule_values(applied_values, "Custom")
         st.sidebar.success("Custom rules applied.")
@@ -1565,37 +1651,56 @@ def _custom_rule_widget_key(rule_key, version=None):
     return f"{CUSTOM_RULE_WIDGET_PREFIX}_{version}_{rule_key}"
 
 
-def _render_custom_number_input(
+def _render_custom_text_input(
     rule_key,
     draft_values,
     label,
-    min_value,
-    max_value,
-    step,
     unit_help,
 ):
     widget_key = _custom_rule_widget_key(rule_key)
-    value = st.number_input(
+    value = st.text_input(
         label,
-        min_value=float(min_value),
-        max_value=float(max_value),
-        value=_bounded_float(draft_values[rule_key], min_value, max_value),
-        step=float(step),
-        format="%.2f",
+        value=_format_rule_input_value(draft_values[rule_key]),
         key=widget_key,
         help=unit_help,
-        disabled=False,
+        placeholder="Enter a number",
     )
     st.caption(unit_help)
-    return float(value)
+    return value
 
 
-def _bounded_float(value, min_value, max_value):
-    try:
-        numeric_value = float(value)
-    except (TypeError, ValueError):
-        numeric_value = float(min_value)
-    return min(max(numeric_value, float(min_value)), float(max_value))
+def _parse_custom_rule_inputs(submitted_values, fallback_values):
+    parsed_values = _complete_rule_values(fallback_values)
+    errors = []
+    for rule_key, raw_value in submitted_values.items():
+        text_value = str(raw_value).strip().replace(",", "")
+        if not text_value:
+            errors.append(f"{_custom_rule_error_label(rule_key)} is blank")
+            continue
+        try:
+            numeric_value = float(text_value)
+        except ValueError:
+            errors.append(f"{_custom_rule_error_label(rule_key)} must be a number")
+            continue
+
+        min_value, max_value = CUSTOM_RULE_INPUT_LIMITS[rule_key]
+        if numeric_value < min_value or numeric_value > max_value:
+            errors.append(
+                f"{_custom_rule_error_label(rule_key)} must be between "
+                f"{_format_compact_number(min_value, 2)} and "
+                f"{_format_compact_number(max_value, 2)}"
+            )
+            continue
+        parsed_values[rule_key] = numeric_value
+    return parsed_values, errors
+
+
+def _format_rule_input_value(value):
+    return f"{float(value):.2f}"
+
+
+def _custom_rule_error_label(rule_key):
+    return rule_key.replace("_", " ")
 
 
 def _render_shared_custom_rule(label, rule_key, value_format, values):
@@ -3409,6 +3514,12 @@ def _apply_trend_page_style():
         section[data-testid="stSidebar"] [data-baseweb="input"] > div {
             background-color: #ffffff !important;
             border-color: #94a3b8 !important;
+        }
+        section[data-testid="stSidebar"] [data-baseweb="input"]:focus-within,
+        section[data-testid="stSidebar"] [data-baseweb="input"]:focus-within > div {
+            background-color: #ffffff !important;
+            border-color: #2f6fed !important;
+            box-shadow: 0 0 0 1px #2f6fed !important;
         }
         section[data-testid="stSidebar"] div.stButton > button,
         section[data-testid="stSidebar"] div.stFormSubmitButton > button {
