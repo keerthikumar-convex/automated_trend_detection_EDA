@@ -465,7 +465,7 @@ def render_risk_code_trend_detection_page():
 
     st.subheader("3. Risk Code Trend Opportunity & Alert Map")
     st.caption(
-        "Each bubble is one reserving-segment/risk-code pocket. X-axis shows ULR deterioration. "
+        "Each bubble is one reserving-segment/risk-code pocket. X-axis shows current trigger ULR. "
         "Y-axis shows change in risk-code share inside the reserving segment. Bubble size shows current GWP."
     )
     map_frames = _build_portfolio_map_animation_frames(
@@ -876,12 +876,12 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
             )
         )
 
-    x_threshold = thresholds["min_ulr_deterioration_pts"]
+    x_threshold = thresholds["min_current_ulr_pct"]
     y_threshold = thresholds["min_segment_share_increase_pts"]
-    x_range = _chart_range(
+    x_range = _chart_level_range(
         display_df["ULR_CHANGE_DISPLAY"],
         threshold=x_threshold,
-        cap=thresholds["chart_ulr_change_cap_pts"] if thresholds["apply_chart_cap"] else None,
+        cap=thresholds["chart_ulr_level_cap_pct"] if thresholds["apply_chart_cap"] else None,
     )
     y_range = _chart_range(display_df["SHARE_CHANGE_DISPLAY"], threshold=y_threshold)
 
@@ -929,12 +929,12 @@ def plot_animated_contradiction_map(
         return None
 
     all_display_df = pd.concat(all_display_frames, ignore_index=True)
-    x_threshold = thresholds["min_ulr_deterioration_pts"]
+    x_threshold = thresholds["min_current_ulr_pct"]
     y_threshold = thresholds["min_segment_share_increase_pts"]
-    x_range = _chart_range(
+    x_range = _chart_level_range(
         all_display_df["ULR_CHANGE_DISPLAY"],
         threshold=x_threshold,
-        cap=thresholds["chart_ulr_change_cap_pts"] if thresholds["apply_chart_cap"] else None,
+        cap=thresholds["chart_ulr_level_cap_pct"] if thresholds["apply_chart_cap"] else None,
     )
     y_range = _chart_range(all_display_df["SHARE_CHANGE_DISPLAY"], threshold=y_threshold)
 
@@ -1085,7 +1085,7 @@ def _prepare_portfolio_map_display_df(
     plot_df = trend_df.copy()
     if "COMBINED_CATEGORY" not in plot_df.columns:
         plot_df["COMBINED_CATEGORY"] = plot_df.apply(_combined_category, axis=1)
-    plot_df["ULR_CHANGE_DISPLAY"] = plot_df["TRIGGER_ULR_CHANGE_PTS"] * 100
+    plot_df["ULR_CHANGE_DISPLAY"] = plot_df["TRIGGER_LATEST_ULR"] * 100
     plot_df["SHARE_CHANGE_DISPLAY"] = (
         plot_df.get(SEGMENT_SHARE_CHANGE_COLUMN, plot_df["SHARE_CHANGE_PTS"]) * 100
     )
@@ -1210,14 +1210,14 @@ def _apply_portfolio_map_layout(
     slider_steps=None,
     active_period_index=0,
 ):
-    x_threshold = thresholds["min_ulr_deterioration_pts"]
+    x_threshold = thresholds["min_current_ulr_pct"]
     y_threshold = thresholds["min_segment_share_increase_pts"]
     fig.add_vline(
         x=x_threshold,
         line_dash="dash",
         line_color="#334155",
         line_width=2,
-        annotation_text=f"ULR alert threshold: +{x_threshold:.1f} pts",
+        annotation_text=f"Current ULR threshold: {x_threshold:.1f}%",
         annotation_position="top",
         annotation_font_size=12,
         annotation_font_color="#111827",
@@ -1268,7 +1268,7 @@ def _apply_portfolio_map_layout(
             x=0,
             font=dict(color="#111827", size=12),
         ),
-        xaxis_title="ULR change from baseline to current, percentage points",
+        xaxis_title="Current trigger ULR, percentage",
         yaxis_title="Change in risk-code share inside segment, percentage points",
         **layout_kwargs,
     )
@@ -3888,6 +3888,18 @@ def _chart_range(series, threshold, cap=None):
     return [lower - padding, upper + padding]
 
 
+def _chart_level_range(series, threshold, cap=None):
+    values = pd.to_numeric(series, errors="coerce").dropna()
+    if values.empty:
+        values = pd.Series([0, threshold])
+    lower = min(values.min(), threshold, 0)
+    upper = max(values.max(), threshold, 10)
+    if cap is not None:
+        upper = cap if values.max() > cap else min(upper, cap)
+    padding = max((upper - lower) * 0.12, 5.0)
+    return [max(0, lower - padding), upper + padding]
+
+
 def _add_map_quadrant_labels(fig, x_range, y_range):
     x_min, x_max = x_range
     y_min, y_max = y_range
@@ -3901,7 +3913,7 @@ def _add_map_quadrant_labels(fig, x_range, y_range):
     fig.add_annotation(
         x=x_max,
         y=y_max,
-        text="<b>Priority Review:</b> ULR worse + share higher",
+        text="<b>Priority Review:</b> high current ULR + share higher",
         xanchor="right",
         yanchor="top",
         **annotation_style,
@@ -3909,7 +3921,7 @@ def _add_map_quadrant_labels(fig, x_range, y_range):
     fig.add_annotation(
         x=x_max,
         y=y_min,
-        text="<b>Positive Discipline:</b> ULR worse + share lower",
+        text="<b>Positive Discipline:</b> high current ULR + share lower",
         xanchor="right",
         yanchor="bottom",
         **annotation_style,
