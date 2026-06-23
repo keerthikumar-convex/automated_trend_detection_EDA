@@ -612,7 +612,6 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
     fig = go.Figure()
     hover_cols = [
         RISK_CODE_POCKET_COLUMN,
-        "POCKET_WEIGHT_LABEL",
         RESERVING_SEGMENT_COLUMN,
         RISK_CODE_COLUMN,
         "COMBINED_CATEGORY",
@@ -650,18 +649,17 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
                 customdata=temp[hover_cols].to_numpy(),
                 hovertemplate=(
                     "<b>%{customdata[0]}</b><br>"
-                    "Pocket weight: %{customdata[1]}<br>"
-                    "Reserving segment: %{customdata[2]}<br>"
-                    "Risk code: %{customdata[3]}<br>"
-                    "Category: %{customdata[4]}<br>"
-                    "Severity: %{customdata[5]}<br>"
-                    "Trigger ULR: %{customdata[6]}<br>"
-                    "Baseline/latest ULR: %{customdata[7]} to %{customdata[8]}<br>"
-                    "ULR movement: %{customdata[9]}<br>"
-                    "Baseline/latest segment share: %{customdata[10]} to %{customdata[11]}<br>"
-                    "Segment share movement: %{customdata[12]}<br>"
-                    "Baseline/latest weighted GWP: %{customdata[13]} to %{customdata[14]}<br>"
-                    "GWP change: %{customdata[15]}<br>"
+                    "Reserving segment: %{customdata[1]}<br>"
+                    "Risk code: %{customdata[2]}<br>"
+                    "Category: %{customdata[3]}<br>"
+                    "Severity: %{customdata[4]}<br>"
+                    "Trigger ULR: %{customdata[5]}<br>"
+                    "Baseline/latest ULR: %{customdata[6]} to %{customdata[7]}<br>"
+                    "ULR movement: %{customdata[8]}<br>"
+                    "Baseline/latest segment share: %{customdata[9]} to %{customdata[10]}<br>"
+                    "Segment share movement: %{customdata[11]}<br>"
+                    "Baseline/latest weighted GWP: %{customdata[12]} to %{customdata[13]}<br>"
+                    "GWP change: %{customdata[14]}<br>"
                     f"Scope: {html.escape(str(scope_label))}<br>"
                     f"Period range: {html.escape(str(period_range_label))}"
                     "<extra></extra>"
@@ -1557,8 +1555,8 @@ def _combined_detection_results(
             {
                 "Category": category,
                 "Risk code": row[RISK_CODE_COLUMN],
-                "Reserving segment / pocket weight": _format_pocket_weight_label(
-                    row
+                "Reserving segment split": row.get(
+                    RESERVING_SEGMENT_DISPLAY_COLUMN, "N/A"
                 ),
                 "Trigger ULR type": row.get("TRIGGER_ULR_TYPE", "N/A"),
                 "ULR movement": _format_signed_pts(row.get("TRIGGER_ULR_CHANGE_PTS")),
@@ -1723,7 +1721,7 @@ def _render_detection_summary(
     display_columns = [
         "Category",
         "Risk code",
-        "Reserving segment / pocket weight",
+        "Reserving segment split",
         "Trigger ULR type",
         "Baseline ULR",
         "Latest ULR",
@@ -1796,8 +1794,8 @@ def _render_detection_html_table(display_df):
         column_config={
             "Category": st.column_config.TextColumn("Category", width="medium"),
             "Risk code": st.column_config.TextColumn("Risk code", width="small"),
-            "Reserving segment / pocket weight": st.column_config.TextColumn(
-                "Reserving segment / pocket weight", width="large"
+            "Reserving segment split": st.column_config.TextColumn(
+                "Reserving segment split", width="large"
             ),
             "Trigger ULR type": st.column_config.TextColumn(
                 "Trigger ULR type", width="medium"
@@ -2666,7 +2664,6 @@ def _with_display_columns(df):
     if df.empty:
         return df.copy()
     output = df.copy()
-    output["POCKET_WEIGHT_LABEL"] = output.apply(_format_pocket_weight_label, axis=1)
     output["BASELINE_ULR_LABEL"] = output["BASELINE_ULR"].map(format_ulr)
     output["LATEST_ULR_LABEL"] = output["TRIGGER_LATEST_ULR"].map(format_ulr)
     output["ULR_CHANGE_LABEL"] = output["TRIGGER_ULR_CHANGE_PTS"].map(_format_signed_pts)
@@ -2860,25 +2857,6 @@ def _format_pocket_label(reserving_segment, risk_code):
     segment = str(reserving_segment or "Unknown").strip() or "Unknown"
     code = str(risk_code or "").strip()
     return f"{segment} + {code}" if code else segment
-
-
-def _format_pocket_weight_label(row):
-    segment = str(
-        row.get(
-            RESERVING_SEGMENT_COLUMN,
-            row.get(RESERVING_SEGMENT_DISPLAY_COLUMN, "N/A"),
-        )
-        or "N/A"
-    ).strip()
-    risk_code = str(row.get(RISK_CODE_COLUMN, "") or "").strip()
-    latest_segment_share = row.get(
-        "LATEST_SEGMENT_SHARE",
-        row.get("LATEST_SHARE", np.nan),
-    )
-    share_text = _format_pct(latest_segment_share)
-    if risk_code:
-        return f"{segment} ({risk_code} is {share_text} of segment GWP)"
-    return f"{segment} ({share_text} segment share)"
 
 
 def _dedupe_preserve_order(values):
