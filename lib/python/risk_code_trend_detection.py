@@ -139,6 +139,125 @@ SENSITIVITY_PRESETS = {
     },
 }
 
+DETECTION_CARD_RULE_GROUPS = {
+    "Priority Review": (
+        (
+            "Performance checks",
+            (
+                ("ULR increase", "ulr_increase"),
+                ("Current ULR", "current_ulr_min"),
+            ),
+        ),
+        (
+            "Exposure checks",
+            (
+                ("Share increase inside segment", "segment_share_increase"),
+                ("Current share inside segment", "current_segment_share"),
+            ),
+        ),
+        (
+            "Size / materiality checks",
+            (
+                ("Current GWP", "current_gwp"),
+                ("Current share of total portfolio", "current_portfolio_share"),
+            ),
+        ),
+        (
+            "Configuration",
+            (
+                ("Method", "method"),
+                ("Preset", "preset"),
+            ),
+        ),
+    ),
+    "Positive Discipline": (
+        (
+            "Performance checks",
+            (
+                ("ULR increase", "ulr_increase"),
+            ),
+        ),
+        (
+            "Exposure checks",
+            (
+                ("Share reduction inside segment", "segment_share_reduction"),
+                ("Current share inside segment", "current_segment_share"),
+            ),
+        ),
+        (
+            "Size / materiality checks",
+            (
+                ("Current GWP", "current_gwp"),
+            ),
+        ),
+        (
+            "Configuration",
+            (
+                ("Method", "method"),
+                ("Preset", "preset"),
+            ),
+        ),
+    ),
+    "Controlled Growth": (
+        (
+            "Performance checks",
+            (
+                ("ULR movement", "ulr_below_deterioration_threshold"),
+                ("Current ULR", "current_ulr_controlled"),
+            ),
+        ),
+        (
+            "Exposure checks",
+            (
+                ("Share increase inside segment", "segment_share_increase"),
+                ("Current share inside segment", "current_segment_share"),
+            ),
+        ),
+        (
+            "Size / materiality checks",
+            (
+                ("Current GWP", "current_gwp"),
+            ),
+        ),
+        (
+            "Configuration",
+            (
+                ("Method", "method"),
+                ("Preset", "preset"),
+            ),
+        ),
+    ),
+    "Stable Material Performer": (
+        (
+            "Performance checks",
+            (
+                ("Current ULR", "current_ulr_controlled"),
+                ("ULR movement band", "ulr_movement_band"),
+            ),
+        ),
+        (
+            "Exposure checks",
+            (
+                ("Segment share band", "segment_share_band"),
+                ("Current share inside segment", "current_segment_share"),
+            ),
+        ),
+        (
+            "Size / materiality checks",
+            (
+                ("Current GWP", "current_gwp"),
+            ),
+        ),
+        (
+            "Configuration",
+            (
+                ("Method", "method"),
+                ("Preset", "preset"),
+            ),
+        ),
+    ),
+}
+
 
 def render_risk_code_trend_detection_page():
     _apply_page_style()
