@@ -1715,7 +1715,7 @@ def plot_risk_code_ulr_diagnostic_bubble(
                 "type": "buttons",
                 "direction": "left",
                 "showactive": False,
-                "x": 0.31,
+                "x": 0.14,
                 "y": -0.105,
                 "xanchor": "left",
                 "yanchor": "top",
@@ -1754,9 +1754,9 @@ def plot_risk_code_ulr_diagnostic_bubble(
         sliders=[
             {
                 "active": active_period_index,
-                "x": 0.405,
+                "x": 0.235,
                 "y": -0.105,
-                "len": 0.43,
+                "len": 0.68,
                 "bgcolor": "white",
                 "activebgcolor": "#dbeafe",
                 "bordercolor": "#94a3b8",
@@ -1768,7 +1768,7 @@ def plot_risk_code_ulr_diagnostic_bubble(
                     "font": {"size": 16, "color": "#111827"},
                 },
                 "font": {"size": 12, "color": "#111827"},
-                "pad": {"t": 48, "b": 6},
+                "pad": {"t": 38, "b": 6},
                 "steps": slider_steps,
             }
         ],
