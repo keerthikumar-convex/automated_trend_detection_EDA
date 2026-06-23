@@ -42,7 +42,7 @@ elif page == "Risk Code Trend Detection":
     render_risk_code_trend_detection_page()
 elif page == "Acquisition Cost Analysis":
     render_acq_cost_page()
-elif page == "Executive Insights":
-    render_executive_insights_page()
-elif page == "Reserving Segment Analysis":
-    render_reserve_segment_page()
+# elif page == "Executive Insights":
+#     render_executive_insights_page()
+# elif page == "Reserving Segment Analysis":
+#     render_reserve_segment_page()
