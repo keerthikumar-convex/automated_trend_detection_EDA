@@ -25,8 +25,8 @@ page = st.sidebar.radio(
         "Risk Code Analysis",
         "Risk Code Trend Detection",
         "Acquisition Cost Analysis",
-        "Executive Insights",
-        "Reserving Segment Analysis",
+       # "Executive Insights",
+       # "Reserving Segment Analysis",
     ],
 )
 
