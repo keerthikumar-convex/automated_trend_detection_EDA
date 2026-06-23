@@ -94,13 +94,6 @@ COMBINED_CATEGORY_COLORS = {
     POSITIVE_STABLE_MATERIAL: "#7e3f98",
     "Other": "#94a3b8",
 }
-BUBBLE_CHART_CATEGORIES = [
-    "Priority Review",
-    "Positive Discipline",
-    "Controlled Growth",
-    "Stable Material Performer",
-    "Other",
-]
 
 SEVERITY_ORDER = {"High": 0, "Medium": 1, "Low": 2}
 UNMAPPED_CODES = {"UNMAPPED"}
@@ -499,34 +492,7 @@ def render_risk_code_trend_detection_page():
         else:
             st.info("No categorized risk-code trends match the current category filter.")
 
-    st.subheader("4. Risk Code ULR Diagnostic Bubble Chart")
-    st.caption(
-        "This chart shows the selected classified segment/risk-code pockets by weighted ULR and weighted GWP over time. Use the category selector to focus on Priority Review, Positive Discipline, Controlled Growth, Stable Material Performer, or Other."
-    )
-    bubble_chart_category = st.selectbox(
-        "Bubble chart category",
-        options=BUBBLE_CHART_CATEGORIES,
-        index=0,
-        key="risk_code_trend_bubble_chart_category",
-    )
-    if selected_period == lookback_start_period:
-        st.info("At least two accounting periods are needed to animate ULR movement.")
-    else:
-        bubble_fig = plot_risk_code_ulr_diagnostic_bubble(
-            filtered_scope_df,
-            trend_df,
-            selected_period,
-            lookback_start_period,
-            selected_ulr_columns,
-            bubble_chart_category,
-            top_n=10,
-        )
-        if bubble_fig is not None:
-            st.plotly_chart(bubble_fig, use_container_width=True)
-        else:
-            st.info("No ULR diagnostic bubble chart is available for the selected filters.")
-
-    st.subheader("5. Why this risk-code pocket was flagged")
+    st.subheader("4. Why this risk-code pocket was flagged")
     st.caption(
         "Select a classified risk-code pocket to see how ULR, segment share, and GWP moved from the lookback period to the selected period."
     )
@@ -548,6 +514,22 @@ def render_risk_code_trend_detection_page():
         else selected_reserving_segment
     )
     drilldown_reserving_segment = selected_reserving_segment or selected_evidence_segment
+
+    st.subheader("5. Risk Code ULR Diagnostic Bubble Chart")
+    st.caption(
+        "This chart shows the selected reserving-segment/risk-code pockets by weighted ULR and weighted GWP for the selected accounting period and ULR views. It uses the same filtered data as the detection model."
+    )
+    bubble_fig = plot_risk_code_ulr_diagnostic_bubble(
+        filtered_scope_df,
+        trend_df,
+        selected_period,
+        selected_ulr_columns,
+        top_n=min(max(top_n_alerts, 10), 40),
+    )
+    if bubble_fig is not None:
+        st.plotly_chart(bubble_fig, use_container_width=True)
+    else:
+        st.info("No ULR diagnostic bubble chart is available for the selected filters.")
 
     st.subheader("6. Broker and Reserving Segment Drilldown")
     _render_drilldown_section(
@@ -2582,7 +2564,6 @@ def _render_detection_summary(
     display_df = table_df[display_columns].rename(
         columns={"Latest weighted GWP detail": "Latest weighted GWP"}
     )
-    display_df = _render_detection_table_sort_controls(display_df)
     with st.container():
         st.markdown(
             '<div class="trend-detection-table-shell">',
@@ -2590,70 +2571,6 @@ def _render_detection_summary(
         )
         _render_detection_html_table(display_df)
         st.markdown("</div>", unsafe_allow_html=True)
-
-
-def _render_detection_table_sort_controls(display_df):
-    sort_enabled = st.checkbox(
-        "Sort combined detection table",
-        value=False,
-        key="risk_code_trend_detection_table_sort_enabled",
-    )
-    if not sort_enabled or display_df.empty:
-        return display_df
-
-    sort_col, direction_col = st.columns([3, 1])
-    with sort_col:
-        sort_column = st.selectbox(
-            "Sort by column",
-            options=list(display_df.columns),
-            index=list(display_df.columns).index("Category"),
-            key="risk_code_trend_detection_table_sort_column",
-        )
-    with direction_col:
-        descending = st.checkbox(
-            "Descending",
-            value=True,
-            key="risk_code_trend_detection_table_sort_descending",
-        )
-    return _sort_detection_display_table(display_df, sort_column, descending)
-
-
-def _sort_detection_display_table(display_df, sort_column, descending):
-    if sort_column not in display_df.columns:
-        return display_df
-
-    sorted_df = display_df.copy()
-    sort_key_column = "__SORT_KEY__"
-    sorted_df[sort_key_column] = _detection_sort_key(
-        sorted_df[sort_column],
-        sort_column,
-    )
-    return (
-        sorted_df.sort_values(
-            sort_key_column,
-            ascending=not descending,
-            na_position="last",
-            kind="mergesort",
-        )
-        .drop(columns=[sort_key_column])
-        .reset_index(drop=True)
-    )
-
-
-def _detection_sort_key(series, column):
-    if column == "Category":
-        return series.map(
-            lambda value: COMBINED_CATEGORY_ORDER.index(value)
-            if value in COMBINED_CATEGORY_ORDER
-            else len(COMBINED_CATEGORY_ORDER)
-        )
-    if column == "Severity":
-        return series.map(lambda value: SEVERITY_ORDER.get(value, len(SEVERITY_ORDER)))
-
-    numeric_values = series.map(_numeric_value_from_display_text)
-    if numeric_values.notna().any():
-        return numeric_values
-    return series.astype(str).str.casefold()
 
 
 def _render_detection_html_table(display_df):
