@@ -540,19 +540,6 @@ def render_risk_code_trend_detection_page():
         else:
             st.info("No ULR diagnostic bubble chart is available for the selected filters.")
 
-    st.subheader("6. Weighted GWP Ranking Context")
-    context_fig = plot_risk_code_weighted_gwp_context(
-        filtered_scope_df,
-        trend_df,
-        selected_period,
-        selected_ulr_columns,
-        top_n=min(max(top_n_alerts, 5), 15),
-    )
-    if context_fig is not None:
-        st.plotly_chart(context_fig, use_container_width=True)
-    else:
-        st.info("No weighted GWP ranking context is available for the selected filters.")
-
 
 @st.cache_data(show_spinner=False, ttl=600)
 def _load_trend_risk_source(include_unmapped):
@@ -1951,26 +1938,46 @@ def plot_risk_code_weighted_gwp_context(
     scope_period_df,
     trend_df,
     selected_period,
+    lookback_start_period,
     selected_ulr_columns,
     top_n=15,
 ):
     if scope_period_df.empty:
         return None
 
+    periods = _portfolio_map_animation_periods(
+        scope_period_df,
+        lookback_start_period,
+        selected_period,
+    )
+    if not periods:
+        return None
+
     latest_df = _period_or_latest_before(scope_period_df, selected_period)
     if latest_df.empty:
         return None
 
-    ranking = (
+    top_latest_df = (
         latest_df.sort_values(PREMIUM_COLUMN, ascending=False)
         .head(top_n)
         .copy()
         .reset_index(drop=True)
     )
-    if ranking.empty:
+    if top_latest_df.empty:
         return None
 
-    ranking["RANK"] = ranking.index + 1
+    top_latest_df["LATEST_RANK"] = top_latest_df.index + 1
+    top_latest_df["POCKET_KEY"] = list(
+        zip(top_latest_df[RESERVING_SEGMENT_COLUMN], top_latest_df[RISK_CODE_COLUMN])
+    )
+    top_key_order = top_latest_df["POCKET_KEY"].tolist()
+    top_keys = set(top_key_order)
+    y_order = [_format_risk_code_first_pocket_key(key) for key in top_key_order]
+    y_axis_tick_text = [
+        _format_risk_code_first_pocket_key((_truncate_label(segment, 42), risk_code))
+        for segment, risk_code in top_key_order
+    ]
+
     movement_cols = [
         RESERVING_SEGMENT_COLUMN,
         RISK_CODE_COLUMN,
@@ -1983,82 +1990,262 @@ def plot_risk_code_weighted_gwp_context(
         "SEVERITY",
     ]
     movement = trend_df[[col for col in movement_cols if col in trend_df.columns]].copy()
-    ranking = ranking.merge(movement, on=POCKET_KEY_COLUMNS, how="left")
-    if RISK_CODE_POCKET_COLUMN not in ranking.columns:
-        ranking[RISK_CODE_POCKET_COLUMN] = ranking.apply(
-            lambda row: _format_pocket_label(
-                row[RESERVING_SEGMENT_COLUMN], row[RISK_CODE_COLUMN]
-            ),
-            axis=1,
-        )
-    ranking["SEGMENT_SHARE_LABEL"] = ranking[SEGMENT_RISK_CODE_SHARE_COLUMN].map(_format_pct)
-    ranking["WEIGHTED_GWP_LABEL"] = ranking[PREMIUM_COLUMN].map(format_currency)
-    ranking["SELECTED_ULR_LABELS"] = ranking.apply(
+    if not movement.empty:
+        movement["LATEST_CATEGORY"] = movement.apply(_headline_detection_category, axis=1)
+    else:
+        movement = pd.DataFrame(columns=POCKET_KEY_COLUMNS + ["LATEST_CATEGORY"])
+
+    metadata = top_latest_df[
+        POCKET_KEY_COLUMNS + ["LATEST_RANK", PREMIUM_COLUMN]
+    ].rename(columns={PREMIUM_COLUMN: "LATEST_WEIGHTED_GWP"})
+    metadata = metadata.merge(movement, on=POCKET_KEY_COLUMNS, how="left")
+    metadata["LATEST_CATEGORY"] = metadata["LATEST_CATEGORY"].fillna("Other")
+    metadata["TRIGGER_ULR_TYPE"] = metadata.get("TRIGGER_ULR_TYPE", "N/A")
+    metadata["ULR_MOVEMENT_LABEL"] = metadata.get(
+        "TRIGGER_ULR_CHANGE_PTS", pd.Series(index=metadata.index, dtype=float)
+    ).map(_format_signed_pts)
+    metadata["DETECTION_CATEGORY"] = metadata.get("DETECTION_CATEGORY", "Below threshold")
+    metadata["POSITIVE_CATEGORY"] = metadata.get("POSITIVE_CATEGORY", "None")
+    metadata["COMBINED_CATEGORY"] = metadata.get("COMBINED_CATEGORY", "Other")
+    metadata["SEVERITY"] = metadata.get("SEVERITY", "N/A")
+    metadata["POSITIVE_SCORE_LABEL"] = metadata.get(
+        "POSITIVE_SCORE", pd.Series(index=metadata.index, dtype=float)
+    ).map(lambda value: "N/A" if pd.isna(value) else f"{value:.1f}")
+    metadata["LATEST_WEIGHTED_GWP_LABEL"] = metadata["LATEST_WEIGHTED_GWP"].map(
+        format_currency
+    )
+
+    period_values = [row[PERIOD_STR_COLUMN] for row in periods]
+    initial_period = (
+        selected_period if selected_period in period_values else period_values[-1]
+    )
+    active_period_index = period_values.index(initial_period)
+
+    chart_df = scope_period_df[
+        scope_period_df[PERIOD_STR_COLUMN].isin(period_values)
+    ].copy()
+    chart_df["POCKET_KEY"] = list(
+        zip(chart_df[RESERVING_SEGMENT_COLUMN], chart_df[RISK_CODE_COLUMN])
+    )
+    chart_df = chart_df[chart_df["POCKET_KEY"].isin(top_keys)].copy()
+    if chart_df.empty:
+        return None
+
+    chart_df = chart_df.merge(metadata, on=POCKET_KEY_COLUMNS, how="inner")
+    chart_df["RISK_CODE_FIRST_POCKET"] = chart_df["POCKET_KEY"].map(
+        _format_risk_code_first_pocket_key
+    )
+    chart_df["SEGMENT_SHARE_LABEL"] = chart_df[SEGMENT_RISK_CODE_SHARE_COLUMN].map(
+        _format_pct
+    )
+    chart_df["WEIGHTED_GWP_LABEL"] = chart_df[PREMIUM_COLUMN].map(format_currency)
+    chart_df["SELECTED_ULR_LABELS"] = chart_df.apply(
         lambda row: _selected_ulr_text(row, selected_ulr_columns), axis=1
     )
-    ranking["ULR_MOVEMENT_LABEL"] = ranking["TRIGGER_ULR_CHANGE_PTS"].map(_format_signed_pts)
-    ranking["DETECTION_CATEGORY"] = ranking["DETECTION_CATEGORY"].fillna("Below threshold")
-    ranking["POSITIVE_CATEGORY"] = ranking["POSITIVE_CATEGORY"].fillna("None")
-    ranking["COMBINED_CATEGORY"] = ranking["COMBINED_CATEGORY"].fillna("Other")
-    ranking["POSITIVE_SCORE_LABEL"] = ranking["POSITIVE_SCORE"].map(
-        lambda value: "N/A" if pd.isna(value) else f"{value:.1f}"
+    chart_df["BAR_COLOR"] = chart_df["LATEST_CATEGORY"].map(
+        lambda category: COMBINED_CATEGORY_COLORS.get(category, "#64748b")
     )
-    ranking["SEVERITY"] = ranking["SEVERITY"].fillna("N/A")
+    chart_df["LATEST_CATEGORY"] = chart_df["LATEST_CATEGORY"].fillna("Other")
+
+    x_max = float(pd.to_numeric(chart_df[PREMIUM_COLUMN], errors="coerce").max())
+    if not np.isfinite(x_max) or x_max <= 0:
+        x_max = 1.0
+    x_range = [0, x_max * 1.12]
 
     hover_cols = [
-        "RANK",
+        "LATEST_RANK",
         RESERVING_SEGMENT_COLUMN,
         RISK_CODE_COLUMN,
         "WEIGHTED_GWP_LABEL",
+        "LATEST_WEIGHTED_GWP_LABEL",
         "SEGMENT_SHARE_LABEL",
         "SELECTED_ULR_LABELS",
         "TRIGGER_ULR_TYPE",
         "ULR_MOVEMENT_LABEL",
-        "DETECTION_CATEGORY",
-        "POSITIVE_CATEGORY",
-        "COMBINED_CATEGORY",
+        "LATEST_CATEGORY",
         "POSITIVE_SCORE_LABEL",
         "SEVERITY",
+        PERIOD_LABEL_COLUMN,
     ]
-    fig = go.Figure(
-        go.Bar(
-            x=ranking[PREMIUM_COLUMN],
-            y=ranking[RISK_CODE_POCKET_COLUMN],
+
+    def _ranking_frame_df(frame_period):
+        frame_df = chart_df[chart_df[PERIOD_STR_COLUMN].eq(frame_period)].copy()
+        frame_keys = set(
+            zip(frame_df[RESERVING_SEGMENT_COLUMN], frame_df[RISK_CODE_COLUMN])
+        )
+        missing_df = metadata[
+            ~metadata[POCKET_KEY_COLUMNS]
+            .apply(tuple, axis=1)
+            .isin(frame_keys)
+        ].copy()
+        if not missing_df.empty:
+            missing_df[PERIOD_STR_COLUMN] = frame_period
+            missing_df[PERIOD_LABEL_COLUMN] = frame_period
+            missing_df[PREMIUM_COLUMN] = 0
+            missing_df["WEIGHTED_GWP_LABEL"] = format_currency(0)
+            missing_df["SEGMENT_SHARE_LABEL"] = "N/A"
+            missing_df["SELECTED_ULR_LABELS"] = "N/A"
+            missing_df["RISK_CODE_FIRST_POCKET"] = list(
+                zip(missing_df[RESERVING_SEGMENT_COLUMN], missing_df[RISK_CODE_COLUMN])
+            )
+            missing_df["RISK_CODE_FIRST_POCKET"] = missing_df[
+                "RISK_CODE_FIRST_POCKET"
+            ].map(_format_risk_code_first_pocket_key)
+            missing_df["BAR_COLOR"] = missing_df["LATEST_CATEGORY"].map(
+                lambda category: COMBINED_CATEGORY_COLORS.get(category, "#64748b")
+            )
+            frame_df = pd.concat([frame_df, missing_df], ignore_index=True)
+        return frame_df.sort_values("LATEST_RANK", ascending=True)
+
+    def _bar_trace(frame_period):
+        frame_df = _ranking_frame_df(frame_period)
+        return go.Bar(
+            x=frame_df[PREMIUM_COLUMN],
+            y=frame_df["RISK_CODE_FIRST_POCKET"],
             orientation="h",
-            marker=dict(color="#7e3f98"),
-            customdata=ranking[hover_cols].to_numpy(),
+            marker=dict(color=frame_df["BAR_COLOR"]),
+            customdata=frame_df[hover_cols].to_numpy(),
             hovertemplate=(
                 "<b>%{y}</b><br>"
-                "Rank: %{customdata[0]}<br>"
+                "Latest-period rank: %{customdata[0]}<br>"
                 "Reserving segment: %{customdata[1]}<br>"
                 "Risk code: %{customdata[2]}<br>"
-                "Weighted GWP: %{customdata[3]}<br>"
-                "Current share inside segment: %{customdata[4]}<br>"
-                "Selected ULRs: %{customdata[5]}<br>"
-                "Trigger ULR: %{customdata[6]}<br>"
-                "ULR movement: %{customdata[7]}<br>"
-                "Category: %{customdata[8]}<br>"
-                "Positive category: %{customdata[9]}<br>"
-                "Combined category: %{customdata[10]}<br>"
-                "Positive score: %{customdata[11]}<br>"
-                "Severity: %{customdata[12]}"
+                "Accounting period: %{customdata[12]}<br>"
+                "Frame weighted GWP: %{customdata[3]}<br>"
+                "Latest weighted GWP: %{customdata[4]}<br>"
+                "Current share inside segment: %{customdata[5]}<br>"
+                "Selected ULRs: %{customdata[6]}<br>"
+                "Trigger ULR: %{customdata[7]}<br>"
+                "ULR movement: %{customdata[8]}<br>"
+                "Latest category: %{customdata[9]}<br>"
+                "Positive score: %{customdata[10]}<br>"
+                "Severity: %{customdata[11]}"
                 "<extra></extra>"
             ),
         )
+
+    fig = go.Figure(
+        data=[_bar_trace(initial_period)],
+        frames=[
+            go.Frame(name=period, data=[_bar_trace(period)])
+            for period in period_values
+        ],
     )
+
+    slider_steps = [
+        {
+            "args": [
+                [period],
+                {
+                    "frame": {"duration": 550, "redraw": True},
+                    "mode": "immediate",
+                    "transition": {"duration": 250},
+                },
+            ],
+            "label": str(period),
+            "method": "animate",
+        }
+        for period in period_values
+    ]
+
     fig.update_layout(
         template="plotly_white",
-        height=max(430, len(ranking) * 32 + 130),
-        margin=dict(l=110, r=60, t=55, b=70),
+        height=max(520, len(top_latest_df) * 34 + 190),
+        margin=dict(l=220, r=70, t=70, b=135),
         paper_bgcolor="white",
         plot_bgcolor="#fbfcfe",
-        font=dict(color="#111827"),
-        xaxis_title="Latest weighted GWP",
-        yaxis_title="Segment / risk-code pocket",
+        font=dict(size=13, color="#111827"),
+        title=dict(
+            text=f"Top {len(top_latest_df)} segment/risk-code pockets by latest weighted GWP",
+            font=dict(size=18, color="#111827"),
+            x=0,
+            xanchor="left",
+        ),
+        xaxis_title="Weighted GWP",
+        yaxis_title="Risk code + reserving segment",
         showlegend=False,
+        updatemenus=[
+            {
+                "type": "buttons",
+                "direction": "left",
+                "showactive": False,
+                "x": 0.12,
+                "y": -0.18,
+                "xanchor": "left",
+                "yanchor": "top",
+                "bgcolor": "white",
+                "bordercolor": "#94a3b8",
+                "borderwidth": 1,
+                "font": {"size": 12, "color": "#111827"},
+                "buttons": [
+                    {
+                        "label": "Play",
+                        "method": "animate",
+                        "args": [
+                            None,
+                            {
+                                "frame": {"duration": 650, "redraw": True},
+                                "fromcurrent": True,
+                                "transition": {"duration": 250},
+                            },
+                        ],
+                    },
+                    {
+                        "label": "Pause",
+                        "method": "animate",
+                        "args": [
+                            [None],
+                            {
+                                "frame": {"duration": 0, "redraw": False},
+                                "mode": "immediate",
+                                "transition": {"duration": 0},
+                            },
+                        ],
+                    },
+                ],
+            }
+        ],
+        sliders=[
+            {
+                "active": active_period_index,
+                "x": 0.205,
+                "y": -0.18,
+                "len": 0.72,
+                "bgcolor": "white",
+                "activebgcolor": "#dbeafe",
+                "bordercolor": "#94a3b8",
+                "borderwidth": 1,
+                "tickcolor": "#111827",
+                "ticklen": 7,
+                "currentvalue": {
+                    "prefix": "Accounting Period: ",
+                    "font": {"size": 14, "color": "#111827"},
+                },
+                "font": {"size": 11, "color": "#111827"},
+                "pad": {"t": 36, "b": 6},
+                "steps": slider_steps,
+            }
+        ],
     )
-    fig.update_xaxes(gridcolor="#e5e7eb", tickprefix="$")
-    fig.update_yaxes(autorange="reversed", gridcolor="#eef2f7")
+    fig.update_xaxes(
+        gridcolor="#e5e7eb",
+        tickprefix="$",
+        range=x_range,
+        title_font=dict(size=14, color="#111827"),
+        tickfont=dict(size=12, color="#111827"),
+    )
+    fig.update_yaxes(
+        autorange="reversed",
+        categoryorder="array",
+        categoryarray=list(reversed(y_order)),
+        tickmode="array",
+        tickvals=y_order,
+        ticktext=y_axis_tick_text,
+        gridcolor="#eef2f7",
+        title_font=dict(size=14, color="#111827"),
+        tickfont=dict(size=12, color="#111827"),
+        automargin=True,
+    )
     return fig
 
 
