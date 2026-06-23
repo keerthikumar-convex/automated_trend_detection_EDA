@@ -142,6 +142,8 @@ SENSITIVITY_PRESETS = {
 CUSTOM_RULE_STATE_KEY = "risk_code_trend_applied_custom_rules"
 CUSTOM_RULE_VERSION_KEY = "risk_code_trend_custom_rule_version"
 CUSTOM_RULE_WIDGET_PREFIX = "risk_code_trend_custom_rule"
+ACTIVE_RULE_STATE_KEY = "risk_code_trend_active_rule_values"
+ACTIVE_SENSITIVITY_STATE_KEY = "risk_code_trend_active_sensitivity"
 
 DETECTION_CARD_RULE_GROUPS = {
     "Priority Review": (
@@ -1254,10 +1256,12 @@ def _render_threshold_controls():
     )
 
     if sensitivity == "Custom":
-        rule_values = _render_custom_rule_form()
+        rule_values, active_sensitivity = _render_custom_rule_form()
     else:
         _clear_custom_rule_session()
         rule_values = _rule_values_from_preset(sensitivity)
+        _set_active_rule_values(rule_values, sensitivity)
+        active_sensitivity = sensitivity
         _render_rule_summary("Preset rules", rule_values)
 
     with st.sidebar.expander("Detection display options", expanded=False):
@@ -1281,7 +1285,7 @@ def _render_threshold_controls():
             key="risk_code_trend_top_n_alerts",
         )
 
-    thresholds = _thresholds_from_rule_values(rule_values, sensitivity)
+    thresholds = _thresholds_from_rule_values(rule_values, active_sensitivity)
     thresholds.update(
         {
             "include_positive_performers": True,
@@ -1319,9 +1323,26 @@ def _complete_rule_values(values):
 def _custom_rule_session_values():
     if CUSTOM_RULE_STATE_KEY not in st.session_state:
         st.session_state[CUSTOM_RULE_STATE_KEY] = _visible_rule_values(
-            SENSITIVITY_PRESETS["Balanced"]
+            _active_rule_session_values()
         )
     return _complete_rule_values(st.session_state[CUSTOM_RULE_STATE_KEY])
+
+
+def _active_rule_session_values():
+    if ACTIVE_RULE_STATE_KEY not in st.session_state:
+        _set_active_rule_values(SENSITIVITY_PRESETS["Balanced"], "Balanced")
+    return _complete_rule_values(st.session_state[ACTIVE_RULE_STATE_KEY])
+
+
+def _active_sensitivity_label():
+    if ACTIVE_SENSITIVITY_STATE_KEY not in st.session_state:
+        _set_active_rule_values(SENSITIVITY_PRESETS["Balanced"], "Balanced")
+    return st.session_state[ACTIVE_SENSITIVITY_STATE_KEY]
+
+
+def _set_active_rule_values(values, sensitivity):
+    st.session_state[ACTIVE_RULE_STATE_KEY] = _visible_rule_values(values)
+    st.session_state[ACTIVE_SENSITIVITY_STATE_KEY] = sensitivity
 
 
 def _clear_custom_rule_session():
@@ -1351,181 +1372,191 @@ def _visible_rule_values(values):
 
 
 def _render_custom_rule_form():
-    rule_values = _custom_rule_session_values()
-    _initialise_custom_rule_widget_values(rule_values)
+    draft_values = _custom_rule_session_values()
+    submitted_values = {}
 
     st.sidebar.markdown("**Custom detection rules**")
-    with st.sidebar.expander("Priority Review rules", expanded=True):
-        _render_custom_number_input(
-            "min_ulr_deterioration_pts",
-            "ULR increase must be at least",
-            min_value=0.0,
-            max_value=200.0,
-            step=0.5,
-            unit_help="points",
-        )
-        _render_custom_number_input(
-            "min_current_ulr_pct",
-            "Current ULR must be at least",
-            min_value=0.0,
-            max_value=300.0,
-            step=1.0,
-            unit_help="%",
-        )
-        _render_custom_number_input(
-            "min_segment_share_increase_pts",
-            "Share increase inside segment must be at least",
-            min_value=0.0,
-            max_value=100.0,
-            step=0.05,
-            unit_help="percentage points",
-        )
-        _render_custom_number_input(
-            "min_latest_gwp_m",
-            "Current GWP must be at least",
-            min_value=0.0,
-            max_value=10000.0,
-            step=5.0,
-            unit_help="$m",
-        )
-        _render_custom_number_input(
-            "min_latest_segment_share_pct",
-            "Current share inside segment must be at least",
-            min_value=0.0,
-            max_value=100.0,
-            step=0.01,
-            unit_help="%",
-        )
-        _render_custom_number_input(
-            "min_latest_portfolio_share_pct",
-            "Current share of total portfolio must be at least",
-            min_value=0.0,
-            max_value=100.0,
-            step=0.01,
-            unit_help="%",
-        )
+    with st.sidebar.form(
+        f"risk_code_trend_custom_rules_form_{st.session_state.get(CUSTOM_RULE_VERSION_KEY, 0)}"
+    ):
+        with st.expander("Priority Review rules", expanded=True):
+            submitted_values["min_ulr_deterioration_pts"] = _render_custom_number_input(
+                "min_ulr_deterioration_pts",
+                draft_values,
+                "ULR increase must be at least",
+                min_value=0.0,
+                max_value=200.0,
+                step=0.5,
+                unit_help="points",
+            )
+            submitted_values["min_current_ulr_pct"] = _render_custom_number_input(
+                "min_current_ulr_pct",
+                draft_values,
+                "Current ULR must be at least",
+                min_value=0.0,
+                max_value=300.0,
+                step=1.0,
+                unit_help="%",
+            )
+            submitted_values["min_segment_share_increase_pts"] = _render_custom_number_input(
+                "min_segment_share_increase_pts",
+                draft_values,
+                "Share increase inside segment must be at least",
+                min_value=0.0,
+                max_value=100.0,
+                step=0.05,
+                unit_help="percentage points",
+            )
+            submitted_values["min_latest_gwp_m"] = _render_custom_number_input(
+                "min_latest_gwp_m",
+                draft_values,
+                "Current GWP must be at least",
+                min_value=0.0,
+                max_value=10000.0,
+                step=5.0,
+                unit_help="$m",
+            )
+            submitted_values["min_latest_segment_share_pct"] = _render_custom_number_input(
+                "min_latest_segment_share_pct",
+                draft_values,
+                "Current share inside segment must be at least",
+                min_value=0.0,
+                max_value=100.0,
+                step=0.01,
+                unit_help="%",
+            )
+            submitted_values["min_latest_portfolio_share_pct"] = _render_custom_number_input(
+                "min_latest_portfolio_share_pct",
+                draft_values,
+                "Current share of total portfolio must be at least",
+                min_value=0.0,
+                max_value=100.0,
+                step=0.01,
+                unit_help="%",
+            )
 
-    with st.sidebar.expander("Positive Discipline rules", expanded=False):
-        _render_shared_custom_rule(
-            "Uses ULR increase threshold from Priority Review",
-            "min_ulr_deterioration_pts",
-            "signed_pts",
-        )
-        _render_custom_number_input(
-            "min_segment_share_reduction_pts",
-            "Share reduction inside segment must be at least",
-            min_value=0.0,
-            max_value=100.0,
-            step=0.05,
-            unit_help="percentage points",
-        )
-        _render_shared_custom_rule(
-            "Uses Current GWP threshold from Priority Review",
-            "min_latest_gwp_m",
-            "money_m",
-        )
-        _render_shared_custom_rule(
-            "Uses Current share inside segment from Priority Review",
-            "min_latest_segment_share_pct",
-            "pct",
-        )
+        with st.expander("Positive Discipline rules", expanded=False):
+            _render_shared_custom_rule(
+                "Uses ULR increase threshold from Priority Review",
+                "min_ulr_deterioration_pts",
+                "signed_pts",
+                draft_values,
+            )
+            submitted_values["min_segment_share_reduction_pts"] = _render_custom_number_input(
+                "min_segment_share_reduction_pts",
+                draft_values,
+                "Share reduction inside segment must be at least",
+                min_value=0.0,
+                max_value=100.0,
+                step=0.05,
+                unit_help="percentage points",
+            )
+            _render_shared_custom_rule(
+                "Uses Current GWP threshold from Priority Review",
+                "min_latest_gwp_m",
+                "money_m",
+                draft_values,
+            )
+            _render_shared_custom_rule(
+                "Uses Current share inside segment from Priority Review",
+                "min_latest_segment_share_pct",
+                "pct",
+                draft_values,
+            )
 
-    with st.sidebar.expander("Controlled Growth rules", expanded=False):
-        _render_shared_custom_rule(
-            "Uses Share increase inside segment from Priority Review",
-            "min_segment_share_increase_pts",
-            "signed_pts",
-        )
-        _render_shared_custom_rule(
-            "Uses ULR increase threshold from Priority Review: must stay below",
-            "min_ulr_deterioration_pts",
-            "signed_pts",
-        )
-        _render_custom_number_input(
-            "controlled_ulr_pct",
-            "Current ULR must be at or below",
-            min_value=0.0,
-            max_value=300.0,
-            step=1.0,
-            unit_help="%",
-        )
-        _render_shared_custom_rule(
-            "Uses Current GWP threshold from Priority Review",
-            "min_latest_gwp_m",
-            "money_m",
-        )
-        _render_shared_custom_rule(
-            "Uses Current share inside segment from Priority Review",
-            "min_latest_segment_share_pct",
-            "pct",
-        )
+        with st.expander("Controlled Growth rules", expanded=False):
+            _render_shared_custom_rule(
+                "Uses Share increase inside segment from Priority Review",
+                "min_segment_share_increase_pts",
+                "signed_pts",
+                draft_values,
+            )
+            _render_shared_custom_rule(
+                "Uses ULR increase threshold from Priority Review: must stay below",
+                "min_ulr_deterioration_pts",
+                "signed_pts",
+                draft_values,
+            )
+            submitted_values["controlled_ulr_pct"] = _render_custom_number_input(
+                "controlled_ulr_pct",
+                draft_values,
+                "Current ULR must be at or below",
+                min_value=0.0,
+                max_value=300.0,
+                step=1.0,
+                unit_help="%",
+            )
+            _render_shared_custom_rule(
+                "Uses Current GWP threshold from Priority Review",
+                "min_latest_gwp_m",
+                "money_m",
+                draft_values,
+            )
+            _render_shared_custom_rule(
+                "Uses Current share inside segment from Priority Review",
+                "min_latest_segment_share_pct",
+                "pct",
+                draft_values,
+            )
 
-    with st.sidebar.expander("Stable Material Performer rules", expanded=False):
-        _render_shared_custom_rule(
-            "Uses Current ULR controlled threshold from Controlled Growth",
-            "controlled_ulr_pct",
-            "lte_pct",
-        )
-        _render_custom_number_input(
-            "stable_ulr_band_pts",
-            "ULR movement must stay within",
-            min_value=0.0,
-            max_value=200.0,
-            step=0.5,
-            unit_help="+/- points",
-        )
-        _render_custom_number_input(
-            "stable_segment_share_band_pts",
-            "Share movement inside segment must stay within",
-            min_value=0.0,
-            max_value=100.0,
-            step=0.05,
-            unit_help="+/- percentage points",
-        )
-        _render_shared_custom_rule(
-            "Uses Current GWP threshold from Priority Review",
-            "min_latest_gwp_m",
-            "money_m",
-        )
-        _render_shared_custom_rule(
-            "Uses Current share inside segment from Priority Review",
-            "min_latest_segment_share_pct",
-            "pct",
-        )
+        with st.expander("Stable Material Performer rules", expanded=False):
+            _render_shared_custom_rule(
+                "Uses Current ULR controlled threshold from Controlled Growth",
+                "controlled_ulr_pct",
+                "lte_pct",
+                draft_values,
+            )
+            submitted_values["stable_ulr_band_pts"] = _render_custom_number_input(
+                "stable_ulr_band_pts",
+                draft_values,
+                "ULR movement must stay within",
+                min_value=0.0,
+                max_value=200.0,
+                step=0.5,
+                unit_help="+/- points",
+            )
+            submitted_values["stable_segment_share_band_pts"] = _render_custom_number_input(
+                "stable_segment_share_band_pts",
+                draft_values,
+                "Share movement inside segment must stay within",
+                min_value=0.0,
+                max_value=100.0,
+                step=0.05,
+                unit_help="+/- percentage points",
+            )
+            _render_shared_custom_rule(
+                "Uses Current GWP threshold from Priority Review",
+                "min_latest_gwp_m",
+                "money_m",
+                draft_values,
+            )
+            _render_shared_custom_rule(
+                "Uses Current share inside segment from Priority Review",
+                "min_latest_segment_share_pct",
+                "pct",
+                draft_values,
+            )
 
-    apply_custom = st.sidebar.button(
-        "Apply custom rules",
-        key="risk_code_trend_apply_custom_rules",
-    )
-    reset_custom = st.sidebar.button(
-        "Reset custom rules to Balanced",
-        key="risk_code_trend_reset_custom_rules",
-    )
+        apply_custom = st.form_submit_button("Apply custom rules")
+        reset_custom = st.form_submit_button("Reset custom rules to Balanced")
 
     if reset_custom:
-        st.session_state[CUSTOM_RULE_STATE_KEY] = _visible_rule_values(
-            SENSITIVITY_PRESETS["Balanced"]
-        )
+        balanced_values = _complete_rule_values(SENSITIVITY_PRESETS["Balanced"])
+        st.session_state[CUSTOM_RULE_STATE_KEY] = _visible_rule_values(balanced_values)
+        _set_active_rule_values(balanced_values, "Custom")
         st.session_state[CUSTOM_RULE_VERSION_KEY] = (
             int(st.session_state.get(CUSTOM_RULE_VERSION_KEY, 0)) + 1
         )
         _rerun_streamlit_page()
 
     if apply_custom:
-        st.session_state[CUSTOM_RULE_STATE_KEY] = _visible_rule_values(
-            _custom_rule_session_values()
-        )
+        applied_values = _complete_rule_values({**draft_values, **submitted_values})
+        st.session_state[CUSTOM_RULE_STATE_KEY] = _visible_rule_values(applied_values)
+        _set_active_rule_values(applied_values, "Custom")
         st.sidebar.success("Custom rules applied.")
+        return applied_values, "Custom"
 
-    return _custom_rule_session_values()
-
-
-def _initialise_custom_rule_widget_values(rule_values):
-    version = int(st.session_state.setdefault(CUSTOM_RULE_VERSION_KEY, 0))
-    for rule_key, value in _complete_rule_values(rule_values).items():
-        widget_key = _custom_rule_widget_key(rule_key, version)
-        if widget_key not in st.session_state:
-            st.session_state[widget_key] = float(value)
+    return _active_rule_session_values(), _active_sensitivity_label()
 
 
 def _custom_rule_widget_key(rule_key, version=None):
@@ -1536,6 +1567,7 @@ def _custom_rule_widget_key(rule_key, version=None):
 
 def _render_custom_number_input(
     rule_key,
+    draft_values,
     label,
     min_value,
     max_value,
@@ -1543,24 +1575,17 @@ def _render_custom_number_input(
     unit_help,
 ):
     widget_key = _custom_rule_widget_key(rule_key)
-    st.session_state[widget_key] = _bounded_float(
-        st.session_state.get(widget_key, SENSITIVITY_PRESETS["Balanced"][rule_key]),
-        min_value,
-        max_value,
-    )
     value = st.number_input(
         label,
         min_value=float(min_value),
         max_value=float(max_value),
+        value=_bounded_float(draft_values[rule_key], min_value, max_value),
         step=float(step),
         format="%.2f",
         key=widget_key,
         help=unit_help,
         disabled=False,
     )
-    custom_values = _custom_rule_session_values()
-    custom_values[rule_key] = float(value)
-    st.session_state[CUSTOM_RULE_STATE_KEY] = _visible_rule_values(custom_values)
     st.caption(unit_help)
     return float(value)
 
@@ -1573,8 +1598,7 @@ def _bounded_float(value, min_value, max_value):
     return min(max(numeric_value, float(min_value)), float(max_value))
 
 
-def _render_shared_custom_rule(label, rule_key, value_format):
-    values = _custom_rule_session_values()
+def _render_shared_custom_rule(label, rule_key, value_format, values):
     st.caption(f"{label}: {_format_custom_rule_value(values[rule_key], value_format)}")
 
 
