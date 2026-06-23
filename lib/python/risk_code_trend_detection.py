@@ -3500,18 +3500,49 @@ def _render_selected_risk_code_evidence(
         st.info("No classified risk-code pockets are available for the selected filters.")
         return None
 
+    available_categories = [
+        category
+        for category in _evidence_category_order()
+        if category in set(evidence_options_df["Category"])
+    ]
+    if not available_categories:
+        st.info("No classified risk-code pockets are available for the selected filters.")
+        return None
+
+    category_key = "risk_code_trend_selected_evidence_category"
+    if st.session_state.get(category_key) not in available_categories:
+        st.session_state[category_key] = available_categories[0]
+    selected_evidence_category = st.selectbox(
+        "Detection category",
+        options=available_categories,
+        index=available_categories.index(st.session_state[category_key]),
+        key=category_key,
+    )
+    evidence_options_df = evidence_options_df[
+        evidence_options_df["Category"].eq(selected_evidence_category)
+    ].copy()
+    if evidence_options_df.empty:
+        st.info(
+            "No classified risk-code pockets are available for "
+            f"{selected_evidence_category}."
+        )
+        return None
+
     options = [
         (row["_reserving_segment"], row["_risk_code"])
         for _, row in evidence_options_df.iterrows()
     ]
     default_pocket = options[0]
+    pocket_key = "risk_code_trend_selected_evidence_code"
+    if st.session_state.get(pocket_key) not in options:
+        st.session_state[pocket_key] = default_pocket
 
     selected_pocket = st.selectbox(
         "Select risk-code pocket",
         options=options,
-        index=options.index(default_pocket),
+        index=options.index(st.session_state[pocket_key]),
         format_func=_format_risk_code_first_pocket_key,
-        key="risk_code_trend_selected_evidence_code",
+        key=pocket_key,
     )
     selected_segment, selected_risk_code = selected_pocket
     trend_row = _trend_row_for_pocket(trend_df, selected_pocket)
