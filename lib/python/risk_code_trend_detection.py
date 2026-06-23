@@ -561,7 +561,7 @@ def render_risk_code_trend_detection_page():
             lookback_start_period,
             selected_ulr_columns,
             bubble_chart_category,
-            top_n=10,
+            top_n=15,
         )
         if bubble_fig is not None:
             st.plotly_chart(bubble_fig, use_container_width=True)
@@ -1367,7 +1367,7 @@ def plot_risk_code_ulr_diagnostic_bubble(
     lookback_start_period,
     selected_ulr_columns,
     selected_category,
-    top_n=20,
+    top_n=15,
 ):
     if scope_period_df.empty or trend_df.empty or not selected_ulr_columns:
         return None
@@ -1429,15 +1429,15 @@ def plot_risk_code_ulr_diagnostic_bubble(
         on=POCKET_KEY_COLUMNS,
         how="left",
     )
-    ranking_df["TOP_10_RANK_GWP"] = pd.to_numeric(
+    ranking_df["TOP_N_RANK_GWP"] = pd.to_numeric(
         ranking_df["LATEST_GWP"], errors="coerce"
     )
-    ranking_df["TOP_10_RANK_GWP"] = ranking_df["TOP_10_RANK_GWP"].fillna(
+    ranking_df["TOP_N_RANK_GWP"] = ranking_df["TOP_N_RANK_GWP"].fillna(
         pd.to_numeric(ranking_df["CURRENT_PERIOD_GWP"], errors="coerce")
     )
-    ranking_df["TOP_10_RANK_GWP"] = ranking_df["TOP_10_RANK_GWP"].fillna(0)
+    ranking_df["TOP_N_RANK_GWP"] = ranking_df["TOP_N_RANK_GWP"].fillna(0)
     top_key_df = (
-        ranking_df.sort_values("TOP_10_RANK_GWP", ascending=False)
+        ranking_df.sort_values("TOP_N_RANK_GWP", ascending=False)
         .drop_duplicates(POCKET_KEY_COLUMNS)
         .head(top_n)
         .copy()
@@ -1696,7 +1696,7 @@ def plot_risk_code_ulr_diagnostic_bubble(
         for period, period_row in zip(period_values, periods)
     ]
 
-    height = min(max(780, rows * (340 + 28 * len(y_order)) + 150), 1650)
+    height = min(max(780, rows * (340 + 28 * len(y_order)) + 150), 1850)
     fig.update_layout(
         template="plotly_white",
         height=height,
