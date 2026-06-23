@@ -1573,9 +1573,10 @@ def plot_risk_code_ulr_diagnostic_bubble(
         rows=rows,
         cols=cols,
         shared_xaxes=False,
+        shared_yaxes=True,
         subplot_titles=subplot_titles,
-        horizontal_spacing=0.12,
-        vertical_spacing=0.12,
+        horizontal_spacing=0.03 if cols > 1 else 0.0,
+        vertical_spacing=0.16 if rows > 1 else 0.0,
     )
 
     hover_cols = [
@@ -1680,11 +1681,11 @@ def plot_risk_code_ulr_diagnostic_bubble(
         for period, period_row in zip(period_values, periods)
     ]
 
-    height = min(max(560, rows * (230 + 18 * len(y_order)) + 120), 1180)
+    height = min(max(680, rows * (300 + 24 * len(y_order)) + 170), 1450)
     fig.update_layout(
         template="plotly_white",
         height=height,
-        margin=dict(l=250, r=105, t=95, b=105),
+        margin=dict(l=240, r=135, t=100, b=150),
         paper_bgcolor="white",
         plot_bgcolor="#fbfcfe",
         font=dict(size=13, color="#111827"),
@@ -1714,10 +1715,14 @@ def plot_risk_code_ulr_diagnostic_bubble(
                 "type": "buttons",
                 "direction": "left",
                 "showactive": False,
-                "x": 0,
-                "y": -0.11,
+                "x": 0.0,
+                "y": -0.14,
                 "xanchor": "left",
                 "yanchor": "top",
+                "bgcolor": "white",
+                "bordercolor": "#94a3b8",
+                "borderwidth": 1,
+                "font": {"size": 12, "color": "#111827"},
                 "buttons": [
                     {
                         "label": "Play",
@@ -1749,38 +1754,65 @@ def plot_risk_code_ulr_diagnostic_bubble(
         sliders=[
             {
                 "active": active_period_index,
+                "x": 0.13,
+                "y": -0.14,
+                "len": 0.84,
+                "bgcolor": "white",
+                "activebgcolor": "#dbeafe",
+                "bordercolor": "#94a3b8",
+                "borderwidth": 1,
+                "tickcolor": "#111827",
+                "ticklen": 7,
                 "currentvalue": {
                     "prefix": "Accounting Period: ",
-                    "font": {"size": 14, "color": "#111827"},
+                    "font": {"size": 15, "color": "#111827"},
                 },
                 "font": {"size": 11, "color": "#111827"},
-                "pad": {"t": 58},
+                "pad": {"t": 68, "b": 8},
                 "steps": slider_steps,
             }
         ],
     )
-    fig.update_xaxes(
-        title_text="Weighted ULR (%)",
-        range=[x_min, x_max],
-        ticksuffix="%",
-        gridcolor="#e5e7eb",
-        zerolinecolor="#cbd5e1",
-        title_font=dict(size=14, color="#111827"),
-        tickfont=dict(size=12, color="#111827"),
-    )
-    fig.update_yaxes(
-        title_text="Risk code + reserving segment",
-        categoryorder="array",
-        categoryarray=list(reversed(y_order)),
-        tickmode="array",
-        tickvals=y_order,
-        ticktext=y_axis_tick_text,
-        gridcolor="#eef2f7",
-        zerolinecolor="#e5e7eb",
-        title_font=dict(size=14, color="#111827"),
-        tickfont=dict(size=12, color="#111827"),
-        automargin=True,
-    )
+    for row_index in range(1, rows + 1):
+        for col_index in range(1, cols + 1):
+            trace_index = (row_index - 1) * cols + (col_index - 1)
+            if trace_index >= len(selected_ulr_columns):
+                continue
+            fig.update_xaxes(
+                title_text="Weighted ULR (%)",
+                range=[x_min, x_max],
+                ticksuffix="%",
+                gridcolor="#e5e7eb",
+                zerolinecolor="#cbd5e1",
+                title_font=dict(size=14, color="#111827"),
+                tickfont=dict(size=12, color="#111827"),
+                row=row_index,
+                col=col_index,
+            )
+            y_axis_updates = dict(
+                categoryorder="array",
+                categoryarray=list(reversed(y_order)),
+                gridcolor="#eef2f7",
+                zerolinecolor="#e5e7eb",
+                title_font=dict(size=14, color="#111827"),
+                tickfont=dict(size=12, color="#111827"),
+                automargin=True,
+            )
+            if col_index == 1:
+                y_axis_updates.update(
+                    title_text="Risk code + reserving segment",
+                    tickmode="array",
+                    tickvals=y_order,
+                    ticktext=y_axis_tick_text,
+                    showticklabels=True,
+                )
+            else:
+                y_axis_updates.update(
+                    title_text=None,
+                    showticklabels=False,
+                    ticks="",
+                )
+            fig.update_yaxes(**y_axis_updates, row=row_index, col=col_index)
     fig.for_each_annotation(
         lambda annotation: annotation.update(font=dict(size=13, color="#111827"))
     )
