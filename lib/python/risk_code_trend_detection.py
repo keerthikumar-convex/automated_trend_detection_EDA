@@ -499,6 +499,7 @@ def render_risk_code_trend_detection_page():
     selected_evidence_pocket = _render_selected_risk_code_evidence(
         scope_period_df,
         trend_df,
+        detection_results_df,
         selected_ulr_columns,
         selected_period,
         lookback_start_period,
@@ -2402,6 +2403,9 @@ def _combined_detection_results(
                 "_severity_sort": _combined_detection_severity_sort(row, category),
                 "_sort_score": _combined_detection_score(row, category),
                 "_latest_gwp": row.get("LATEST_GWP", 0),
+                "_latest_ulr": row.get("TRIGGER_LATEST_ULR", np.nan),
+                "_reserving_segment": row.get(RESERVING_SEGMENT_COLUMN, "Unknown"),
+                "_risk_code": row.get(RISK_CODE_COLUMN, ""),
             }
         )
 
@@ -2835,17 +2839,21 @@ def _rule_block_html(grouped_rules):
 def _render_selected_risk_code_evidence(
     scope_period_df,
     trend_df,
+    detection_results_df,
     selected_ulr_columns,
     selected_period,
     lookback_start_period,
     thresholds,
 ):
-    evidence_options_df = _classified_evidence_options(trend_df)
+    evidence_options_df = _combined_table_evidence_options(detection_results_df)
     if evidence_options_df.empty:
         st.info("No classified risk-code pockets are available for the selected filters.")
         return None
 
-    options = _pocket_keys_from_df(evidence_options_df)
+    options = [
+        (row["_reserving_segment"], row["_risk_code"])
+        for _, row in evidence_options_df.iterrows()
+    ]
     default_pocket = options[0]
 
     selected_pocket = st.selectbox(
@@ -2896,40 +2904,49 @@ def _render_selected_risk_code_evidence(
     }
 
 
-def _classified_evidence_options(trend_df):
-    if trend_df.empty:
+def _combined_table_evidence_options(detection_results_df):
+    if detection_results_df is None or detection_results_df.empty:
         return pd.DataFrame()
 
-    output = trend_df.copy()
-    output["_EVIDENCE_CATEGORY"] = output.apply(_evidence_category, axis=1)
-    output = output[output["_EVIDENCE_CATEGORY"].isin(_evidence_category_order())].copy()
+    output = detection_results_df.copy()
+    output = output[output["Category"].isin(_evidence_category_order())].copy()
     if output.empty:
         return output
 
-    output["_CATEGORY_SORT"] = output["_EVIDENCE_CATEGORY"].map(
+    if "_reserving_segment" not in output.columns:
+        output["_reserving_segment"] = output.get(
+            "Reserving segment split", pd.Series(index=output.index, dtype=object)
+        )
+    if "_risk_code" not in output.columns:
+        output["_risk_code"] = output.get(
+            "Risk code", pd.Series(index=output.index, dtype=object)
+        )
+    if "_latest_ulr" not in output.columns:
+        output["_latest_ulr"] = output.get(
+            "Latest ULR", pd.Series(index=output.index, dtype=object)
+        ).map(_numeric_value_from_display_text)
+
+    output["_CATEGORY_SORT"] = output["Category"].map(
         {category: index for index, category in enumerate(_evidence_category_order())}
     )
-    output["_SEVERITY_SORT"] = output["SEVERITY"].map(SEVERITY_ORDER).fillna(99)
-    output["_LATEST_GWP_SORT"] = pd.to_numeric(
-        output.get("LATEST_GWP", 0), errors="coerce"
-    ).fillna(0)
-    output["_RISK_CODE_SORT"] = output[RISK_CODE_COLUMN].astype(str)
-    output["_SEGMENT_SORT"] = output[RESERVING_SEGMENT_COLUMN].astype(str)
+    output["_LATEST_ULR_SORT"] = pd.to_numeric(
+        output["_latest_ulr"], errors="coerce"
+    ).fillna(-np.inf)
+    output["_RISK_CODE_SORT"] = output["_risk_code"].astype(str)
+    output["_SEGMENT_SORT"] = output["_reserving_segment"].astype(str)
     output = output.sort_values(
         [
             "_CATEGORY_SORT",
-            "_SEVERITY_SORT",
-            "_LATEST_GWP_SORT",
+            "_LATEST_ULR_SORT",
             "_RISK_CODE_SORT",
             "_SEGMENT_SORT",
         ],
-        ascending=[True, True, False, True, True],
+        ascending=[True, False, True, True],
     )
     return output.drop(
         columns=[
             "_CATEGORY_SORT",
-            "_SEVERITY_SORT",
-            "_LATEST_GWP_SORT",
+            "_LATEST_ULR_SORT",
             "_RISK_CODE_SORT",
             "_SEGMENT_SORT",
         ]
