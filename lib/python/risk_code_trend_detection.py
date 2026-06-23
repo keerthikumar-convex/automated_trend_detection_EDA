@@ -1968,64 +1968,26 @@ def _render_headline_detection_cards(detection_df, thresholds):
         {
             "label": "Priority Review",
             "value": f"{counts['Priority Review']:,}",
-            "detail_html": _rule_block_html(
-                [
-                    ("ULR move", f">= +{thresholds['min_ulr_deterioration_pts']:.1f} pts"),
-                    ("Latest ULR", f">= {thresholds['min_current_ulr_pct']:.1f}%"),
-                    ("Segment share move", f">= +{thresholds['min_segment_share_increase_pts']:.2f} pts"),
-                    ("GWP", f">= {format_currency(thresholds['min_latest_gwp'])}"),
-                    ("Segment share", f">= {thresholds['min_latest_segment_share_pct']:.2f}%"),
-                    ("Portfolio share", f">= {thresholds['min_latest_portfolio_share_pct']:.2f}%"),
-                    ("Method", thresholds.get("detection_method", "Selected ULR method")),
-                    ("Preset", thresholds.get("sensitivity_preset", "Custom")),
-                ]
-            ),
+            "detail_html": _detection_card_rules_html("Priority Review", thresholds),
             "accent": CATEGORY_COLORS[CATEGORY_PRIORITY_REVIEW],
         },
         {
             "label": "Positive Discipline",
             "value": f"{counts['Positive Discipline']:,}",
-            "detail_html": _rule_block_html(
-                [
-                    ("ULR move", f">= +{thresholds['min_ulr_deterioration_pts']:.1f} pts"),
-                    ("Segment share move", f"<= -{thresholds['min_segment_share_reduction_pts']:.2f} pts"),
-                    ("GWP", f">= {format_currency(thresholds['min_latest_gwp'])}"),
-                    ("Segment share", f">= {thresholds['min_latest_segment_share_pct']:.2f}%"),
-                    ("Method", thresholds.get("detection_method", "Selected ULR method")),
-                    ("Preset", thresholds.get("sensitivity_preset", "Custom")),
-                ]
-            ),
+            "detail_html": _detection_card_rules_html("Positive Discipline", thresholds),
             "accent": COMBINED_CATEGORY_COLORS[POSITIVE_DISCIPLINE],
         },
         {
             "label": "Controlled Growth",
             "value": f"{counts['Controlled Growth']:,}",
-            "detail_html": _rule_block_html(
-                [
-                    ("Segment share move", f">= +{thresholds['min_segment_share_increase_pts']:.2f} pts"),
-                    ("ULR move", "below deterioration threshold"),
-                    ("Latest ULR", f"<= {thresholds['controlled_ulr_pct']:.1f}%"),
-                    ("GWP", f">= {format_currency(thresholds['min_latest_gwp'])}"),
-                    ("Segment share", f">= {thresholds['min_latest_segment_share_pct']:.2f}%"),
-                    ("Method", thresholds.get("detection_method", "Selected ULR method")),
-                    ("Preset", thresholds.get("sensitivity_preset", "Custom")),
-                ]
-            ),
+            "detail_html": _detection_card_rules_html("Controlled Growth", thresholds),
             "accent": COMBINED_CATEGORY_COLORS[POSITIVE_CONTROLLED_GROWTH],
         },
         {
             "label": "Stable Material Performer",
             "value": f"{counts['Stable Material Performer']:,}",
-            "detail_html": _rule_block_html(
-                [
-                    ("Latest ULR", f"<= {thresholds['controlled_ulr_pct']:.1f}%"),
-                    ("ULR band", f"within +/-{thresholds['stable_ulr_band_pts']:.1f} pts"),
-                    ("Segment share band", f"within +/-{thresholds['stable_segment_share_band_pts']:.2f} pts"),
-                    ("GWP", f">= {format_currency(thresholds['min_latest_gwp'])}"),
-                    ("Segment share", f">= {thresholds['min_latest_segment_share_pct']:.2f}%"),
-                    ("Method", thresholds.get("detection_method", "Selected ULR method")),
-                    ("Preset", thresholds.get("sensitivity_preset", "Custom")),
-                ]
+            "detail_html": _detection_card_rules_html(
+                "Stable Material Performer", thresholds
             ),
             "accent": COMBINED_CATEGORY_COLORS[POSITIVE_STABLE_MATERIAL],
         },
@@ -2033,15 +1995,64 @@ def _render_headline_detection_cards(detection_df, thresholds):
     _render_card_grid(cards)
 
 
-def _rule_block_html(rules):
+def _detection_card_rules_html(category, thresholds):
+    rule_values = _detection_card_rule_values(thresholds)
+    groups = DETECTION_CARD_RULE_GROUPS.get(category, ())
+    grouped_rules = []
+    for group_label, rules in groups:
+        visible_rules = [
+            (label, rule_values.get(rule_key))
+            for label, rule_key in rules
+            if rule_values.get(rule_key) not in (None, "")
+        ]
+        if visible_rules:
+            grouped_rules.append((group_label, visible_rules))
+    return _rule_block_html(grouped_rules)
+
+
+def _detection_card_rule_values(thresholds):
+    return {
+        "ulr_increase": f">= +{thresholds['min_ulr_deterioration_pts']:.1f} pts",
+        "current_ulr_min": f">= {thresholds['min_current_ulr_pct']:.1f}%",
+        "segment_share_increase": (
+            f">= +{thresholds['min_segment_share_increase_pts']:.2f} pts"
+        ),
+        "segment_share_reduction": (
+            f"<= -{thresholds['min_segment_share_reduction_pts']:.2f} pts"
+        ),
+        "current_segment_share": (
+            f">= {thresholds['min_latest_segment_share_pct']:.2f}%"
+        ),
+        "current_gwp": f">= {format_currency(thresholds['min_latest_gwp'])}",
+        "current_portfolio_share": (
+            f">= {thresholds['min_latest_portfolio_share_pct']:.2f}%"
+        ),
+        "ulr_below_deterioration_threshold": "below deterioration threshold",
+        "current_ulr_controlled": f"<= {thresholds['controlled_ulr_pct']:.1f}%",
+        "ulr_movement_band": f"within +/-{thresholds['stable_ulr_band_pts']:.1f} pts",
+        "segment_share_band": (
+            f"within +/-{thresholds['stable_segment_share_band_pts']:.2f} pts"
+        ),
+        "method": thresholds.get("detection_method", "Selected ULR method"),
+        "preset": thresholds.get("sensitivity_preset", "Custom"),
+    }
+
+
+def _rule_block_html(grouped_rules):
     rows = ["<div class='trend-rule-title'>Rules used</div>"]
-    for label, value in rules:
+    for group_label, rules in grouped_rules:
         rows.append(
-            "<div class='trend-rule-row'>"
-            f"<span>{html.escape(str(label))}</span>"
-            f"<strong>{html.escape(str(value))}</strong>"
+            "<div class='trend-rule-group'>"
+            f"{html.escape(str(group_label))}"
             "</div>"
         )
+        for label, value in rules:
+            rows.append(
+                "<div class='trend-rule-row'>"
+                f"<span>{html.escape(str(label))}</span>"
+                f"<strong>{html.escape(str(value))}</strong>"
+                "</div>"
+            )
     return "".join(rows)
 
 
@@ -2062,10 +2073,15 @@ def _render_detection_methodology_expander(
                     f"- Baseline period: {start_period_label}",
                     f"- Latest period: {selected_period_label}",
                     "",
-                    "It calculates:",
+                    "The category rules follow the same business story as the cards:",
+                    "- Performance got worse or stayed controlled: ULR increase, current ULR, or ULR movement band",
+                    "- Exposure increased, reduced, or stayed stable: segment share movement and current share inside segment",
+                    "- Size is big enough to matter: current GWP and, where used, current share of total portfolio",
+                    "",
+                    "Supporting calculations:",
                     "- ULR movement = latest ULR - baseline ULR",
                     "- Segment share movement = latest segment-internal mapped share - baseline segment-internal mapped share",
-                    "- Portfolio share = latest pocket GWP / latest whole-portfolio mapped GWP",
+                    "- Current share of total portfolio = latest pocket GWP / latest whole-portfolio mapped GWP",
                     "- GWP movement = latest weighted GWP - baseline weighted GWP",
                     "",
                     "ULR detection method:",
@@ -3251,6 +3267,14 @@ def _apply_trend_page_style():
             font-size: 12px;
             font-weight: 800;
             margin: 2px 0 6px;
+        }
+        .trend-rule-group {
+            color: #475569;
+            font-size: 11px;
+            font-weight: 800;
+            margin: 8px 0 2px;
+            text-transform: uppercase;
+            letter-spacing: 0;
         }
         .trend-rule-row {
             display: flex;
