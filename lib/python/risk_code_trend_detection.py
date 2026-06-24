@@ -6,12 +6,6 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import streamlit as st
 
-try:
-    from st_aggrid import AgGrid, JsCode
-except ImportError:
-    AgGrid = None
-    JsCode = None
-
 from risk_code import (
     BROKER_GROUP_COLUMN,
     BROKER_RISK_CODE_DATASET,
@@ -3031,7 +3025,6 @@ def _combined_detection_results(
                 "Baseline ULR": format_ulr(row.get("BASELINE_ULR")),
                 "Baseline share inside segment": _format_pct(row.get("BASELINE_SEGMENT_SHARE", row.get("BASELINE_SHARE"))),
                 "Current share inside segment": _format_pct(row.get("LATEST_SEGMENT_SHARE", row.get("LATEST_SHARE"))),
-                "Baseline portfolio share": _format_pct(row.get("BASELINE_PORTFOLIO_SHARE")),
                 "Latest portfolio share": _format_pct(row.get("LATEST_PORTFOLIO_SHARE")),
                 "Baseline weighted GWP": format_currency(row.get("BASELINE_GWP")),
                 "Latest weighted GWP detail": format_currency(row.get("LATEST_GWP")),
@@ -3168,7 +3161,6 @@ def _render_detection_summary(
         "Baseline share inside segment",
         "Current share inside segment",
         "Share movement inside segment",
-        "Baseline portfolio share",
         "Latest portfolio share",
         "Baseline weighted GWP",
         "Latest weighted GWP detail",
@@ -3189,23 +3181,20 @@ def _render_detection_summary(
             "Latest weighted GWP detail": "Latest weighted GWP",
         }
     )
+    unfiltered_row_count = len(display_df)
+    display_df = _render_detection_table_filters(display_df)
+    if display_df.empty:
+        st.info("No detection rows match the selected table filters.")
+        return
 
     with st.container():
         st.caption(
-            f"Showing 10 visible rows at a time; use the column header filters to review all {len(display_df):,} rows and columns."
+            "Showing 10 visible rows at a time; use the visible scrollbars to review "
+            f"{len(display_df):,} of {unfiltered_row_count:,} rows and all columns."
         )
         st.markdown(
             '<div class="trend-detection-table-shell">',
             unsafe_allow_html=True,
-        )
-        _render_detection_table_grid(display_df)
-        st.markdown("</div>", unsafe_allow_html=True)
-
-
-def _render_detection_table_grid(display_df):
-    if AgGrid is None or JsCode is None:
-        st.warning(
-            "Install streamlit-aggrid in the Streamlit environment to enable column-header filters."
         )
         st.dataframe(
             _style_detection_display_table(display_df),
@@ -3214,170 +3203,75 @@ def _render_detection_table_grid(display_df):
             height=_detection_table_height(display_df),
             column_config=_detection_table_column_config(),
         )
-        return
-
-    AgGrid(
-        display_df,
-        gridOptions=_detection_aggrid_options(display_df),
-        height=_detection_aggrid_height(display_df),
-        fit_columns_on_grid_load=False,
-        allow_unsafe_jscode=True,
-        enable_enterprise_modules=False,
-        theme="streamlit",
-        custom_css=_detection_aggrid_css(),
-    )
+        st.markdown("</div>", unsafe_allow_html=True)
 
 
-def _detection_aggrid_options(display_df):
-    return {
-        "columnDefs": _detection_aggrid_column_defs(display_df),
-        "defaultColDef": {
-            "sortable": True,
-            "filter": "agTextColumnFilter",
-            "floatingFilter": True,
-            "resizable": True,
-            "suppressSizeToFit": True,
-            "menuTabs": ["filterMenuTab", "generalMenuTab", "columnsMenuTab"],
-        },
-        "rowHeight": 31,
-        "headerHeight": 32,
-        "floatingFiltersHeight": 34,
-        "suppressFieldDotNotation": True,
-        "enableCellTextSelection": True,
-        "ensureDomOrder": True,
-        "domLayout": "normal",
-    }
+def _render_detection_table_filters(display_df):
+    if display_df.empty:
+        return display_df
 
-
-def _detection_aggrid_column_defs(display_df):
-    column_widths = _detection_table_column_widths()
-    return [
-        {
-            "field": column,
-            "headerName": column,
-            "width": column_widths.get(column, 120),
-            "minWidth": column_widths.get(column, 120),
-            "maxWidth": column_widths.get(column, 120),
-            "tooltipField": column,
-            "cellStyle": _detection_aggrid_cell_style(column),
-        }
-        for column in display_df.columns
-    ]
-
-
-def _detection_aggrid_cell_style(column):
-    if column == "Category":
-        return JsCode(
-            """
-            function(params) {
-                const styles = {
-                    "Priority Review": {"backgroundColor":"#fee2e2","color":"#111827","fontWeight":"700"},
-                    "Positive Discipline": {"backgroundColor":"#dcfce7","color":"#111827","fontWeight":"700"},
-                    "Controlled Growth": {"backgroundColor":"#dbeafe","color":"#111827","fontWeight":"700"},
-                    "Stable Material Performer": {"backgroundColor":"#f3e8ff","color":"#111827","fontWeight":"700"},
-                    "Other": {"backgroundColor":"#f1f5f9","color":"#111827","fontWeight":"700"}
-                };
-                return styles[params.value] || {"backgroundColor":"#f1f5f9","color":"#111827","fontWeight":"700"};
-            }
-            """
+    filtered_df = display_df.copy()
+    with st.expander("Table column filters", expanded=False):
+        filter_columns_key = "risk_code_trend_detection_table_filter_columns"
+        saved_columns = st.session_state.get(filter_columns_key, [])
+        valid_saved_columns = [
+            column for column in saved_columns if column in display_df.columns
+        ]
+        if saved_columns != valid_saved_columns:
+            st.session_state[filter_columns_key] = valid_saved_columns
+        selected_columns = st.multiselect(
+            "Filter by columns",
+            options=list(display_df.columns),
+            key=filter_columns_key,
+            help="Choose one or more visible table columns, then select values or type text to filter rows.",
         )
-    if column == "Severity":
-        return JsCode(
-            """
-            function(params) {
-                const styles = {
-                    "High": {"backgroundColor":"#fee2e2","color":"#111827","fontWeight":"700","textAlign":"center"},
-                    "Medium": {"backgroundColor":"#fef3c7","color":"#111827","fontWeight":"700","textAlign":"center"},
-                    "Low": {"backgroundColor":"#d1fae5","color":"#111827","fontWeight":"700","textAlign":"center"}
-                };
-                return styles[params.value] || {"backgroundColor":"#f8fafc","color":"#111827","textAlign":"center"};
-            }
-            """
+        for column in selected_columns:
+            filtered_df = _apply_detection_table_column_filter(filtered_df, column)
+    return filtered_df
+
+
+def _apply_detection_table_column_filter(display_df, column):
+    if column not in display_df.columns or display_df.empty:
+        return display_df
+
+    filter_key = _detection_table_filter_key(column)
+    values = display_df[column].fillna("N/A").astype(str)
+    unique_values = sorted(values.unique(), key=lambda value: value.lower())
+    if len(unique_values) <= 200:
+        values_key = f"{filter_key}_values"
+        saved_values = st.session_state.get(values_key, [])
+        valid_saved_values = [value for value in saved_values if value in unique_values]
+        if saved_values != valid_saved_values:
+            st.session_state[values_key] = valid_saved_values
+        selected_values = st.multiselect(
+            f"{column} values",
+            options=unique_values,
+            key=values_key,
+            help="Leave empty to keep all values for this column.",
         )
-    if column in {"ULR movement", "Share movement inside segment", "GWP change"}:
-        return JsCode(
-            """
-            function(params) {
-                const text = String(params.value || "").replace("$", "").replace(",", "").replace("pts", "").replace("%", "").trim();
-                const value = parseFloat(text);
-                const base = {"fontWeight":"700","textAlign":"right","border":"1px solid #d6dee8"};
-                if (Number.isNaN(value)) {
-                    return {...base, "backgroundColor":"#f8fafc", "color":"#475569"};
-                }
-                if (value > 0) {
-                    return {...base, "backgroundColor":"#fee2e2", "color":"#991b1b"};
-                }
-                if (value < 0) {
-                    return {...base, "backgroundColor":"#dcfce7", "color":"#166534"};
-                }
-                return {...base, "backgroundColor":"#f1f5f9", "color":"#334155"};
-            }
-            """
-        )
-    if column in {
-        "Baseline ULR",
-        "Current ULR",
-        "Baseline share inside segment",
-        "Current share inside segment",
-        "Baseline portfolio share",
-        "Latest portfolio share",
-        "Baseline weighted GWP",
-        "Latest weighted GWP",
-        "Weighted GWP growth %",
-    }:
-        return {"textAlign": "right"}
-    return {}
+        if selected_values:
+            return display_df[values.isin(selected_values)].copy()
+        return display_df
+
+    search_text = st.text_input(
+        f"{column} contains",
+        value="",
+        key=f"{filter_key}_contains",
+        help="Case-insensitive text filter for this column.",
+    ).strip()
+    if search_text:
+        return display_df[
+            values.str.contains(search_text, case=False, na=False, regex=False)
+        ].copy()
+    return display_df
 
 
-def _detection_aggrid_css():
-    return {
-        ".ag-root-wrapper": {
-            "border": "1px solid #111827 !important",
-            "border-radius": "6px !important",
-        },
-        ".ag-header": {
-            "background-color": "#111827 !important",
-            "color": "#f8fafc !important",
-        },
-        ".ag-header-cell": {
-            "background-color": "#111827 !important",
-            "color": "#f8fafc !important",
-            "border-right": "1px solid #374151 !important",
-            "padding-left": "6px !important",
-            "padding-right": "6px !important",
-        },
-        ".ag-header-cell-label": {
-            "color": "#f8fafc !important",
-        },
-        ".ag-header-cell-text": {
-            "color": "#f8fafc !important",
-            "font-size": "12px !important",
-            "font-weight": "700 !important",
-        },
-        ".ag-floating-filter": {
-            "background-color": "#111827 !important",
-            "border-right": "1px solid #374151 !important",
-        },
-        ".ag-floating-filter-input": {
-            "font-size": "12px !important",
-        },
-        ".ag-cell": {
-            "border-right": "1px solid #94a3b8 !important",
-            "border-bottom": "1px solid #e2e8f0 !important",
-            "color": "#111827 !important",
-            "font-size": "12px !important",
-            "padding-left": "8px !important",
-            "padding-right": "8px !important",
-            "white-space": "nowrap !important",
-            "overflow": "hidden !important",
-            "text-overflow": "ellipsis !important",
-        },
-    }
-
-
-def _detection_aggrid_height(display_df):
-    visible_rows = min(max(len(display_df), 2), 10)
-    return 68 + visible_rows * 31
+def _detection_table_filter_key(column):
+    key = "".join(
+        character.lower() if character.isalnum() else "_"
+        for character in str(column)
+    ).strip("_")
+    return f"risk_code_trend_detection_table_filter_{key or 'column'}"
 
 
 def _style_detection_display_table(display_df):
@@ -3465,7 +3359,6 @@ def _detection_table_column_widths():
         "Baseline share inside segment": 77,
         "Current share inside segment": 73,
         "Share movement inside segment": 71,
-        "Baseline portfolio share": 97,
         "Latest portfolio share": 97,
         "Baseline weighted GWP": 96,
         "Latest weighted GWP": 81,
@@ -3494,7 +3387,6 @@ def _detection_table_cell_style(column, value):
         "Current ULR",
         "Baseline share inside segment",
         "Current share inside segment",
-        "Baseline portfolio share",
         "Latest portfolio share",
         "Baseline weighted GWP",
         "Latest weighted GWP",
