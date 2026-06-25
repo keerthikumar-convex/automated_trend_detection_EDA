@@ -2020,7 +2020,7 @@ def _combined_detection_results(
             ),
             "ULR movement": source["TRIGGER_ULR_CHANGE_PTS"] * 100,
             "Share movement inside segment": share_change_values * 100,
-            "Latest weighted GWP": source["LATEST_GWP"] / 1_000_000,
+            "Latest weighted GWP": source["LATEST_GWP"],
             "Current ULR": source["TRIGGER_LATEST_ULR"] * 100,
             "Computed reason": source.get(
                 "COMPUTED_REASON",
@@ -2039,9 +2039,9 @@ def _combined_detection_results(
                 pd.Series(index=source.index, dtype=float),
             )
             * 100,
-            "Baseline weighted GWP": source["BASELINE_GWP"] / 1_000_000,
-            "Latest weighted GWP detail": source["LATEST_GWP"] / 1_000_000,
-            "GWP change": source["GWP_CHANGE"] / 1_000_000,
+            "Baseline weighted GWP": source["BASELINE_GWP"],
+            "Latest weighted GWP detail": source["LATEST_GWP"],
+            "GWP change": source["GWP_CHANGE"],
             "Weighted GWP growth %": source["GWP_GROWTH_PCT"] * 100,
             "Trend score": source["TREND_SCORE"],
             "_category_sort": source["Category"].map(_combined_detection_sort),
@@ -2373,9 +2373,10 @@ def _parse_detection_table_currency_threshold(value):
         return None
     multiplier = 1.0
     if text_value.endswith("bn"):
-        multiplier = 1_000.0
+        multiplier = 1_000_000_000.0
         text_value = text_value[:-2].strip()
     elif text_value.endswith("m"):
+        multiplier = 1_000_000.0
         text_value = text_value[:-1].strip()
     try:
         return float(text_value) * multiplier
@@ -2406,7 +2407,7 @@ def _is_plain_numeric_threshold(value):
 
 def _numeric_filter_help_text(column):
     if _is_detection_table_currency_filter_column(column):
-        return "For GWP columns, values are in millions: enter 25 for $25m or 1.5bn for $1.5bn."
+        return "For GWP columns, plain numbers are raw dollars. Use 25m for $25m or 1.5bn for $1.5bn."
     if "ULR" in column or "share" in column.lower() or "growth" in column.lower():
         return "Use displayed percentage-point or percent values. Example: enter 15 for 15 pts or 15%."
     return "Enter a numeric threshold using the same units shown in the table."
@@ -2434,19 +2435,21 @@ def _format_detection_filter_numeric_value(column, value):
         return "N/A"
     value = float(value)
     if _is_detection_table_currency_filter_column(column):
-        return _format_million_currency(value)
+        if column == "GWP change":
+            return _format_signed_display_currency(value)
+        return _format_display_currency(value)
     if column in {"ULR movement"}:
-        return f"{value:+,.1f} pts"
+        return _format_adaptive_points(value, min_decimals=3, max_decimals=6)
     if column in {"Share movement inside segment"}:
-        return f"{value:+,.2f} pts"
+        return _format_adaptive_points(value, min_decimals=4, max_decimals=6)
     if column in {
         "Baseline ULR",
         "Current ULR",
         "Weighted GWP growth %",
     }:
-        return f"{value:,.2f}%"
+        return _format_adaptive_percent(value, min_decimals=4, max_decimals=6)
     if "share" in column.lower():
-        return f"{value:,.2f}%"
+        return _format_adaptive_percent(value, min_decimals=4, max_decimals=6)
     return f"{value:,.2f}"
 
 
@@ -2459,7 +2462,11 @@ def _detection_table_filter_key(column):
 
 
 def _style_detection_display_table(display_df):
-    return display_df.style.apply(_detection_table_row_styles, axis=1)
+    return (
+        display_df.style
+        .apply(_detection_table_row_styles, axis=1)
+        .format(_detection_table_formatters(), na_rep="N/A")
+    )
 
 
 def _detection_table_row_styles(row):
@@ -2470,31 +2477,44 @@ def _detection_table_row_styles(row):
 
 
 def _detection_table_column_config():
-    numeric_formats = _detection_table_numeric_formats()
     return {
-        column: (
-            st.column_config.NumberColumn(width=width, format=numeric_formats[column])
-            if column in numeric_formats
-            else st.column_config.Column(width=width)
-        )
+        column: st.column_config.Column(width=width)
         for column, width in _detection_table_column_widths().items()
     }
 
 
-def _detection_table_numeric_formats():
+def _detection_table_formatters():
     return {
-        "Baseline ULR": "%.1f%%",
-        "Current ULR": "%.1f%%",
-        "ULR movement": "%+.1f pts",
-        "Baseline share inside segment": "%.2f%%",
-        "Current share inside segment": "%.2f%%",
-        "Share movement inside segment": "%+.2f pts",
-        "Baseline portfolio share": "%.2f%%",
-        "Latest portfolio share": "%.2f%%",
-        "Baseline weighted GWP": "$%.0fm",
-        "Latest weighted GWP": "$%.0fm",
-        "GWP change": "$%+.0fm",
-        "Weighted GWP growth %": "%.2f%%",
+        "Baseline ULR": lambda value: _format_adaptive_percent(
+            value, min_decimals=4, max_decimals=6
+        ),
+        "Current ULR": lambda value: _format_adaptive_percent(
+            value, min_decimals=4, max_decimals=6
+        ),
+        "ULR movement": lambda value: _format_adaptive_points(
+            value, min_decimals=3, max_decimals=6
+        ),
+        "Baseline share inside segment": lambda value: _format_adaptive_percent(
+            value, min_decimals=4, max_decimals=6
+        ),
+        "Current share inside segment": lambda value: _format_adaptive_percent(
+            value, min_decimals=4, max_decimals=6
+        ),
+        "Share movement inside segment": lambda value: _format_adaptive_points(
+            value, min_decimals=4, max_decimals=6
+        ),
+        "Baseline portfolio share": lambda value: _format_adaptive_percent(
+            value, min_decimals=4, max_decimals=6
+        ),
+        "Latest portfolio share": lambda value: _format_adaptive_percent(
+            value, min_decimals=4, max_decimals=6
+        ),
+        "Baseline weighted GWP": _format_display_currency,
+        "Latest weighted GWP": _format_display_currency,
+        "GWP change": _format_signed_display_currency,
+        "Weighted GWP growth %": lambda value: _format_adaptive_percent(
+            value, min_decimals=4, max_decimals=6
+        ),
     }
 
 
@@ -2557,18 +2577,18 @@ def _detection_table_column_widths():
         "Risk code": 56,
         "Reserving segment": 160,
         "Trigger ULR type": 130,
-        "Baseline ULR": 86,
-        "Current ULR": 86,
-        "ULR movement": 98,
-        "Baseline share inside segment": 138,
-        "Current share inside segment": 112,
-        "Share movement inside segment": 86,
-        "Baseline portfolio share": 128,
-        "Latest portfolio share": 122,
-        "Baseline weighted GWP": 130,
-        "Latest weighted GWP": 92,
-        "GWP change": 72,
-        "Weighted GWP growth %": 96,
+        "Baseline ULR": 104,
+        "Current ULR": 104,
+        "ULR movement": 112,
+        "Baseline share inside segment": 154,
+        "Current share inside segment": 136,
+        "Share movement inside segment": 120,
+        "Baseline portfolio share": 146,
+        "Latest portfolio share": 140,
+        "Baseline weighted GWP": 142,
+        "Latest weighted GWP": 130,
+        "GWP change": 110,
+        "Weighted GWP growth %": 120,
         "Computed reason": 360,
     }
 
@@ -2657,12 +2677,83 @@ def _numeric_value_from_display_text(value):
         return None
 
 
-def _format_million_currency(value):
-    if value is None or pd.isna(value):
+def _format_adaptive_percent(value, min_decimals=3, max_decimals=6):
+    numeric_value = _numeric_value_from_display_text(value)
+    if numeric_value is None:
         return "N/A"
-    value = float(value)
-    sign = "-" if value < 0 else ""
-    return f"{sign}${abs(value):,.0f}m"
+    return (
+        _format_adaptive_number(
+            numeric_value,
+            min_decimals=min_decimals,
+            max_decimals=max_decimals,
+        )
+        + "%"
+    )
+
+
+def _format_adaptive_points(value, min_decimals=3, max_decimals=6):
+    numeric_value = _numeric_value_from_display_text(value)
+    if numeric_value is None:
+        return "N/A"
+    return (
+        _format_adaptive_number(
+            numeric_value,
+            min_decimals=min_decimals,
+            max_decimals=max_decimals,
+            signed=True,
+        )
+        + " pts"
+    )
+
+
+def _format_adaptive_number(
+    value,
+    min_decimals=3,
+    max_decimals=6,
+    signed=False,
+):
+    numeric_value = float(value)
+    precision = min_decimals
+    while (
+        numeric_value != 0
+        and round(abs(numeric_value), precision) == 0
+        and precision < max_decimals
+    ):
+        precision += 1
+    sign = "+" if signed else ""
+    return f"{numeric_value:{sign},.{precision}f}"
+
+
+def _format_display_currency(value):
+    numeric_value = _numeric_value_from_display_text(value)
+    if numeric_value is None:
+        return "N/A"
+    sign = "-" if numeric_value < 0 else ""
+    abs_value = abs(numeric_value)
+    if abs_value >= 1_000_000_000:
+        return f"{sign}${_format_currency_scaled_value(abs_value / 1_000_000_000)}bn"
+    if abs_value >= 1_000_000:
+        return f"{sign}${_format_currency_scaled_value(abs_value / 1_000_000)}m"
+    return f"{sign}${abs_value:,.0f}"
+
+
+def _format_signed_display_currency(value):
+    numeric_value = _numeric_value_from_display_text(value)
+    if numeric_value is None:
+        return "N/A"
+    if numeric_value > 0:
+        return "+" + _format_display_currency(numeric_value)
+    if numeric_value < 0:
+        return "-" + _format_display_currency(abs(numeric_value))
+    return _format_display_currency(0)
+
+
+def _format_currency_scaled_value(value):
+    if value >= 100:
+        return f"{value:,.0f}"
+    if value >= 10:
+        return f"{value:,.1f}"
+    return f"{value:,.2f}"
 
 
 def _render_headline_detection_cards(detection_df, thresholds):
