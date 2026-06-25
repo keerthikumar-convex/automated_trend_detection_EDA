@@ -59,26 +59,31 @@ CATEGORY_OPPORTUNITY = "Opportunity"
 CATEGORY_DISCIPLINE = "Discipline"
 CATEGORY_GROWTH = "Growth"
 CATEGORY_NEUTRAL = "Neutral"
+CATEGORY_OTHER = "Other"
 CATEGORY_ORDER = [
     CATEGORY_REVIEW,
     CATEGORY_OPPORTUNITY,
     CATEGORY_DISCIPLINE,
     CATEGORY_GROWTH,
 ]
-CATEGORY_SORT = {category: index for index, category in enumerate(CATEGORY_ORDER)}
+CATEGORY_DISPLAY_ORDER = [*CATEGORY_ORDER, CATEGORY_OTHER]
+CATEGORY_SORT = {
+    category: index for index, category in enumerate(CATEGORY_DISPLAY_ORDER)
+}
 CATEGORY_COLORS = {
     CATEGORY_REVIEW: "#e74c3c",
     CATEGORY_OPPORTUNITY: "#8e44ad",
     CATEGORY_DISCIPLINE: "#21a67a",
     CATEGORY_GROWTH: "#2f6fed",
+    CATEGORY_OTHER: "#94a3b8",
 }
 
-COMBINED_CATEGORY_ORDER = CATEGORY_ORDER
+COMBINED_CATEGORY_ORDER = CATEGORY_DISPLAY_ORDER
 COMBINED_CATEGORY_COLORS = {
     **CATEGORY_COLORS,
     CATEGORY_NEUTRAL: "#94a3b8",
 }
-BUBBLE_CHART_CATEGORIES = CATEGORY_ORDER
+BUBBLE_CHART_CATEGORIES = CATEGORY_DISPLAY_ORDER
 
 # Legacy aliases are retained only so unused old helper functions do not break if
 # called from an exploratory notebook. The Streamlit page uses CATEGORY_ORDER.
@@ -200,6 +205,15 @@ def render_risk_code_trend_detection_page():
     )
 
     display_filters = _render_display_filter_controls()
+    display_filters["include_other"] = st.sidebar.checkbox(
+        "Include Other risk-code pockets",
+        value=False,
+        key="risk_code_trend_include_other",
+        help=(
+            "Shows rows that do not fall into Review, Opportunity, Discipline, "
+            "or Growth because ULR/share movement is zero or unavailable."
+        ),
+    )
     display_filters["detection_method"] = detection_method
     display_filters["selected_ulr_labels"] = [
         ULR_LABELS.get(col, col) for col in selected_ulr_columns
@@ -297,7 +311,7 @@ def render_risk_code_trend_detection_page():
     )
     _render_selected_risk_code_evidence(
         scope_period_df,
-        trend_df,
+        display_trend_df,
         detection_results_df,
         selected_ulr_columns,
         selected_period,
@@ -309,11 +323,15 @@ def render_risk_code_trend_detection_page():
     st.caption(
         "This supporting chart shows selected movement-alignment buckets by weighted ULR and weighted GWP over time."
     )
+    bubble_chart_categories = _visible_category_order(display_filters)
+    bubble_chart_key = "risk_code_trend_bubble_chart_category"
+    if st.session_state.get(bubble_chart_key) not in bubble_chart_categories:
+        st.session_state[bubble_chart_key] = bubble_chart_categories[0]
     bubble_chart_category = st.selectbox(
         "Bubble chart bucket",
-        options=BUBBLE_CHART_CATEGORIES,
-        index=0,
-        key="risk_code_trend_bubble_chart_category",
+        options=bubble_chart_categories,
+        index=bubble_chart_categories.index(st.session_state[bubble_chart_key]),
+        key=bubble_chart_key,
     )
     if selected_period == lookback_start_period:
         st.info("At least two accounting periods are needed to animate ULR movement.")
@@ -420,6 +438,22 @@ def _signature_value(value):
     if isinstance(value, float):
         return round(value, 8)
     return value
+
+
+def _include_other_bucket(filters):
+    return bool(filters.get("include_other", False)) if filters else False
+
+
+def _visible_category_order(filters):
+    if _include_other_bucket(filters):
+        return CATEGORY_DISPLAY_ORDER
+    return CATEGORY_ORDER
+
+
+def _internal_visible_categories(filters):
+    if _include_other_bucket(filters):
+        return [*CATEGORY_ORDER, CATEGORY_NEUTRAL]
+    return CATEGORY_ORDER
 
 
 def prepare_trend_risk_code_data(df, include_unmapped=False, dataset_label="risk-code dataset"):
@@ -620,7 +654,7 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
         period_range_label=period_range_label,
     )
     fig = go.Figure()
-    for category in COMBINED_CATEGORY_ORDER:
+    for category in _visible_category_order(thresholds):
         temp = display_df[display_df["COMBINED_CATEGORY"] == category].copy()
         fig.add_trace(
             _portfolio_map_trace(
@@ -691,7 +725,7 @@ def plot_animated_contradiction_map(
     initial_index = len(prepared_frames) - 1
     initial_frame = prepared_frames[initial_index]
     fig = go.Figure()
-    for category in COMBINED_CATEGORY_ORDER:
+    for category in _visible_category_order(thresholds):
         temp = _portfolio_map_category_frame(initial_frame["display_df"], category)
         fig.add_trace(
             _portfolio_map_trace(
@@ -720,7 +754,7 @@ def plot_animated_contradiction_map(
                         scope_label=scope_label,
                         include_visible=False,
                     )
-                    for category in COMBINED_CATEGORY_ORDER
+                    for category in _visible_category_order(thresholds)
                 ],
             )
         )
@@ -1874,10 +1908,11 @@ def _combined_detection_results(
     if trend_df.empty:
         return pd.DataFrame()
 
+    visible_categories = _visible_category_order(thresholds)
     rows = []
     for _, row in trend_df.iterrows():
         category = _headline_detection_category(row)
-        if category not in CATEGORY_ORDER:
+        if category not in visible_categories:
             continue
         rows.append(
             {
@@ -1935,7 +1970,9 @@ def _headline_detection_category(row):
 def _display_category(category):
     if category in CATEGORY_ORDER:
         return category
-    return CATEGORY_NEUTRAL
+    if category in {CATEGORY_NEUTRAL, CATEGORY_OTHER}:
+        return CATEGORY_OTHER
+    return CATEGORY_OTHER
 
 
 def _combined_detection_sort(category):
@@ -2279,7 +2316,7 @@ def _numeric_value_from_display_text(value):
 def _render_headline_detection_cards(detection_df, thresholds):
     selected_scope_gwp = float(thresholds.get("selected_scope_current_gwp", 0.0) or 0.0)
     cards = []
-    for category in CATEGORY_ORDER:
+    for category in _visible_category_order(thresholds):
         if detection_df.empty or "Category" not in detection_df.columns:
             category_df = pd.DataFrame()
         else:
@@ -2334,8 +2371,12 @@ def _movement_card_text(category):
             "ULR down + share up",
             "Performance improved and exposure increased.",
         ),
+        CATEGORY_OTHER: (
+            "No clear movement bucket",
+            "ULR or share movement is flat, missing, or unavailable.",
+        ),
     }
-    return text.get(category, ("Neutral movement", "No main bucket."))
+    return text.get(category, ("No clear movement bucket", "No main bucket."))
 
 
 
@@ -2534,7 +2575,7 @@ def _sort_evidence_options(options_df):
 
 
 def _evidence_category_order():
-    return CATEGORY_ORDER
+    return CATEGORY_DISPLAY_ORDER
 
 
 def _evidence_category(row):
@@ -2554,6 +2595,15 @@ def _evidence_pointer_text(row, category):
     latest_share = _format_pct(row.get("LATEST_SHARE"))
     share_movement = _format_signed_share_pts(row.get("SHARE_CHANGE_PTS"))
     latest_gwp = format_currency(row.get("LATEST_GWP"))
+    if category == CATEGORY_OTHER:
+        return (
+            f"{risk_code} in {reserving_segment} is Other because it does not meet "
+            "one of the four movement-bucket direction rules. "
+            f"{trigger_type} moved from {baseline_ulr} to {latest_ulr} "
+            f"({ulr_movement}), while share inside segment moved from "
+            f"{baseline_share} to {latest_share} ({share_movement}). "
+            f"Current weighted GWP is {latest_gwp}."
+        )
     ulr_direction, share_direction = _movement_reason_words(category)
     base = (
         f"{risk_code} in {reserving_segment} was classified as {category} because "
@@ -2913,22 +2963,23 @@ def _computed_reason(row, thresholds):
     code = row.get(RISK_CODE_POCKET_COLUMN, row[RISK_CODE_COLUMN])
     category = row.get("DETECTION_CATEGORY")
     display_category = _display_category(category)
-    ulr_direction, share_direction = _movement_reason_words(category)
-    ulr_text = (
-        f"{row['TRIGGER_ULR_TYPE']} {ulr_direction} from "
-        f"{format_ulr(row['BASELINE_ULR'])} to {format_ulr(row['TRIGGER_LATEST_ULR'])}"
-    )
-    share_text = (
-        f"share inside segment {share_direction} from "
-        f"{_format_pct(row['BASELINE_SHARE'])} to {_format_pct(row['LATEST_SHARE'])}"
-    )
     if category in CATEGORY_ORDER:
+        ulr_direction, share_direction = _movement_reason_words(category)
+        ulr_text = (
+            f"{row['TRIGGER_ULR_TYPE']} {ulr_direction} from "
+            f"{format_ulr(row['BASELINE_ULR'])} to {format_ulr(row['TRIGGER_LATEST_ULR'])}"
+        )
+        share_text = (
+            f"share inside segment {share_direction} from "
+            f"{_format_pct(row['BASELINE_SHARE'])} to {_format_pct(row['LATEST_SHARE'])}"
+        )
         return (
             f"{code} is {display_category} because {ulr_text} and {share_text}. "
             f"Current weighted GWP is {format_currency(row.get('LATEST_GWP'))}."
         )
     return (
-        f"{code} is not in a main bucket because ULR or share movement is zero or unavailable. "
+        f"{code} is Other because it does not meet one of the four direction rules. "
+        "ULR movement or share movement is zero, missing, or unavailable. "
         f"Current weighted GWP is {format_currency(row.get('LATEST_GWP'))}."
     )
 
@@ -2944,7 +2995,7 @@ def _movement_reason_words(category):
 
 def _combined_category(row):
     category = row.get("DETECTION_CATEGORY")
-    return category if category in CATEGORY_ORDER else CATEGORY_NEUTRAL
+    return category if category in CATEGORY_ORDER else CATEGORY_OTHER
 
 
 def _with_display_columns(df):
@@ -3006,7 +3057,9 @@ def _apply_display_filters(trend_df, filters):
     if trend_df.empty:
         return trend_df.copy()
     output = trend_df.copy()
-    output = output[output["DETECTION_CATEGORY"].isin(CATEGORY_ORDER)].copy()
+    output = output[
+        output["DETECTION_CATEGORY"].isin(_internal_visible_categories(filters))
+    ].copy()
     min_current_gwp = float(filters.get("min_current_gwp", 0.0) or 0.0)
     min_abs_ulr_change = float(filters.get("min_abs_ulr_change", 0.0) or 0.0)
     min_abs_share_change = float(filters.get("min_abs_share_change", 0.0) or 0.0)
@@ -3049,7 +3102,9 @@ def _combined_map_rows(
 
     output = _apply_display_filters(trend_df, filters)
     output["COMBINED_CATEGORY"] = output.apply(_combined_category, axis=1)
-    return output[output["COMBINED_CATEGORY"].isin(CATEGORY_ORDER)].copy()
+    return output[
+        output["COMBINED_CATEGORY"].isin(_visible_category_order(filters))
+    ].copy()
 
 
 def _sort_trend_rows(df):
