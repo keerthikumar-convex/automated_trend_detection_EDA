@@ -207,7 +207,7 @@ def render_risk_code_trend_detection_page():
     display_filters = _render_display_filter_controls()
     display_filters["include_other"] = st.sidebar.checkbox(
         "Include Other risk-code pockets",
-        value=False,
+        value=True,
         key="risk_code_trend_include_other",
         help=(
             "Shows rows that do not fall into Review, Opportunity, Discipline, "
@@ -662,7 +662,7 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
                 category,
                 bubble_sizeref,
                 scope_label=scope_label,
-                visible=True,
+                visible=_portfolio_map_default_trace_visibility(category),
             )
         )
 
@@ -733,7 +733,7 @@ def plot_animated_contradiction_map(
                 category,
                 initial_frame["bubble_sizeref"],
                 scope_label=scope_label,
-                visible=True,
+                visible=_portfolio_map_default_trace_visibility(category),
             )
         )
 
@@ -896,6 +896,10 @@ def _portfolio_map_category_frame(display_df, category):
     if display_df.empty or "COMBINED_CATEGORY" not in display_df.columns:
         return pd.DataFrame(columns=PORTFOLIO_MAP_HOVER_COLUMNS)
     return display_df[display_df["COMBINED_CATEGORY"] == category].copy()
+
+
+def _portfolio_map_default_trace_visibility(category):
+    return "legendonly" if category == CATEGORY_OTHER else True
 
 
 def _portfolio_map_trace(
@@ -2172,17 +2176,22 @@ def _apply_detection_table_numeric_filter(display_df, column, values, filter_key
     threshold_key = f"{filter_key}_threshold"
     second_threshold_key = f"{filter_key}_second_threshold"
 
-    col1, col2, col3 = st.columns([1.0, 1.25, 1.25])
+    st.markdown(
+        _numeric_filter_detail_html(column, valid_values),
+        unsafe_allow_html=True,
+    )
+
+    col1, col2, col3 = st.columns([0.9, 1.1, 1.1])
     with col1:
         operator = st.selectbox(
-            f"{column} filter",
+            "Operator",
             options=[">=", "<=", ">", "<", "=", "Between"],
             key=operator_key,
             help=_numeric_filter_help_text(column),
         )
     with col2:
         threshold_text = st.text_input(
-            f"{column} threshold",
+            "Threshold",
             value="",
             key=threshold_key,
             help=_numeric_filter_help_text(column),
@@ -2191,7 +2200,7 @@ def _apply_detection_table_numeric_filter(display_df, column, values, filter_key
     if operator == "Between":
         with col3:
             second_threshold_text = st.text_input(
-                f"{column} upper threshold",
+                "Upper threshold",
                 value="",
                 key=second_threshold_key,
                 help="Rows are kept when the value is between the two thresholds, inclusive.",
@@ -2277,6 +2286,44 @@ def _numeric_filter_help_text(column):
     if "ULR" in column or "share" in column.lower() or "growth" in column.lower():
         return "Use displayed percentage-point or percent values. Example: enter 15 for 15 pts or 15%."
     return "Enter a numeric threshold using the same units shown in the table."
+
+
+def _numeric_filter_detail_html(column, valid_values):
+    minimum = valid_values.min()
+    maximum = valid_values.max()
+    return (
+        "<div class='trend-numeric-filter-detail'>"
+        "<span class='trend-numeric-filter-title'>{column}</span>"
+        "<span>Available range: <b>{minimum}</b> to <b>{maximum}</b></span>"
+        "<span>{instructions}</span>"
+        "</div>"
+    ).format(
+        column=html.escape(str(column)),
+        minimum=html.escape(_format_detection_filter_numeric_value(column, minimum)),
+        maximum=html.escape(_format_detection_filter_numeric_value(column, maximum)),
+        instructions=html.escape(_numeric_filter_help_text(column)),
+    )
+
+
+def _format_detection_filter_numeric_value(column, value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    value = float(value)
+    if _is_detection_table_currency_filter_column(column):
+        return format_currency(value)
+    if column in {"ULR movement"}:
+        return f"{value:+,.1f} pts"
+    if column in {"Share movement inside segment"}:
+        return f"{value:+,.2f} pts"
+    if column in {
+        "Baseline ULR",
+        "Current ULR",
+        "Weighted GWP growth %",
+    }:
+        return f"{value:,.2f}%"
+    if "share" in column.lower():
+        return f"{value:,.2f}%"
+    return f"{value:,.2f}"
 
 
 def _detection_table_filter_key(column):
@@ -3688,6 +3735,24 @@ def _apply_trend_page_style():
             min-width: 0;
             overflow-wrap: anywhere;
         }
+        .trend-numeric-filter-detail {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px 14px;
+            align-items: center;
+            background: #ffffff;
+            border: 1px solid #d6dee8;
+            border-radius: 6px;
+            color: #111827;
+            font-size: 12px;
+            line-height: 1.35;
+            margin: 8px 0 8px;
+            padding: 8px 10px;
+        }
+        .trend-numeric-filter-title {
+            color: #0f172a;
+            font-weight: 800;
+        }
         @media (max-width: 760px) {
             .trend-card-grid {
                 grid-template-columns: 1fr;
@@ -3819,6 +3884,42 @@ def _apply_trend_page_style():
             -webkit-text-fill-color: #111827 !important;
         }
         div[data-baseweb="select"]:focus-within > div {
+            background-color: #ffffff !important;
+            border-color: #2f6fed !important;
+            box-shadow: 0 0 0 1px #2f6fed !important;
+        }
+        div[data-baseweb="tag"] {
+            background-color: #eef4ff !important;
+            border: 1px solid #9db7e8 !important;
+            border-radius: 6px !important;
+            color: #111827 !important;
+        }
+        div[data-baseweb="tag"] span,
+        div[data-baseweb="tag"] svg {
+            color: #111827 !important;
+            -webkit-text-fill-color: #111827 !important;
+        }
+        div[data-baseweb="input"],
+        div[data-baseweb="input"] > div {
+            background-color: #ffffff !important;
+            border-color: #94a3b8 !important;
+        }
+        div[data-baseweb="input"] input,
+        div[data-baseweb="input"] textarea {
+            background-color: #ffffff !important;
+            color: #111827 !important;
+            -webkit-text-fill-color: #111827 !important;
+            caret-color: #111827 !important;
+            opacity: 1 !important;
+        }
+        div[data-baseweb="input"] input::placeholder,
+        div[data-baseweb="input"] textarea::placeholder {
+            color: #64748b !important;
+            -webkit-text-fill-color: #64748b !important;
+            opacity: 1 !important;
+        }
+        div[data-baseweb="input"]:focus-within,
+        div[data-baseweb="input"]:focus-within > div {
             background-color: #ffffff !important;
             border-color: #2f6fed !important;
             box-shadow: 0 0 0 1px #2f6fed !important;
