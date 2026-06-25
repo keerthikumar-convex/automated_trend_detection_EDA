@@ -120,9 +120,7 @@ def render_risk_code_trend_detection_page():
         help="Default is mapped risk codes only. Include UNMAPPED only for reconciliation and data-quality context.",
     )
 
-    risk_source = _load_trend_risk_source(include_unmapped)
-    broker_df = _load_trend_broker_source()
-    segment_df = _load_trend_segment_source()
+    risk_source, all_scope_period_df = _load_trend_base_analysis(include_unmapped)
 
     if risk_source.empty:
         st.warning("No usable risk-code trend source rows are available.")
@@ -130,6 +128,7 @@ def render_risk_code_trend_detection_page():
 
     reserving_segment_options = _reserving_segment_options(risk_source)
     if not reserving_segment_options:
+        segment_df = _load_trend_segment_source()
         reserving_segment_options = _reserving_segment_options(segment_df)
 
     selected_reserving_segment = None
@@ -144,20 +143,14 @@ def render_risk_code_trend_detection_page():
         if selected_segment_label != ALL_RESERVING_SEGMENTS:
             selected_reserving_segment = selected_segment_label
 
-    scoped_source = _filter_reserving_segment(risk_source, selected_reserving_segment)
-    if scoped_source.empty:
-        st.warning("No risk-code rows are available for the selected reserving segment.")
-        return
-
-    scope_period_df, _ = _aggregate_scope_period_risk(
-        scoped_source, portfolio_source=risk_source
+    scope_period_df = _filter_reserving_segment(
+        all_scope_period_df,
+        selected_reserving_segment,
     )
     if scope_period_df.empty:
-        st.warning("No aggregated risk-code trend rows are available after filtering.")
+        st.warning("No risk-code rows are available for the selected reserving segment.")
         return
-    portfolio_period_df, _ = _aggregate_scope_period_risk(
-        risk_source, portfolio_source=risk_source
-    )
+    portfolio_period_df = all_scope_period_df
 
     period_options = _period_options(scope_period_df)
     if not period_options:
@@ -224,25 +217,15 @@ def render_risk_code_trend_detection_page():
         filtered_scope_df = filtered_scope_df[
             filtered_scope_df[RISK_CODE_COLUMN].isin(selected_risk_codes)
         ].copy()
-    trend_signature = _trend_result_signature(
-        include_unmapped=include_unmapped,
-        selected_reserving_segment=selected_reserving_segment,
-        selected_period=selected_period,
-        lookback_start_period=lookback_start_period,
-        selected_risk_codes=selected_risk_codes,
-        selected_ulr_columns=selected_ulr_columns,
-        detection_method=detection_method,
-        thresholds=display_filters,
-    )
-    trend_df = _trend_result_from_session_cache(
-        trend_signature,
-        filtered_scope_df,
+    trend_df = _trend_result_from_cache(
+        scope_period_df,
         selected_period,
         lookback_start_period,
         selected_ulr_columns,
         detection_method,
-        display_filters,
     )
+    if selected_risk_codes and not trend_df.empty:
+        trend_df = trend_df[trend_df[RISK_CODE_COLUMN].isin(selected_risk_codes)].copy()
     if trend_df.empty:
         st.warning("No risk-code rows have enough baseline and latest data for the selected period range.")
         return
@@ -284,12 +267,13 @@ def render_risk_code_trend_detection_page():
         "Y-axis shows share change inside the reserving segment, and bubble size shows current GWP."
     )
     map_frames = _build_portfolio_map_animation_frames(
-        filtered_scope_df,
+        scope_period_df,
         lookback_start_period,
         selected_period,
         selected_ulr_columns,
         detection_method,
         display_filters,
+        selected_risk_codes=selected_risk_codes,
     )
     if len(map_frames) < 2:
         st.info("Select at least two accounting periods for trend detection and portfolio-map animation.")
@@ -361,6 +345,18 @@ def _load_trend_risk_source(include_unmapped):
 
 
 @st.cache_data(show_spinner=False, ttl=600)
+def _load_trend_base_analysis(include_unmapped):
+    risk_source = _load_trend_risk_source(include_unmapped)
+    if risk_source.empty:
+        return risk_source, pd.DataFrame()
+    scope_period_df, _ = _aggregate_scope_period_risk(
+        risk_source,
+        portfolio_source=risk_source,
+    )
+    return risk_source, scope_period_df
+
+
+@st.cache_data(show_spinner=False, ttl=600)
 def _load_trend_broker_source():
     return _normalise_prepared_ulrs(
         prepare_broker_risk_code_data(load_dataiku_dataset(BROKER_RISK_CODE_DATASET))
@@ -376,32 +372,38 @@ def _load_trend_segment_source():
     )
 
 
-def _trend_result_from_session_cache(
-    signature,
+def _trend_result_from_cache(
     filtered_scope_df,
     selected_period,
     lookback_start_period,
     selected_ulr_columns,
     detection_method,
-    thresholds,
 ):
-    if (
-        st.session_state.get(TREND_RESULT_SIGNATURE_KEY) == signature
-        and TREND_RESULT_DF_KEY in st.session_state
-    ):
-        return st.session_state[TREND_RESULT_DF_KEY].copy()
-
-    trend_df = build_risk_code_trend_detection(
+    return _cached_build_risk_code_trend_detection(
         filtered_scope_df,
+        selected_period,
+        lookback_start_period,
+        tuple(selected_ulr_columns),
+        detection_method,
+    )
+
+
+@st.cache_data(show_spinner=False, ttl=600)
+def _cached_build_risk_code_trend_detection(
+    scope_period_df,
+    selected_period,
+    lookback_start_period,
+    selected_ulr_columns,
+    detection_method,
+):
+    return build_risk_code_trend_detection(
+        scope_period_df,
         selected_period=selected_period,
         lookback_start_period=lookback_start_period,
-        selected_ulr_columns=selected_ulr_columns,
+        selected_ulr_columns=list(selected_ulr_columns),
         detection_method=detection_method,
-        thresholds=thresholds,
+        thresholds={},
     )
-    st.session_state[TREND_RESULT_SIGNATURE_KEY] = signature
-    st.session_state[TREND_RESULT_DF_KEY] = trend_df.copy()
-    return trend_df
 
 
 def _trend_result_signature(
@@ -537,88 +539,126 @@ def build_risk_code_trend_detection(
     if source.empty:
         return pd.DataFrame()
 
-    rows = []
-    for pocket_key, group in source.groupby(POCKET_KEY_COLUMNS, dropna=False):
-        reserving_segment, risk_code = _normalise_pocket_key(pocket_key)
-        ordered = group.sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN])
-        latest_candidates = ordered[ordered[PERIOD_DATE_COLUMN] <= selected_date]
-        baseline_candidates = ordered[ordered[PERIOD_DATE_COLUMN] >= start_date]
-        if latest_candidates.empty or baseline_candidates.empty:
-            continue
-        baseline = baseline_candidates.iloc[0]
-        latest = latest_candidates.iloc[-1]
-
-        trigger = _select_trigger_ulr(
-            baseline, latest, selected_ulr_columns, detection_method
-        )
-        if not trigger:
-            continue
-
-        baseline_gwp = float(baseline[PREMIUM_COLUMN])
-        latest_gwp = float(latest[PREMIUM_COLUMN])
-        baseline_segment_share = float(baseline[SEGMENT_RISK_CODE_SHARE_COLUMN])
-        latest_segment_share = float(latest[SEGMENT_RISK_CODE_SHARE_COLUMN])
-        baseline_portfolio_share = float(
-            baseline.get(PORTFOLIO_RISK_CODE_SHARE_COLUMN, np.nan)
-        )
-        latest_portfolio_share = float(
-            latest.get(PORTFOLIO_RISK_CODE_SHARE_COLUMN, np.nan)
-        )
-        segment_share_change = latest_segment_share - baseline_segment_share
-        portfolio_share_change = latest_portfolio_share - baseline_portfolio_share
-        row = {
-            RESERVING_SEGMENT_COLUMN: reserving_segment,
-            RISK_CODE_COLUMN: risk_code,
-            RISK_CODE_POCKET_COLUMN: _format_pocket_label(
-                reserving_segment, risk_code
-            ),
-            RESERVING_SEGMENT_DISPLAY_COLUMN: latest.get(
-                RESERVING_SEGMENT_DISPLAY_COLUMN, reserving_segment
-            ),
-            "BASELINE_PERIOD": baseline[PERIOD_STR_COLUMN],
-            "BASELINE_PERIOD_LABEL": baseline[PERIOD_LABEL_COLUMN],
-            "LATEST_PERIOD": latest[PERIOD_STR_COLUMN],
-            "LATEST_PERIOD_LABEL": latest[PERIOD_LABEL_COLUMN],
-            "BASELINE_GWP": baseline_gwp,
-            "LATEST_GWP": latest_gwp,
-            "GWP_CHANGE": latest_gwp - baseline_gwp,
-            "GWP_GROWTH_PCT": (
-                (latest_gwp - baseline_gwp) / baseline_gwp
-                if baseline_gwp > 0
-                else np.nan
-            ),
-            "BASELINE_SEGMENT_SHARE": baseline_segment_share,
-            "LATEST_SEGMENT_SHARE": latest_segment_share,
-            SEGMENT_SHARE_CHANGE_COLUMN: segment_share_change,
-            "BASELINE_PORTFOLIO_SHARE": baseline_portfolio_share,
-            "LATEST_PORTFOLIO_SHARE": latest_portfolio_share,
-            PORTFOLIO_SHARE_CHANGE_COLUMN: portfolio_share_change,
-            "BASELINE_SHARE": baseline_segment_share,
-            "LATEST_SHARE": latest_segment_share,
-            "SHARE_CHANGE_PTS": segment_share_change,
-            **trigger,
-        }
-        for col in selected_ulr_columns:
-            row[f"BASELINE_{col}"] = baseline[col] if col in baseline.index else np.nan
-            row[f"LATEST_{col}"] = latest[col] if col in latest.index else np.nan
-            row[f"{col}_CHANGE_PTS"] = (
-                latest[col] - baseline[col]
-                if col in baseline.index
-                and col in latest.index
-                and pd.notna(baseline[col])
-                and pd.notna(latest[col])
-                else np.nan
-            )
-        row["DETECTION_CATEGORY"] = _detection_category(row, thresholds)
-        row["TREND_SCORE"] = _trend_score(row)
-        row["COMPUTED_REASON"] = _computed_reason(row, thresholds)
-        row["COMBINED_CATEGORY"] = _combined_category(row)
-        rows.append(row)
-
-    if not rows:
+    ordered = source.sort_values(
+        POCKET_KEY_COLUMNS + [PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN]
+    )
+    baseline_df = ordered.groupby(POCKET_KEY_COLUMNS, dropna=False, as_index=False).first()
+    latest_df = ordered.groupby(POCKET_KEY_COLUMNS, dropna=False, as_index=False).last()
+    paired = baseline_df.merge(
+        latest_df,
+        on=POCKET_KEY_COLUMNS,
+        how="inner",
+        suffixes=("_BASELINE", "_LATEST"),
+    )
+    if paired.empty:
         return pd.DataFrame()
 
-    trend_df = pd.DataFrame(rows)
+    trend_df = pd.DataFrame(
+        {
+            RESERVING_SEGMENT_COLUMN: paired[RESERVING_SEGMENT_COLUMN],
+            RISK_CODE_COLUMN: paired[RISK_CODE_COLUMN],
+            RESERVING_SEGMENT_DISPLAY_COLUMN: paired.get(
+                f"{RESERVING_SEGMENT_DISPLAY_COLUMN}_LATEST",
+                paired[RESERVING_SEGMENT_COLUMN],
+            ),
+            "BASELINE_PERIOD": paired[f"{PERIOD_STR_COLUMN}_BASELINE"],
+            "BASELINE_PERIOD_LABEL": paired[f"{PERIOD_LABEL_COLUMN}_BASELINE"],
+            "LATEST_PERIOD": paired[f"{PERIOD_STR_COLUMN}_LATEST"],
+            "LATEST_PERIOD_LABEL": paired[f"{PERIOD_LABEL_COLUMN}_LATEST"],
+            "BASELINE_GWP": pd.to_numeric(
+                paired[f"{PREMIUM_COLUMN}_BASELINE"], errors="coerce"
+            ),
+            "LATEST_GWP": pd.to_numeric(
+                paired[f"{PREMIUM_COLUMN}_LATEST"], errors="coerce"
+            ),
+            "BASELINE_SEGMENT_SHARE": pd.to_numeric(
+                paired[f"{SEGMENT_RISK_CODE_SHARE_COLUMN}_BASELINE"],
+                errors="coerce",
+            ),
+            "LATEST_SEGMENT_SHARE": pd.to_numeric(
+                paired[f"{SEGMENT_RISK_CODE_SHARE_COLUMN}_LATEST"],
+                errors="coerce",
+            ),
+            "BASELINE_PORTFOLIO_SHARE": pd.to_numeric(
+                paired.get(
+                    f"{PORTFOLIO_RISK_CODE_SHARE_COLUMN}_BASELINE",
+                    pd.Series(np.nan, index=paired.index),
+                ),
+                errors="coerce",
+            ),
+            "LATEST_PORTFOLIO_SHARE": pd.to_numeric(
+                paired.get(
+                    f"{PORTFOLIO_RISK_CODE_SHARE_COLUMN}_LATEST",
+                    pd.Series(np.nan, index=paired.index),
+                ),
+                errors="coerce",
+            ),
+        }
+    )
+    trend_df[RISK_CODE_POCKET_COLUMN] = [
+        _format_pocket_label(segment, risk_code)
+        for segment, risk_code in zip(
+            trend_df[RESERVING_SEGMENT_COLUMN],
+            trend_df[RISK_CODE_COLUMN],
+        )
+    ]
+    trend_df["GWP_CHANGE"] = trend_df["LATEST_GWP"] - trend_df["BASELINE_GWP"]
+    trend_df["GWP_GROWTH_PCT"] = np.where(
+        trend_df["BASELINE_GWP"] > 0,
+        trend_df["GWP_CHANGE"] / trend_df["BASELINE_GWP"],
+        np.nan,
+    )
+    trend_df[SEGMENT_SHARE_CHANGE_COLUMN] = (
+        trend_df["LATEST_SEGMENT_SHARE"] - trend_df["BASELINE_SEGMENT_SHARE"]
+    )
+    trend_df[PORTFOLIO_SHARE_CHANGE_COLUMN] = (
+        trend_df["LATEST_PORTFOLIO_SHARE"] - trend_df["BASELINE_PORTFOLIO_SHARE"]
+    )
+    trend_df["BASELINE_SHARE"] = trend_df["BASELINE_SEGMENT_SHARE"]
+    trend_df["LATEST_SHARE"] = trend_df["LATEST_SEGMENT_SHARE"]
+    trend_df["SHARE_CHANGE_PTS"] = trend_df[SEGMENT_SHARE_CHANGE_COLUMN]
+
+    trigger_df = _select_trigger_ulr_frame(
+        paired,
+        selected_ulr_columns,
+        detection_method,
+    )
+    if trigger_df.empty:
+        return pd.DataFrame()
+    trend_df = pd.concat([trend_df, trigger_df], axis=1)
+    trend_df = trend_df[trend_df["TRIGGER_ULR_CHANGE_PTS"].notna()].copy()
+    if trend_df.empty:
+        return pd.DataFrame()
+
+    for col in selected_ulr_columns:
+        baseline_col = f"{col}_BASELINE"
+        latest_col = f"{col}_LATEST"
+        trend_df[f"BASELINE_{col}"] = (
+            paired[baseline_col] if baseline_col in paired.columns else np.nan
+        )
+        trend_df[f"LATEST_{col}"] = (
+            paired[latest_col] if latest_col in paired.columns else np.nan
+        )
+        if baseline_col in paired.columns and latest_col in paired.columns:
+            baseline_values = pd.to_numeric(paired[baseline_col], errors="coerce")
+            latest_values = pd.to_numeric(paired[latest_col], errors="coerce")
+            trend_df[f"{col}_CHANGE_PTS"] = latest_values - baseline_values
+            trend_df.loc[
+                baseline_values.isna() | latest_values.isna(),
+                f"{col}_CHANGE_PTS",
+            ] = np.nan
+        else:
+            trend_df[f"{col}_CHANGE_PTS"] = np.nan
+
+    trend_df["DETECTION_CATEGORY"] = _detection_category_frame(trend_df)
+    trend_df["TREND_SCORE"] = _trend_score_frame(trend_df)
+    trend_df["COMBINED_CATEGORY"] = trend_df["DETECTION_CATEGORY"].map(
+        lambda category: category if category in CATEGORY_ORDER else CATEGORY_OTHER
+    )
+    trend_df["COMPUTED_REASON"] = trend_df.apply(
+        lambda row: _computed_reason(row, thresholds),
+        axis=1,
+    )
     return _sort_trend_rows(trend_df)
 
 
@@ -795,6 +835,43 @@ def _build_portfolio_map_animation_frames(
     selected_ulr_columns,
     detection_method,
     thresholds,
+    selected_risk_codes=None,
+):
+    trend_frames = _cached_build_portfolio_map_trend_frames(
+        filtered_scope_df,
+        lookback_start_period,
+        selected_period,
+        tuple(selected_ulr_columns),
+        detection_method,
+    )
+    frames = []
+    selected_risk_codes = set(selected_risk_codes or [])
+    for frame in trend_frames:
+        frame_trend_df = frame["trend_df"]
+        if selected_risk_codes and not frame_trend_df.empty:
+            frame_trend_df = frame_trend_df[
+                frame_trend_df[RISK_CODE_COLUMN].isin(selected_risk_codes)
+            ].copy()
+        frames.append(
+            {
+                **frame,
+                "trend_df": frame_trend_df,
+                "map_df": _combined_map_rows(
+                    frame_trend_df,
+                    filters=thresholds,
+                ),
+            }
+        )
+    return frames
+
+
+@st.cache_data(show_spinner=False, ttl=600)
+def _cached_build_portfolio_map_trend_frames(
+    filtered_scope_df,
+    lookback_start_period,
+    selected_period,
+    selected_ulr_columns,
+    detection_method,
 ):
     periods = _portfolio_map_animation_periods(
         filtered_scope_df,
@@ -808,13 +885,9 @@ def _build_portfolio_map_animation_frames(
             filtered_scope_df,
             selected_period=frame_period,
             lookback_start_period=lookback_start_period,
-            selected_ulr_columns=selected_ulr_columns,
+            selected_ulr_columns=list(selected_ulr_columns),
             detection_method=detection_method,
-            thresholds=thresholds,
-        )
-        frame_map_df = _combined_map_rows(
-            frame_trend_df,
-            filters=thresholds,
+            thresholds={},
         )
         start_label = periods[0][PERIOD_LABEL_COLUMN]
         frame_label = period_row[PERIOD_LABEL_COLUMN]
@@ -827,7 +900,6 @@ def _build_portfolio_map_animation_frames(
                 ).strftime("%b %Y"),
                 "period_range_label": f"{start_label} to {frame_label}",
                 "trend_df": frame_trend_df,
-                "map_df": frame_map_df,
             }
         )
     return frames
@@ -1913,57 +1985,89 @@ def _combined_detection_results(
         return pd.DataFrame()
 
     visible_categories = _visible_category_order(thresholds)
-    rows = []
-    for _, row in trend_df.iterrows():
-        category = _headline_detection_category(row)
-        if category not in visible_categories:
-            continue
-        rows.append(
-            {
-                "Category": category,
-                "Risk code": row[RISK_CODE_COLUMN],
-                "Reserving segment": row.get(
-                    RESERVING_SEGMENT_DISPLAY_COLUMN, "N/A"
-                ),
-                "Trigger ULR type": row.get("TRIGGER_ULR_TYPE", "N/A"),
-                "ULR movement": _format_signed_pts(row.get("TRIGGER_ULR_CHANGE_PTS")),
-                "Share movement inside segment": _format_signed_share_pts(
-                    row.get(SEGMENT_SHARE_CHANGE_COLUMN, row.get("SHARE_CHANGE_PTS"))
-                ),
-                "Latest weighted GWP": format_currency(row.get("LATEST_GWP")),
-                "Current ULR": format_ulr(row.get("TRIGGER_LATEST_ULR")),
-                "Computed reason": _short_detection_reason(
-                    row, category, row.get("COMPUTED_REASON"), thresholds
-                ),
-                "Baseline ULR": format_ulr(row.get("BASELINE_ULR")),
-                "Baseline share inside segment": _format_pct(row.get("BASELINE_SEGMENT_SHARE", row.get("BASELINE_SHARE"))),
-                "Current share inside segment": _format_pct(row.get("LATEST_SEGMENT_SHARE", row.get("LATEST_SHARE"))),
-                "Baseline portfolio share": _format_pct(row.get("BASELINE_PORTFOLIO_SHARE")),
-                "Latest portfolio share": _format_pct(row.get("LATEST_PORTFOLIO_SHARE")),
-                "Baseline weighted GWP": format_currency(row.get("BASELINE_GWP")),
-                "Latest weighted GWP detail": format_currency(row.get("LATEST_GWP")),
-                "GWP change": _format_signed_currency(row.get("GWP_CHANGE")),
-                "Weighted GWP growth %": _format_pct(row.get("GWP_GROWTH_PCT")),
-                "Trend score": _format_score(row.get("TREND_SCORE")),
-                "_category_sort": _combined_detection_sort(category),
-                "_sort_score": _combined_detection_score(row, category),
-                "_latest_gwp": row.get("LATEST_GWP", 0),
-                "_latest_ulr": row.get("TRIGGER_LATEST_ULR", np.nan),
-                "_reserving_segment": row.get(RESERVING_SEGMENT_COLUMN, "Unknown"),
-                "_risk_code": row.get(RISK_CODE_COLUMN, ""),
-            }
-        )
-
-    if not rows:
+    source = trend_df.copy()
+    source["Category"] = source["DETECTION_CATEGORY"].map(_display_category)
+    source = source[source["Category"].isin(visible_categories)].copy()
+    if source.empty:
         return pd.DataFrame()
-    return (
-        pd.DataFrame(rows)
-        .sort_values(
-            ["_category_sort", "_sort_score", "_latest_gwp"],
-            ascending=[True, False, False],
-        )
-        .reset_index(drop=True)
+
+    share_change_values = (
+        source[SEGMENT_SHARE_CHANGE_COLUMN]
+        if SEGMENT_SHARE_CHANGE_COLUMN in source.columns
+        else source["SHARE_CHANGE_PTS"]
     )
+    baseline_share_values = (
+        source["BASELINE_SEGMENT_SHARE"]
+        if "BASELINE_SEGMENT_SHARE" in source.columns
+        else source["BASELINE_SHARE"]
+    )
+    latest_share_values = (
+        source["LATEST_SEGMENT_SHARE"]
+        if "LATEST_SEGMENT_SHARE" in source.columns
+        else source["LATEST_SHARE"]
+    )
+    output = pd.DataFrame(
+        {
+            "Category": source["Category"],
+            "Risk code": source[RISK_CODE_COLUMN],
+            "Reserving segment": source.get(
+                RESERVING_SEGMENT_DISPLAY_COLUMN,
+                pd.Series("N/A", index=source.index),
+            ),
+            "Trigger ULR type": source.get(
+                "TRIGGER_ULR_TYPE",
+                pd.Series("N/A", index=source.index),
+            ),
+            "ULR movement": source["TRIGGER_ULR_CHANGE_PTS"].map(_format_signed_pts),
+            "Share movement inside segment": share_change_values.map(
+                _format_signed_share_pts
+            ),
+            "Latest weighted GWP": source["LATEST_GWP"].map(format_currency),
+            "Current ULR": source["TRIGGER_LATEST_ULR"].map(format_ulr),
+            "Computed reason": source.get(
+                "COMPUTED_REASON",
+                pd.Series(index=source.index, dtype=object),
+            ),
+            "Baseline ULR": source["BASELINE_ULR"].map(format_ulr),
+            "Baseline share inside segment": baseline_share_values.map(_format_pct),
+            "Current share inside segment": latest_share_values.map(_format_pct),
+            "Baseline portfolio share": source.get(
+                "BASELINE_PORTFOLIO_SHARE",
+                pd.Series(index=source.index, dtype=float),
+            ).map(_format_pct),
+            "Latest portfolio share": source.get(
+                "LATEST_PORTFOLIO_SHARE",
+                pd.Series(index=source.index, dtype=float),
+            ).map(_format_pct),
+            "Baseline weighted GWP": source["BASELINE_GWP"].map(format_currency),
+            "Latest weighted GWP detail": source["LATEST_GWP"].map(format_currency),
+            "GWP change": source["GWP_CHANGE"].map(_format_signed_currency),
+            "Weighted GWP growth %": source["GWP_GROWTH_PCT"].map(_format_pct),
+            "Trend score": source["TREND_SCORE"].map(_format_score),
+            "_category_sort": source["Category"].map(_combined_detection_sort),
+            "_sort_score": source["TREND_SCORE"].fillna(0),
+            "_latest_gwp": source["LATEST_GWP"].fillna(0),
+            "_latest_ulr": source["TRIGGER_LATEST_ULR"],
+            "_reserving_segment": source.get(
+                RESERVING_SEGMENT_COLUMN,
+                pd.Series("Unknown", index=source.index),
+            ),
+            "_risk_code": source.get(
+                RISK_CODE_COLUMN,
+                pd.Series("", index=source.index),
+            ),
+        }
+    )
+    output["Computed reason"] = output["Computed reason"].fillna(
+        output["Risk code"].astype(str)
+        + " is "
+        + output["Category"].astype(str)
+        + " based on ULR and share movement direction."
+    )
+    return output.sort_values(
+        ["_category_sort", "_sort_score", "_latest_gwp"],
+        ascending=[True, False, False],
+    ).reset_index(drop=True)
 
 
 def _headline_detection_category(row):
@@ -3132,6 +3236,90 @@ def _select_trigger_ulr(baseline, latest, selected_ulr_columns, detection_method
     }
 
 
+def _select_trigger_ulr_frame(paired, selected_ulr_columns, detection_method):
+    available_cols = [
+        col
+        for col in selected_ulr_columns
+        if f"{col}_BASELINE" in paired.columns and f"{col}_LATEST" in paired.columns
+    ]
+    if not available_cols:
+        return pd.DataFrame(index=paired.index)
+
+    baseline_values = np.column_stack(
+        [
+            pd.to_numeric(paired[f"{col}_BASELINE"], errors="coerce").to_numpy()
+            for col in available_cols
+        ]
+    )
+    latest_values = np.column_stack(
+        [
+            pd.to_numeric(paired[f"{col}_LATEST"], errors="coerce").to_numpy()
+            for col in available_cols
+        ]
+    )
+    valid = ~np.isnan(baseline_values) & ~np.isnan(latest_values)
+    changes = latest_values - baseline_values
+    changes = np.where(valid, changes, np.nan)
+    valid_count = valid.sum(axis=1)
+    has_valid = valid_count > 0
+
+    safe_changes = np.where(np.isnan(changes), -np.inf, changes)
+    worst_positions = np.argmax(safe_changes, axis=1)
+    row_positions = np.arange(len(paired))
+
+    baseline_trigger = baseline_values[row_positions, worst_positions]
+    latest_trigger = latest_values[row_positions, worst_positions]
+    change_trigger = changes[row_positions, worst_positions]
+    trigger_columns = np.array(available_cols, dtype=object)[worst_positions]
+    trigger_labels = np.array(
+        [ULR_LABELS.get(col, col) for col in available_cols],
+        dtype=object,
+    )[worst_positions]
+
+    average_method = detection_method in {
+        "Average selected ULR change",
+        "Average selected ULR deterioration",
+    }
+    average_mask = average_method & (valid_count > 1)
+    if average_mask.any():
+        baseline_trigger = baseline_trigger.astype(float, copy=True)
+        latest_trigger = latest_trigger.astype(float, copy=True)
+        change_trigger = change_trigger.astype(float, copy=True)
+        baseline_trigger[average_mask] = np.nanmean(
+            np.where(valid, baseline_values, np.nan),
+            axis=1,
+        )[average_mask]
+        latest_trigger[average_mask] = np.nanmean(
+            np.where(valid, latest_values, np.nan),
+            axis=1,
+        )[average_mask]
+        change_trigger[average_mask] = (
+            latest_trigger[average_mask] - baseline_trigger[average_mask]
+        )
+        trigger_columns = trigger_columns.astype(object, copy=True)
+        trigger_labels = trigger_labels.astype(object, copy=True)
+        trigger_columns[average_mask] = AVERAGE_ULR_COLUMN
+        trigger_labels[average_mask] = "Average selected ULR"
+
+    baseline_trigger = np.where(has_valid, baseline_trigger, np.nan)
+    latest_trigger = np.where(has_valid, latest_trigger, np.nan)
+    change_trigger = np.where(has_valid, change_trigger, np.nan)
+    trigger_columns = np.where(has_valid, trigger_columns, None)
+    trigger_labels = np.where(has_valid, trigger_labels, None)
+
+    return pd.DataFrame(
+        {
+            "TRIGGER_ULR_COLUMN": trigger_columns,
+            "TRIGGER_ULR_TYPE": trigger_labels,
+            "BASELINE_ULR": baseline_trigger,
+            "TRIGGER_BASELINE_ULR": baseline_trigger,
+            "TRIGGER_LATEST_ULR": latest_trigger,
+            "TRIGGER_ULR_CHANGE_PTS": change_trigger,
+        },
+        index=paired.index,
+    )
+
+
 def _detection_category(row, thresholds):
     ulr_change = row.get("TRIGGER_ULR_CHANGE_PTS")
     share_change = row.get(SEGMENT_SHARE_CHANGE_COLUMN, row.get("SHARE_CHANGE_PTS"))
@@ -3148,11 +3336,48 @@ def _detection_category(row, thresholds):
     return CATEGORY_NEUTRAL
 
 
+def _detection_category_frame(df):
+    ulr_change = pd.to_numeric(df["TRIGGER_ULR_CHANGE_PTS"], errors="coerce")
+    share_change = pd.to_numeric(
+        df.get(SEGMENT_SHARE_CHANGE_COLUMN, df["SHARE_CHANGE_PTS"]),
+        errors="coerce",
+    )
+    return np.select(
+        [
+            ulr_change.gt(0) & share_change.gt(0),
+            ulr_change.lt(0) & share_change.lt(0),
+            ulr_change.gt(0) & share_change.lt(0),
+            ulr_change.lt(0) & share_change.gt(0),
+        ],
+        [
+            CATEGORY_REVIEW,
+            CATEGORY_OPPORTUNITY,
+            CATEGORY_DISCIPLINE,
+            CATEGORY_GROWTH,
+        ],
+        default=CATEGORY_NEUTRAL,
+    )
+
+
 def _trend_score(row):
     ulr_norm = np.clip(abs(row["TRIGGER_ULR_CHANGE_PTS"]) / 0.25, 0, 1)
     share_norm = np.clip(abs(row["SHARE_CHANGE_PTS"]) / 0.02, 0, 1)
     latest_share_norm = np.clip(max(row["LATEST_SHARE"], 0) / 0.05, 0, 1)
     return float((0.45 * ulr_norm + 0.35 * share_norm + 0.20 * latest_share_norm) * 100)
+
+
+def _trend_score_frame(df):
+    ulr_change = pd.to_numeric(df["TRIGGER_ULR_CHANGE_PTS"], errors="coerce").abs()
+    share_change = pd.to_numeric(df["SHARE_CHANGE_PTS"], errors="coerce").abs()
+    latest_share = pd.to_numeric(df["LATEST_SHARE"], errors="coerce").clip(lower=0)
+    ulr_norm = np.clip(ulr_change / 0.25, 0, 1)
+    share_norm = np.clip(share_change / 0.02, 0, 1)
+    latest_share_norm = np.clip(latest_share / 0.05, 0, 1)
+    return (
+        0.45 * ulr_norm.fillna(0)
+        + 0.35 * share_norm.fillna(0)
+        + 0.20 * latest_share_norm.fillna(0)
+    ) * 100
 
 
 def _computed_reason(row, thresholds):
