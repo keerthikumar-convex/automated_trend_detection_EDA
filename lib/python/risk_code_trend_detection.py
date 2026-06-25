@@ -2101,6 +2101,14 @@ def _apply_detection_table_column_filter(display_df, column):
 
     filter_key = _detection_table_filter_key(column)
     values = display_df[column].fillna("N/A").astype(str)
+    if _is_detection_table_numeric_filter_column(column):
+        return _apply_detection_table_numeric_filter(
+            display_df,
+            column,
+            values,
+            filter_key,
+        )
+
     unique_values = sorted(values.unique(), key=lambda value: value.lower())
     if len(unique_values) <= 200:
         values_key = f"{filter_key}_values"
@@ -2129,6 +2137,146 @@ def _apply_detection_table_column_filter(display_df, column):
             values.str.contains(search_text, case=False, na=False, regex=False)
         ].copy()
     return display_df
+
+
+def _is_detection_table_numeric_filter_column(column):
+    return column in _detection_table_numeric_filter_columns()
+
+
+def _detection_table_numeric_filter_columns():
+    return {
+        "Baseline ULR",
+        "Current ULR",
+        "ULR movement",
+        "Baseline share inside segment",
+        "Current share inside segment",
+        "Share movement inside segment",
+        "Baseline portfolio share",
+        "Latest portfolio share",
+        "Baseline weighted GWP",
+        "Latest weighted GWP",
+        "GWP change",
+        "Weighted GWP growth %",
+    }
+
+
+def _apply_detection_table_numeric_filter(display_df, column, values, filter_key):
+    numeric_values = values.map(_numeric_value_from_display_text)
+    numeric_values = pd.to_numeric(numeric_values, errors="coerce")
+    valid_values = numeric_values.dropna()
+    if valid_values.empty:
+        st.info(f"No numeric values are available for {column}.")
+        return display_df
+
+    operator_key = f"{filter_key}_operator"
+    threshold_key = f"{filter_key}_threshold"
+    second_threshold_key = f"{filter_key}_second_threshold"
+
+    col1, col2, col3 = st.columns([1.0, 1.25, 1.25])
+    with col1:
+        operator = st.selectbox(
+            f"{column} filter",
+            options=[">=", "<=", ">", "<", "=", "Between"],
+            key=operator_key,
+            help=_numeric_filter_help_text(column),
+        )
+    with col2:
+        threshold_text = st.text_input(
+            f"{column} threshold",
+            value="",
+            key=threshold_key,
+            help=_numeric_filter_help_text(column),
+        ).strip()
+    second_threshold_text = ""
+    if operator == "Between":
+        with col3:
+            second_threshold_text = st.text_input(
+                f"{column} upper threshold",
+                value="",
+                key=second_threshold_key,
+                help="Rows are kept when the value is between the two thresholds, inclusive.",
+            ).strip()
+
+    if not threshold_text:
+        return display_df
+
+    threshold = _parse_detection_table_numeric_threshold(threshold_text, column)
+    if threshold is None:
+        st.warning(f"Enter a numeric threshold for {column}.")
+        return display_df
+
+    if operator == "Between":
+        if not second_threshold_text:
+            return display_df
+        second_threshold = _parse_detection_table_numeric_threshold(
+            second_threshold_text,
+            column,
+        )
+        if second_threshold is None:
+            st.warning(f"Enter a numeric upper threshold for {column}.")
+            return display_df
+        lower, upper = sorted([threshold, second_threshold])
+        mask = numeric_values.between(lower, upper, inclusive="both")
+    elif operator == ">=":
+        mask = numeric_values >= threshold
+    elif operator == "<=":
+        mask = numeric_values <= threshold
+    elif operator == ">":
+        mask = numeric_values > threshold
+    elif operator == "<":
+        mask = numeric_values < threshold
+    else:
+        mask = pd.Series(
+            np.isclose(numeric_values, threshold, rtol=0, atol=0.000001),
+            index=display_df.index,
+        ) & numeric_values.notna()
+
+    return display_df[mask.fillna(False)].copy()
+
+
+def _parse_detection_table_numeric_threshold(value, column=None):
+    if value is None:
+        return None
+    text_value = str(value).strip()
+    if not text_value:
+        return None
+    numeric_value = _numeric_value_from_display_text(text_value)
+    if (
+        numeric_value is not None
+        and _is_detection_table_currency_filter_column(column)
+        and _is_plain_numeric_threshold(text_value)
+    ):
+        return numeric_value * 1_000_000
+    return numeric_value
+
+
+def _is_detection_table_currency_filter_column(column):
+    return column in {
+        "Baseline weighted GWP",
+        "Latest weighted GWP",
+        "GWP change",
+    }
+
+
+def _is_plain_numeric_threshold(value):
+    text_value = str(value).strip().lower()
+    if not text_value:
+        return False
+    if any(token in text_value for token in ("$", ",", "m", "bn", "%", "pts")):
+        return False
+    try:
+        float(text_value)
+    except ValueError:
+        return False
+    return True
+
+
+def _numeric_filter_help_text(column):
+    if _is_detection_table_currency_filter_column(column):
+        return "For GWP columns, plain numbers are in millions: enter 25 for $25m. Use $14,149 for raw dollar thresholds or 1.5bn for $1.5bn."
+    if "ULR" in column or "share" in column.lower() or "growth" in column.lower():
+        return "Use displayed percentage-point or percent values. Example: enter 15 for 15 pts or 15%."
+    return "Enter a numeric threshold using the same units shown in the table."
 
 
 def _detection_table_filter_key(column):
@@ -2303,9 +2451,10 @@ def _numeric_value_from_display_text(value):
     )
     multiplier = 1.0
     if cleaned.lower().endswith("bn"):
-        multiplier = 1_000.0
+        multiplier = 1_000_000_000.0
         cleaned = cleaned[:-2].strip()
     elif cleaned.lower().endswith("m"):
+        multiplier = 1_000_000.0
         cleaned = cleaned[:-1].strip()
     try:
         return float(cleaned) * multiplier
