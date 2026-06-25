@@ -54,48 +54,264 @@ SEGMENT_SHARE_CHANGE_COLUMN = "SEGMENT_SHARE_CHANGE_PTS"
 PORTFOLIO_SHARE_CHANGE_COLUMN = "PORTFOLIO_SHARE_CHANGE_PTS"
 POCKET_KEY_COLUMNS = [RESERVING_SEGMENT_COLUMN, RISK_CODE_COLUMN]
 
-CATEGORY_REVIEW = "Review"
-CATEGORY_OPPORTUNITY = "Opportunity"
-CATEGORY_DISCIPLINE = "Discipline"
-CATEGORY_GROWTH = "Growth"
-CATEGORY_NEUTRAL = "Neutral"
+CATEGORY_PRIORITY_REVIEW = "Priority review"
+CATEGORY_POSITIVE_DISCIPLINE = "Positive discipline"
+CATEGORY_CONTROLLED_GROWTH = "Controlled growth"
 CATEGORY_ORDER = [
-    CATEGORY_REVIEW,
-    CATEGORY_OPPORTUNITY,
-    CATEGORY_DISCIPLINE,
-    CATEGORY_GROWTH,
+    CATEGORY_PRIORITY_REVIEW,
 ]
 CATEGORY_SORT = {category: index for index, category in enumerate(CATEGORY_ORDER)}
 CATEGORY_COLORS = {
-    CATEGORY_REVIEW: "#e74c3c",
-    CATEGORY_OPPORTUNITY: "#8e44ad",
-    CATEGORY_DISCIPLINE: "#21a67a",
-    CATEGORY_GROWTH: "#2f6fed",
+    CATEGORY_PRIORITY_REVIEW: "#e74c3c",
+    CATEGORY_POSITIVE_DISCIPLINE: "#21a67a",
+    CATEGORY_CONTROLLED_GROWTH: "#2f6fed",
 }
 
-COMBINED_CATEGORY_ORDER = CATEGORY_ORDER
+POSITIVE_CONTROLLED_GROWTH = "Controlled growth"
+POSITIVE_DISCIPLINE = "Positive discipline"
+POSITIVE_STABLE_MATERIAL = "Stable material performer"
+POSITIVE_ORDER = [
+    POSITIVE_CONTROLLED_GROWTH,
+    POSITIVE_DISCIPLINE,
+    POSITIVE_STABLE_MATERIAL,
+]
+POSITIVE_SORT = {category: index for index, category in enumerate(POSITIVE_ORDER)}
+COMBINED_CATEGORY_ORDER = [
+    CATEGORY_PRIORITY_REVIEW,
+    POSITIVE_DISCIPLINE,
+    POSITIVE_CONTROLLED_GROWTH,
+    POSITIVE_STABLE_MATERIAL,
+    "Other",
+]
 COMBINED_CATEGORY_COLORS = {
-    **CATEGORY_COLORS,
-    CATEGORY_NEUTRAL: "#94a3b8",
+    CATEGORY_PRIORITY_REVIEW: "#e74c3c",
+    POSITIVE_DISCIPLINE: "#21a67a",
+    POSITIVE_CONTROLLED_GROWTH: "#2f6fed",
+    POSITIVE_STABLE_MATERIAL: "#7e3f98",
+    "Priority Review": "#e74c3c",
+    "Positive Discipline": "#21a67a",
+    "Controlled Growth": "#2f6fed",
+    "Stable Material Performer": "#7e3f98",
+    "Other": "#94a3b8",
 }
-BUBBLE_CHART_CATEGORIES = CATEGORY_ORDER
+BUBBLE_CHART_CATEGORIES = [
+    "Priority Review",
+    "Positive Discipline",
+    "Controlled Growth",
+    "Stable Material Performer",
+    "Other",
+]
 
-# Legacy aliases are retained only so unused old helper functions do not break if
-# called from an exploratory notebook. The Streamlit page uses CATEGORY_ORDER.
-CATEGORY_PRIORITY_REVIEW = CATEGORY_REVIEW
-CATEGORY_POSITIVE_DISCIPLINE = CATEGORY_DISCIPLINE
-CATEGORY_CONTROLLED_GROWTH = CATEGORY_GROWTH
-POSITIVE_CONTROLLED_GROWTH = CATEGORY_GROWTH
-POSITIVE_DISCIPLINE = CATEGORY_DISCIPLINE
-POSITIVE_STABLE_MATERIAL = CATEGORY_NEUTRAL
-POSITIVE_ORDER = []
-POSITIVE_SORT = {}
-SEVERITY_ORDER = {}
+SEVERITY_ORDER = {"High": 0, "Medium": 1, "Low": 2}
 UNMAPPED_CODES = {"UNMAPPED"}
 INVALID_RISK_CODES = {"", "NAN", "NONE", "NULL", "UNKNOWN", "<NA>"}
 
+SENSITIVITY_PRESETS = {
+    "Sensitive": {
+        "min_ulr_deterioration_pts": 3.0,
+        "min_current_ulr_pct": 50.0,
+        "min_segment_share_increase_pts": 0.05,
+        "min_latest_gwp_m": 10.0,
+        "min_latest_segment_share_pct": 0.10,
+        "min_latest_portfolio_share_pct": 0.01,
+        "controlled_ulr_pct": 65.0,
+        "stable_ulr_band_pts": 4.0,
+        "stable_segment_share_band_pts": 0.15,
+        "severe_current_ulr_threshold": 0.75,
+        "severe_ulr_deterioration_threshold": 0.15,
+        "material_gwp_increase_threshold": 10_000_000.0,
+        "material_gwp_growth_threshold": 0.15,
+        "meaningful_share_reduction_abs_threshold": 0.010,
+    },
+    "Balanced": {
+        "min_ulr_deterioration_pts": 5.0,
+        "min_current_ulr_pct": 50.0,
+        "min_segment_share_increase_pts": 0.10,
+        "min_latest_gwp_m": 25.0,
+        "min_latest_segment_share_pct": 0.25,
+        "min_latest_portfolio_share_pct": 0.02,
+        "controlled_ulr_pct": 60.0,
+        "stable_ulr_band_pts": 3.0,
+        "stable_segment_share_band_pts": 0.10,
+        "severe_current_ulr_threshold": 0.80,
+        "severe_ulr_deterioration_threshold": 0.20,
+        "material_gwp_increase_threshold": 20_000_000.0,
+        "material_gwp_growth_threshold": 0.20,
+        "meaningful_share_reduction_abs_threshold": 0.015,
+    },
+    "Conservative": {
+        "min_ulr_deterioration_pts": 10.0,
+        "min_current_ulr_pct": 60.0,
+        "min_segment_share_increase_pts": 0.25,
+        "min_latest_gwp_m": 50.0,
+        "min_latest_segment_share_pct": 0.50,
+        "min_latest_portfolio_share_pct": 0.05,
+        "controlled_ulr_pct": 55.0,
+        "stable_ulr_band_pts": 2.0,
+        "stable_segment_share_band_pts": 0.05,
+        "severe_current_ulr_threshold": 0.85,
+        "severe_ulr_deterioration_threshold": 0.25,
+        "material_gwp_increase_threshold": 50_000_000.0,
+        "material_gwp_growth_threshold": 0.25,
+        "meaningful_share_reduction_abs_threshold": 0.020,
+    },
+}
+
+CUSTOM_RULE_STATE_KEY = "risk_code_trend_applied_custom_rules"
+CUSTOM_RULE_VERSION_KEY = "risk_code_trend_custom_rule_version"
+CUSTOM_RULE_WIDGET_PREFIX = "risk_code_trend_custom_rule"
+CUSTOM_RULE_RESET_TO_BALANCED_KEY = "risk_code_trend_reset_custom_to_balanced"
+ACTIVE_RULE_STATE_KEY = "risk_code_trend_active_rule_values"
+ACTIVE_SENSITIVITY_STATE_KEY = "risk_code_trend_active_sensitivity"
 TREND_RESULT_SIGNATURE_KEY = "risk_code_trend_result_signature"
 TREND_RESULT_DF_KEY = "risk_code_trend_result_df"
+
+CUSTOM_RULE_INPUT_LIMITS = {
+    "min_ulr_deterioration_pts": (0.0, 200.0),
+    "min_current_ulr_pct": (0.0, 300.0),
+    "min_segment_share_increase_pts": (0.0, 100.0),
+    "min_latest_gwp_m": (0.0, 10000.0),
+    "min_latest_segment_share_pct": (0.0, 100.0),
+    "min_latest_portfolio_share_pct": (0.0, 100.0),
+    "controlled_ulr_pct": (0.0, 300.0),
+    "stable_ulr_band_pts": (0.0, 200.0),
+    "stable_segment_share_band_pts": (0.0, 100.0),
+    "severe_current_ulr_threshold": (0.0, 300.0),
+    "severe_ulr_deterioration_threshold": (0.0, 200.0),
+    "material_gwp_increase_threshold": (0.0, 10000.0),
+    "material_gwp_growth_threshold": (0.0, 1000.0),
+    "meaningful_share_reduction_abs_threshold": (0.0, 100.0),
+}
+
+CUSTOM_RULE_INPUT_FORMATS = {
+    "severe_current_ulr_threshold": {"display_scale": 100.0, "storage_scale": 0.01},
+    "severe_ulr_deterioration_threshold": {"display_scale": 100.0, "storage_scale": 0.01},
+    "material_gwp_increase_threshold": {"display_scale": 1 / 1_000_000.0, "storage_scale": 1_000_000.0},
+    "material_gwp_growth_threshold": {"display_scale": 100.0, "storage_scale": 0.01},
+    "meaningful_share_reduction_abs_threshold": {"display_scale": 100.0, "storage_scale": 0.01},
+}
+
+DETECTION_CARD_RULE_GROUPS = {
+    "Priority Review": (
+        (
+            "Standard trigger",
+            (
+                ("ULR increase", "ulr_increase"),
+                ("Current ULR", "current_ulr_min"),
+                ("Share increase inside segment", "segment_share_increase"),
+                ("Current GWP", "current_gwp"),
+                ("Current share inside segment", "current_segment_share"),
+                ("Current share of total portfolio", "current_portfolio_share"),
+            ),
+        ),
+        (
+            "Severe override",
+            (
+                ("Current ULR", "severe_current_ulr"),
+                ("ULR increase", "severe_ulr_increase"),
+                ("Current GWP", "current_gwp"),
+                ("GWP increase", "material_gwp_increase"),
+                ("GWP growth", "material_gwp_growth"),
+                ("Share reduction is not meaningful", "share_reduction_not_meaningful"),
+            ),
+        ),
+        (
+            "Configuration",
+            (
+                ("Method", "method"),
+                ("Preset", "preset"),
+            ),
+        ),
+    ),
+    "Positive Discipline": (
+        (
+            "Performance checks",
+            (
+                ("ULR increase", "ulr_increase"),
+                ("Current ULR", "current_ulr_min"),
+            ),
+        ),
+        (
+            "Exposure checks",
+            (
+                ("Meaningful share reduction", "meaningful_share_reduction_definition"),
+                ("Severe override", "severe_override_false"),
+            ),
+        ),
+        (
+            "Size / materiality checks",
+            (
+                ("Current GWP", "current_gwp"),
+                ("Current share inside segment", "current_segment_share"),
+            ),
+        ),
+        (
+            "Configuration",
+            (
+                ("Method", "method"),
+                ("Preset", "preset"),
+            ),
+        ),
+    ),
+    "Controlled Growth": (
+        (
+            "Performance checks",
+            (
+                ("Current ULR", "current_ulr_controlled"),
+                ("ULR increase", "ulr_below_deterioration_threshold"),
+            ),
+        ),
+        (
+            "Exposure checks",
+            (
+                ("Share increase inside segment", "segment_share_increase"),
+            ),
+        ),
+        (
+            "Size / materiality checks",
+            (
+                ("Current GWP", "current_gwp"),
+                ("Current share inside segment", "current_segment_share"),
+            ),
+        ),
+        (
+            "Configuration",
+            (
+                ("Method", "method"),
+                ("Preset", "preset"),
+            ),
+        ),
+    ),
+    "Stable Material Performer": (
+        (
+            "Performance checks",
+            (
+                ("Current ULR", "current_ulr_controlled"),
+                ("ULR movement band", "ulr_movement_band"),
+            ),
+        ),
+        (
+            "Exposure checks",
+            (
+                ("Share movement inside segment", "segment_share_band"),
+            ),
+        ),
+        (
+            "Size / materiality checks",
+            (
+                ("Current GWP", "current_gwp"),
+                ("Current share inside segment", "current_segment_share"),
+            ),
+        ),
+        (
+            "Configuration",
+            (
+                ("Method", "method"),
+                ("Preset", "preset"),
+            ),
+        ),
+    ),
+}
 
 
 def render_risk_code_trend_detection_page():
@@ -104,12 +320,12 @@ def render_risk_code_trend_detection_page():
 
     st.title("Risk Code Trend Detection")
     st.caption(
-        "Compares ULR movement with risk-code share movement inside each reserving segment."
+        "Automatically flags reserving-segment/risk-code pockets where ULR is worsening while segment share is increasing."
     )
 
     st.sidebar.header("Risk Code Trend Filters")
     include_unmapped = st.sidebar.checkbox(
-        "Include unmapped risk codes",
+        "Include UNMAPPED risk code context",
         value=False,
         key="risk_code_trend_include_unmapped",
         help="Default is mapped risk codes only. Include UNMAPPED only for reconciliation and data-quality context.",
@@ -175,7 +391,7 @@ def render_risk_code_trend_detection_page():
         ULR_LABELS[col] for col in ULR_COLUMNS if col in scope_period_df.columns
     ]
     selected_ulr_types = st.sidebar.multiselect(
-        "ULR views",
+        "ULR type selector",
         options=available_ulr_labels,
         default=available_ulr_labels,
         key="risk_code_trend_ulr_types",
@@ -187,24 +403,27 @@ def render_risk_code_trend_detection_page():
 
     method_options = [
         "Worst selected ULR deterioration",
-        "Average selected ULR change",
+        "Average selected ULR deterioration",
     ]
-    method_key = "risk_code_trend_detection_method"
-    if st.session_state.get(method_key) not in (None, *method_options):
-        st.session_state[method_key] = method_options[0]
+    if len(selected_ulr_columns) == 1:
+        method_options.append("Specific selected ULR only")
     detection_method = st.sidebar.selectbox(
-        "ULR movement method",
+        "ULR detection method",
         options=method_options,
         index=0,
-        key=method_key,
+        key="risk_code_trend_detection_method",
     )
 
-    display_filters = _render_display_filter_controls()
-    display_filters["detection_method"] = detection_method
-    display_filters["selected_ulr_labels"] = [
+    thresholds = _render_threshold_controls()
+    thresholds["detection_method"] = detection_method
+    thresholds["selected_ulr_labels"] = [
         ULR_LABELS.get(col, col) for col in selected_ulr_columns
     ]
+    category_filter = [CATEGORY_PRIORITY_REVIEW]
 
+    active_risk_codes = (
+        selected_risk_codes if selected_risk_codes else risk_code_options
+    )
     filtered_scope_df = scope_period_df.copy()
     if selected_risk_codes:
         filtered_scope_df = filtered_scope_df[
@@ -218,7 +437,7 @@ def render_risk_code_trend_detection_page():
         selected_risk_codes=selected_risk_codes,
         selected_ulr_columns=selected_ulr_columns,
         detection_method=detection_method,
-        thresholds=display_filters,
+        thresholds=thresholds,
     )
     trend_df = _trend_result_from_session_cache(
         trend_signature,
@@ -227,47 +446,63 @@ def render_risk_code_trend_detection_page():
         lookback_start_period,
         selected_ulr_columns,
         detection_method,
-        display_filters,
+        thresholds,
     )
     if trend_df.empty:
         st.warning("No risk-code rows have enough baseline and latest data for the selected period range.")
         return
 
+    categorized_df = _categorized_trends(trend_df)
+    positive_df = _positive_trends(trend_df, thresholds)
+    displayed_df = _sort_trend_rows(
+        categorized_df[categorized_df["DETECTION_CATEGORY"].isin(category_filter)].copy()
+    )
+    positive_filter = thresholds["positive_category_filter"]
+    displayed_positive_df = _sort_positive_rows(
+        positive_df[positive_df["POSITIVE_CATEGORY"].isin(positive_filter)].copy()
+    )
+    combined_map_df = _combined_map_rows(
+        trend_df,
+        category_filter=category_filter,
+        positive_filter=positive_filter,
+        include_positive_performers=thresholds["include_positive_performers"],
+    )
+    top_n_alerts = int(thresholds["top_n_alerts"])
+    displayed_top_df = displayed_df.head(top_n_alerts)
+    displayed_positive_top_df = displayed_positive_df.head(top_n_alerts)
+
     selected_period_label = period_labels.get(selected_period, selected_period)
     start_period_label = period_labels.get(lookback_start_period, lookback_start_period)
     scope_label = selected_reserving_segment or ALL_RESERVING_SEGMENTS
-    latest_scope = _period_or_latest_before(scope_period_df, selected_period)
-    display_filters["selected_scope_current_gwp"] = (
-        latest_scope[PREMIUM_COLUMN].sum() if not latest_scope.empty else 0.0
-    )
-    display_trend_df = _apply_display_filters(trend_df, display_filters)
-    categorized_df = _categorized_trends(display_trend_df)
 
     _render_header_kpis(
         scope_period_df,
         portfolio_period_df,
-        display_trend_df,
+        trend_df,
         categorized_df,
         selected_period,
-        display_filters,
+        thresholds,
     )
 
     st.subheader("2. Risk Code Detection Summary")
     detection_results_df = _combined_detection_results(
-        display_trend_df,
-        display_filters,
+        trend_df,
+        thresholds,
+        category_filter=category_filter,
+        positive_filter=positive_filter,
+        include_other=True,
     )
     _render_detection_summary(
         detection_results_df,
-        display_filters,
+        thresholds,
         start_period_label,
         selected_period_label,
     )
 
-    st.subheader("3. Risk Code Movement Map")
+    st.subheader("3. Risk Code Trend Opportunity & Alert Map")
     st.caption(
-        "Each bubble is one reserving-segment/risk-code pocket. X-axis shows ULR change, "
-        "Y-axis shows share change inside the reserving segment, and bubble size shows current GWP."
+        "Each bubble is one reserving-segment/risk-code pocket. X-axis shows ULR deterioration. "
+        "Y-axis shows change in risk-code share inside the reserving segment. Bubble size shows current GWP."
     )
     map_frames = _build_portfolio_map_animation_frames(
         filtered_scope_df,
@@ -275,21 +510,23 @@ def render_risk_code_trend_detection_page():
         selected_period,
         selected_ulr_columns,
         detection_method,
-        display_filters,
+        thresholds,
+        category_filter=category_filter,
+        positive_filter=positive_filter,
     )
     if len(map_frames) < 2:
         st.info("Select at least two accounting periods for trend detection and portfolio-map animation.")
     else:
         map_fig = plot_animated_contradiction_map(
             map_frames,
-            display_filters,
+            thresholds,
             scope_label=scope_label,
             fallback_period_range_label=f"{start_period_label} to {selected_period_label}",
         )
         if map_fig is not None:
             st.plotly_chart(map_fig, use_container_width=True)
         else:
-            st.info("No movement-bucket rows match the current display filters.")
+            st.info("No categorized risk-code trends match the current category filter.")
 
     st.subheader("4. Why this risk-code pocket was flagged")
     st.caption(
@@ -302,15 +539,15 @@ def render_risk_code_trend_detection_page():
         selected_ulr_columns,
         selected_period,
         lookback_start_period,
-        display_filters,
+        thresholds,
     )
 
     st.subheader("5. Risk Code ULR Diagnostic Bubble Chart")
     st.caption(
-        "This supporting chart shows selected movement-alignment buckets by weighted ULR and weighted GWP over time."
+        "This chart shows the selected classified segment/risk-code pockets by weighted ULR and weighted GWP over time. Use the category selector to focus on Priority Review, Positive Discipline, Controlled Growth, Stable Material Performer, or Other."
     )
     bubble_chart_category = st.selectbox(
-        "Bubble chart bucket",
+        "Bubble chart category",
         options=BUBBLE_CHART_CATEGORIES,
         index=0,
         key="risk_code_trend_bubble_chart_category",
@@ -320,7 +557,7 @@ def render_risk_code_trend_detection_page():
     else:
         bubble_fig = plot_risk_code_ulr_diagnostic_bubble(
             filtered_scope_df,
-            display_trend_df,
+            trend_df,
             selected_period,
             lookback_start_period,
             selected_ulr_columns,
@@ -397,9 +634,21 @@ def _trend_result_signature(
     thresholds,
 ):
     threshold_keys = (
-        "min_current_gwp",
-        "min_abs_ulr_change",
-        "min_abs_share_change",
+        "min_ulr_deterioration_pts",
+        "min_current_ulr_pct",
+        "min_segment_share_increase_pts",
+        "min_latest_gwp_m",
+        "min_latest_segment_share_pct",
+        "min_latest_portfolio_share_pct",
+        "controlled_ulr_pct",
+        "stable_ulr_band_pts",
+        "stable_segment_share_band_pts",
+        "severe_current_ulr_threshold",
+        "severe_ulr_deterioration_threshold",
+        "material_gwp_increase_threshold",
+        "material_gwp_growth_threshold",
+        "meaningful_share_reduction_abs_threshold",
+        "sensitivity_preset",
     )
     threshold_signature = tuple(
         (key, _signature_value(thresholds.get(key))) for key in threshold_keys
@@ -575,9 +824,17 @@ def build_risk_code_trend_detection(
                 and pd.notna(latest[col])
                 else np.nan
             )
+        row["SHARE_REDUCTION_ABS"] = _share_reduction_abs(row)
+        row["MEANINGFUL_SHARE_REDUCTION"] = _meaningful_share_reduction(row, thresholds)
+        row["SEVERE_PRIORITY_OVERRIDE"] = _severe_priority_override(row, thresholds)
+        row["PRIORITY_TRIGGER_TYPE"] = _priority_trigger_type(row, thresholds)
         row["DETECTION_CATEGORY"] = _detection_category(row, thresholds)
+        row["SEVERITY"] = _severity(row)
         row["TREND_SCORE"] = _trend_score(row)
         row["COMPUTED_REASON"] = _computed_reason(row, thresholds)
+        row["POSITIVE_CATEGORY"] = _positive_category(row, thresholds)
+        row["POSITIVE_SCORE"] = _positive_score(row, thresholds)
+        row["POSITIVE_REASON"] = _positive_reason(row, thresholds)
         row["COMBINED_CATEGORY"] = _combined_category(row)
         rows.append(row)
 
@@ -593,6 +850,7 @@ PORTFOLIO_MAP_HOVER_COLUMNS = [
     RESERVING_SEGMENT_COLUMN,
     RISK_CODE_COLUMN,
     "COMBINED_CATEGORY",
+    "SEVERITY",
     "TRIGGER_ULR_TYPE",
     "BASELINE_ULR_LABEL",
     "LATEST_ULR_LABEL",
@@ -600,13 +858,14 @@ PORTFOLIO_MAP_HOVER_COLUMNS = [
     "BASELINE_SHARE_LABEL",
     "LATEST_SHARE_LABEL",
     "SHARE_CHANGE_LABEL",
-    "BASELINE_PORTFOLIO_SHARE_LABEL",
     "LATEST_PORTFOLIO_SHARE_LABEL",
     "BASELINE_GWP_LABEL",
     "LATEST_GWP_LABEL",
     "GWP_CHANGE_LABEL",
     "LATEST_PERIOD_LABEL",
     "PERIOD_RANGE_LABEL",
+    "PRIORITY_TRIGGER_TYPE_LABEL",
+    "MEANINGFUL_SHARE_REDUCTION_LABEL",
     "GWP_GROWTH_LABEL",
 ]
 
@@ -628,15 +887,18 @@ def plot_contradiction_map(trend_df, thresholds, scope_label, period_range_label
                 category,
                 bubble_sizeref,
                 scope_label=scope_label,
-                visible=True,
+                visible=True if category == CATEGORY_PRIORITY_REVIEW else "legendonly",
             )
         )
 
+    x_threshold = thresholds["min_ulr_deterioration_pts"]
+    y_threshold = thresholds["min_segment_share_increase_pts"]
     x_range = _chart_range(
         display_df["ULR_CHANGE_DISPLAY"],
-        threshold=0,
+        threshold=x_threshold,
+        cap=thresholds["chart_ulr_change_cap_pts"] if thresholds["apply_chart_cap"] else None,
     )
-    y_range = _chart_range(display_df["SHARE_CHANGE_DISPLAY"], threshold=0)
+    y_range = _chart_range(display_df["SHARE_CHANGE_DISPLAY"], threshold=y_threshold)
 
     _apply_portfolio_map_layout(
         fig,
@@ -682,11 +944,14 @@ def plot_animated_contradiction_map(
         return None
 
     all_display_df = pd.concat(all_display_frames, ignore_index=True)
+    x_threshold = thresholds["min_ulr_deterioration_pts"]
+    y_threshold = thresholds["min_segment_share_increase_pts"]
     x_range = _chart_range(
         all_display_df["ULR_CHANGE_DISPLAY"],
-        threshold=0,
+        threshold=x_threshold,
+        cap=thresholds["chart_ulr_change_cap_pts"] if thresholds["apply_chart_cap"] else None,
     )
-    y_range = _chart_range(all_display_df["SHARE_CHANGE_DISPLAY"], threshold=0)
+    y_range = _chart_range(all_display_df["SHARE_CHANGE_DISPLAY"], threshold=y_threshold)
 
     initial_index = len(prepared_frames) - 1
     initial_frame = prepared_frames[initial_index]
@@ -699,7 +964,7 @@ def plot_animated_contradiction_map(
                 category,
                 initial_frame["bubble_sizeref"],
                 scope_label=scope_label,
-                visible=True,
+                visible=True if category == CATEGORY_PRIORITY_REVIEW else "legendonly",
             )
         )
 
@@ -761,6 +1026,8 @@ def _build_portfolio_map_animation_frames(
     selected_ulr_columns,
     detection_method,
     thresholds,
+    category_filter,
+    positive_filter,
 ):
     periods = _portfolio_map_animation_periods(
         filtered_scope_df,
@@ -780,7 +1047,9 @@ def _build_portfolio_map_animation_frames(
         )
         frame_map_df = _combined_map_rows(
             frame_trend_df,
-            filters=thresholds,
+            category_filter=category_filter,
+            positive_filter=positive_filter,
+            include_positive_performers=thresholds.get("include_positive_performers", True),
         )
         start_label = periods[0][PERIOD_LABEL_COLUMN]
         frame_label = period_row[PERIOD_LABEL_COLUMN]
@@ -907,19 +1176,20 @@ def _portfolio_map_trace(
             "Reserving segment: %{customdata[1]}<br>"
             "Risk code: %{customdata[2]}<br>"
             "Current accounting period: %{customdata[16]}<br>"
-            "Trigger ULR: %{customdata[4]}<br>"
-            "Baseline ULR: %{customdata[5]}<br>"
-            "Current ULR: %{customdata[6]}<br>"
-            "ULR change: %{customdata[7]}<br>"
-            "Baseline share inside segment: %{customdata[8]}<br>"
-            "Current share inside segment: %{customdata[9]}<br>"
-            "Share change inside segment: %{customdata[10]}<br>"
-            "Baseline share of total portfolio: %{customdata[11]}<br>"
+            "Trigger ULR: %{customdata[5]}<br>"
+            "Baseline ULR: %{customdata[6]}<br>"
+            "Current ULR: %{customdata[7]}<br>"
+            "ULR change: %{customdata[8]}<br>"
+            "Baseline share inside segment: %{customdata[9]}<br>"
+            "Current share inside segment: %{customdata[10]}<br>"
+            "Share change inside segment: %{customdata[11]}<br>"
             "Current share of total portfolio: %{customdata[12]}<br>"
             "Baseline weighted GWP: %{customdata[13]}<br>"
             "Current weighted GWP: %{customdata[14]}<br>"
             "GWP change: %{customdata[15]}<br>"
-            "Weighted GWP growth: %{customdata[18]}<br>"
+            "Priority trigger type: %{customdata[18]}<br>"
+            "Meaningful share reduction: %{customdata[19]}<br>"
+            "Weighted GWP growth: %{customdata[20]}<br>"
             f"Scope: {html.escape(str(scope_label))}<br>"
             "Period range: %{customdata[17]}"
             "<extra></extra>"
@@ -939,27 +1209,29 @@ def _apply_portfolio_map_layout(
     slider_steps=None,
     active_period_index=0,
 ):
+    x_threshold = thresholds["min_ulr_deterioration_pts"]
+    y_threshold = thresholds["min_segment_share_increase_pts"]
     fig.add_vline(
-        x=0,
+        x=x_threshold,
         line_dash="dash",
         line_color="#334155",
         line_width=2,
-        annotation_text="No ULR change",
+        annotation_text=f"ULR alert threshold: +{x_threshold:.1f} pts",
         annotation_position="top",
         annotation_font_size=12,
         annotation_font_color="#111827",
         annotation_bgcolor="rgba(255,255,255,0.80)",
     )
     fig.add_hline(
-        y=0,
+        y=y_threshold,
         line_dash="dash",
         line_color="#334155",
         line_width=2,
     )
     fig.add_annotation(
         x=x_range[1],
-        y=0,
-        text="No share change",
+        y=y_threshold,
+        text=f"Share increase threshold: +{y_threshold:.2f} pts",
         showarrow=False,
         xanchor="right",
         yanchor="bottom",
@@ -987,7 +1259,7 @@ def _apply_portfolio_map_layout(
         plot_bgcolor="#fbfcfe",
         font=dict(color="#111827"),
         legend=dict(
-            title=dict(text="Movement bucket", font=dict(color="#111827", size=12)),
+            title=dict(text="Detection category", font=dict(color="#111827", size=12)),
             orientation="h",
             yanchor="bottom",
             y=1.02,
@@ -1174,6 +1446,7 @@ def plot_risk_code_ulr_diagnostic_bubble(
         RESERVING_SEGMENT_COLUMN,
         RISK_CODE_COLUMN,
         "DETECTION_CATEGORY",
+        "POSITIVE_CATEGORY",
         "COMBINED_CATEGORY",
         "TRIGGER_ULR_TYPE",
         "TRIGGER_ULR_CHANGE_PTS",
@@ -1185,6 +1458,8 @@ def plot_risk_code_ulr_diagnostic_bubble(
         "LATEST_SHARE",
         SEGMENT_SHARE_CHANGE_COLUMN,
         "SHARE_CHANGE_PTS",
+        "PRIORITY_TRIGGER_TYPE",
+        "MEANINGFUL_SHARE_REDUCTION",
         "GWP_GROWTH_PCT",
     ]
     for col in metadata_cols:
@@ -1211,6 +1486,12 @@ def plot_risk_code_ulr_diagnostic_bubble(
     metadata_df["SHARE_CHANGE_LABEL"] = metadata_df.get(
         SEGMENT_SHARE_CHANGE_COLUMN, metadata_df["SHARE_CHANGE_PTS"]
     ).map(_format_signed_pts)
+    metadata_df["PRIORITY_TRIGGER_TYPE_LABEL"] = metadata_df[
+        "PRIORITY_TRIGGER_TYPE"
+    ].fillna("")
+    metadata_df["MEANINGFUL_SHARE_REDUCTION_LABEL"] = metadata_df[
+        "MEANINGFUL_SHARE_REDUCTION"
+    ].map(_format_bool_flag)
     metadata_df["GWP_GROWTH_LABEL"] = metadata_df["GWP_GROWTH_PCT"].map(_format_pct)
 
     chart_df = scope_period_df[
@@ -1248,6 +1529,8 @@ def plot_risk_code_ulr_diagnostic_bubble(
         "BASELINE_SHARE_LABEL",
         "LATEST_SHARE_LABEL",
         "SHARE_CHANGE_LABEL",
+        "PRIORITY_TRIGGER_TYPE_LABEL",
+        "MEANINGFUL_SHARE_REDUCTION_LABEL",
         "GWP_GROWTH_LABEL",
     ]
     long_df = chart_df.melt(
@@ -1305,6 +1588,8 @@ def plot_risk_code_ulr_diagnostic_bubble(
         "BASELINE_SHARE_LABEL",
         "LATEST_SHARE_LABEL",
         "SHARE_CHANGE_LABEL",
+        "PRIORITY_TRIGGER_TYPE_LABEL",
+        "MEANINGFUL_SHARE_REDUCTION_LABEL",
         "GWP_GROWTH_LABEL",
     ]
 
@@ -1352,7 +1637,9 @@ def plot_risk_code_ulr_diagnostic_bubble(
                 "Baseline share inside segment: %{customdata[12]}<br>"
                 "Current share inside segment: %{customdata[13]}<br>"
                 "Share movement inside segment: %{customdata[14]}<br>"
-                "Weighted GWP growth: %{customdata[15]}"
+                "Priority trigger type: %{customdata[15]}<br>"
+                "Meaningful share reduction: %{customdata[16]}<br>"
+                "Weighted GWP growth: %{customdata[17]}"
                 "<extra></extra>"
             ),
             showlegend=False,
@@ -1634,6 +1921,8 @@ def plot_selected_risk_code_evidence(
         )
     )
     y_max = df["TRIGGER_ULR_DISPLAY"].max()
+    if thresholds["apply_chart_cap"]:
+        y_max = min(max(y_max, thresholds["min_current_ulr_pct"]), thresholds["chart_ulr_level_cap_pct"])
     title_segment = _truncate_label(selected_reserving_segment, 42)
     fig.update_layout(
         template="plotly_white",
@@ -1662,7 +1951,7 @@ def plot_selected_risk_code_evidence(
                 text=f"{trigger_ulr_type} (%)",
                 font=dict(color="#111827"),
             ),
-            range=[0, max(y_max * 1.15, 10)],
+            range=[0, max(y_max * 1.15, thresholds["min_current_ulr_pct"] + 5, 10)],
             gridcolor="#E5E7EB",
             tickfont=dict(color="#374151"),
             zerolinecolor="#CBD5E1",
@@ -1688,12 +1977,326 @@ def plot_selected_risk_code_evidence(
     return fig
 
 
+def plot_risk_code_weighted_gwp_context(
+    scope_period_df,
+    trend_df,
+    selected_period,
+    lookback_start_period,
+    selected_ulr_columns,
+    top_n=15,
+):
+    if scope_period_df.empty:
+        return None
+
+    periods = _portfolio_map_animation_periods(
+        scope_period_df,
+        lookback_start_period,
+        selected_period,
+    )
+    if not periods:
+        return None
+
+    latest_df = _period_or_latest_before(scope_period_df, selected_period)
+    if latest_df.empty:
+        return None
+
+    top_latest_df = (
+        latest_df.sort_values(PREMIUM_COLUMN, ascending=False)
+        .head(top_n)
+        .copy()
+        .reset_index(drop=True)
+    )
+    if top_latest_df.empty:
+        return None
+
+    top_latest_df["LATEST_RANK"] = top_latest_df.index + 1
+    top_latest_df["POCKET_KEY"] = list(
+        zip(top_latest_df[RESERVING_SEGMENT_COLUMN], top_latest_df[RISK_CODE_COLUMN])
+    )
+    top_key_order = top_latest_df["POCKET_KEY"].tolist()
+    top_keys = set(top_key_order)
+    y_order = [_format_risk_code_first_pocket_key(key) for key in top_key_order]
+    y_axis_tick_text = [
+        _format_risk_code_first_pocket_key((_truncate_label(segment, 42), risk_code))
+        for segment, risk_code in top_key_order
+    ]
+
+    movement_cols = [
+        RESERVING_SEGMENT_COLUMN,
+        RISK_CODE_COLUMN,
+        "TRIGGER_ULR_TYPE",
+        "TRIGGER_ULR_CHANGE_PTS",
+        "DETECTION_CATEGORY",
+        "POSITIVE_CATEGORY",
+        "POSITIVE_SCORE",
+        "COMBINED_CATEGORY",
+        "SEVERITY",
+    ]
+    movement = trend_df[[col for col in movement_cols if col in trend_df.columns]].copy()
+    if not movement.empty:
+        movement["LATEST_CATEGORY"] = movement.apply(_headline_detection_category, axis=1)
+    else:
+        movement = pd.DataFrame(columns=POCKET_KEY_COLUMNS + ["LATEST_CATEGORY"])
+
+    metadata = top_latest_df[
+        POCKET_KEY_COLUMNS + ["LATEST_RANK", PREMIUM_COLUMN]
+    ].rename(columns={PREMIUM_COLUMN: "LATEST_WEIGHTED_GWP"})
+    metadata = metadata.merge(movement, on=POCKET_KEY_COLUMNS, how="left")
+    metadata["LATEST_CATEGORY"] = metadata["LATEST_CATEGORY"].fillna("Other")
+    metadata["TRIGGER_ULR_TYPE"] = metadata.get("TRIGGER_ULR_TYPE", "N/A")
+    metadata["ULR_MOVEMENT_LABEL"] = metadata.get(
+        "TRIGGER_ULR_CHANGE_PTS", pd.Series(index=metadata.index, dtype=float)
+    ).map(_format_signed_pts)
+    metadata["DETECTION_CATEGORY"] = metadata.get("DETECTION_CATEGORY", "Below threshold")
+    metadata["POSITIVE_CATEGORY"] = metadata.get("POSITIVE_CATEGORY", "None")
+    metadata["COMBINED_CATEGORY"] = metadata.get("COMBINED_CATEGORY", "Other")
+    metadata["SEVERITY"] = metadata.get("SEVERITY", "N/A")
+    metadata["POSITIVE_SCORE_LABEL"] = metadata.get(
+        "POSITIVE_SCORE", pd.Series(index=metadata.index, dtype=float)
+    ).map(lambda value: "N/A" if pd.isna(value) else f"{value:.1f}")
+    metadata["LATEST_WEIGHTED_GWP_LABEL"] = metadata["LATEST_WEIGHTED_GWP"].map(
+        format_currency
+    )
+
+    period_values = [row[PERIOD_STR_COLUMN] for row in periods]
+    initial_period = (
+        selected_period if selected_period in period_values else period_values[-1]
+    )
+    active_period_index = period_values.index(initial_period)
+
+    chart_df = scope_period_df[
+        scope_period_df[PERIOD_STR_COLUMN].isin(period_values)
+    ].copy()
+    chart_df["POCKET_KEY"] = list(
+        zip(chart_df[RESERVING_SEGMENT_COLUMN], chart_df[RISK_CODE_COLUMN])
+    )
+    chart_df = chart_df[chart_df["POCKET_KEY"].isin(top_keys)].copy()
+    if chart_df.empty:
+        return None
+
+    chart_df = chart_df.merge(metadata, on=POCKET_KEY_COLUMNS, how="inner")
+    chart_df["RISK_CODE_FIRST_POCKET"] = chart_df["POCKET_KEY"].map(
+        _format_risk_code_first_pocket_key
+    )
+    chart_df["SEGMENT_SHARE_LABEL"] = chart_df[SEGMENT_RISK_CODE_SHARE_COLUMN].map(
+        _format_pct
+    )
+    chart_df["WEIGHTED_GWP_LABEL"] = chart_df[PREMIUM_COLUMN].map(format_currency)
+    chart_df["SELECTED_ULR_LABELS"] = chart_df.apply(
+        lambda row: _selected_ulr_text(row, selected_ulr_columns), axis=1
+    )
+    chart_df["BAR_COLOR"] = chart_df["LATEST_CATEGORY"].map(
+        lambda category: COMBINED_CATEGORY_COLORS.get(category, "#64748b")
+    )
+    chart_df["LATEST_CATEGORY"] = chart_df["LATEST_CATEGORY"].fillna("Other")
+
+    x_max = float(pd.to_numeric(chart_df[PREMIUM_COLUMN], errors="coerce").max())
+    if not np.isfinite(x_max) or x_max <= 0:
+        x_max = 1.0
+    x_range = [0, x_max * 1.12]
+
+    hover_cols = [
+        "LATEST_RANK",
+        RESERVING_SEGMENT_COLUMN,
+        RISK_CODE_COLUMN,
+        "WEIGHTED_GWP_LABEL",
+        "LATEST_WEIGHTED_GWP_LABEL",
+        "SEGMENT_SHARE_LABEL",
+        "SELECTED_ULR_LABELS",
+        "TRIGGER_ULR_TYPE",
+        "ULR_MOVEMENT_LABEL",
+        "LATEST_CATEGORY",
+        "POSITIVE_SCORE_LABEL",
+        "SEVERITY",
+        PERIOD_LABEL_COLUMN,
+    ]
+
+    def _ranking_frame_df(frame_period):
+        frame_df = chart_df[chart_df[PERIOD_STR_COLUMN].eq(frame_period)].copy()
+        frame_keys = set(
+            zip(frame_df[RESERVING_SEGMENT_COLUMN], frame_df[RISK_CODE_COLUMN])
+        )
+        missing_df = metadata[
+            ~metadata[POCKET_KEY_COLUMNS]
+            .apply(tuple, axis=1)
+            .isin(frame_keys)
+        ].copy()
+        if not missing_df.empty:
+            missing_df[PERIOD_STR_COLUMN] = frame_period
+            missing_df[PERIOD_LABEL_COLUMN] = frame_period
+            missing_df[PREMIUM_COLUMN] = 0
+            missing_df["WEIGHTED_GWP_LABEL"] = format_currency(0)
+            missing_df["SEGMENT_SHARE_LABEL"] = "N/A"
+            missing_df["SELECTED_ULR_LABELS"] = "N/A"
+            missing_df["RISK_CODE_FIRST_POCKET"] = list(
+                zip(missing_df[RESERVING_SEGMENT_COLUMN], missing_df[RISK_CODE_COLUMN])
+            )
+            missing_df["RISK_CODE_FIRST_POCKET"] = missing_df[
+                "RISK_CODE_FIRST_POCKET"
+            ].map(_format_risk_code_first_pocket_key)
+            missing_df["BAR_COLOR"] = missing_df["LATEST_CATEGORY"].map(
+                lambda category: COMBINED_CATEGORY_COLORS.get(category, "#64748b")
+            )
+            frame_df = pd.concat([frame_df, missing_df], ignore_index=True)
+        return frame_df.sort_values("LATEST_RANK", ascending=True)
+
+    def _bar_trace(frame_period):
+        frame_df = _ranking_frame_df(frame_period)
+        return go.Bar(
+            x=frame_df[PREMIUM_COLUMN],
+            y=frame_df["RISK_CODE_FIRST_POCKET"],
+            orientation="h",
+            marker=dict(color=frame_df["BAR_COLOR"]),
+            customdata=frame_df[hover_cols].to_numpy(),
+            hovertemplate=(
+                "<b>%{y}</b><br>"
+                "Latest-period rank: %{customdata[0]}<br>"
+                "Reserving segment: %{customdata[1]}<br>"
+                "Risk code: %{customdata[2]}<br>"
+                "Accounting period: %{customdata[12]}<br>"
+                "Frame weighted GWP: %{customdata[3]}<br>"
+                "Latest weighted GWP: %{customdata[4]}<br>"
+                "Current share inside segment: %{customdata[5]}<br>"
+                "Selected ULRs: %{customdata[6]}<br>"
+                "Trigger ULR: %{customdata[7]}<br>"
+                "ULR movement: %{customdata[8]}<br>"
+                "Latest category: %{customdata[9]}<br>"
+                "Positive score: %{customdata[10]}<br>"
+                "Severity: %{customdata[11]}"
+                "<extra></extra>"
+            ),
+        )
+
+    fig = go.Figure(
+        data=[_bar_trace(initial_period)],
+        frames=[
+            go.Frame(name=period, data=[_bar_trace(period)])
+            for period in period_values
+        ],
+    )
+
+    slider_steps = [
+        {
+            "args": [
+                [period],
+                {
+                    "frame": {"duration": 550, "redraw": True},
+                    "mode": "immediate",
+                    "transition": {"duration": 250},
+                },
+            ],
+            "label": str(period),
+            "method": "animate",
+        }
+        for period in period_values
+    ]
+
+    fig.update_layout(
+        template="plotly_white",
+        height=max(520, len(top_latest_df) * 34 + 190),
+        margin=dict(l=220, r=70, t=70, b=135),
+        paper_bgcolor="white",
+        plot_bgcolor="#fbfcfe",
+        font=dict(size=13, color="#111827"),
+        title=dict(
+            text=f"Top {len(top_latest_df)} segment/risk-code pockets by latest weighted GWP",
+            font=dict(size=18, color="#111827"),
+            x=0,
+            xanchor="left",
+        ),
+        xaxis_title="Weighted GWP",
+        yaxis_title="Risk code + reserving segment",
+        showlegend=False,
+        updatemenus=[
+            {
+                "type": "buttons",
+                "direction": "left",
+                "showactive": False,
+                "x": 0.12,
+                "y": -0.18,
+                "xanchor": "left",
+                "yanchor": "top",
+                "bgcolor": "white",
+                "bordercolor": "#94a3b8",
+                "borderwidth": 1,
+                "font": {"size": 12, "color": "#111827"},
+                "buttons": [
+                    {
+                        "label": "Play",
+                        "method": "animate",
+                        "args": [
+                            None,
+                            {
+                                "frame": {"duration": 650, "redraw": True},
+                                "fromcurrent": True,
+                                "transition": {"duration": 250},
+                            },
+                        ],
+                    },
+                    {
+                        "label": "Pause",
+                        "method": "animate",
+                        "args": [
+                            [None],
+                            {
+                                "frame": {"duration": 0, "redraw": False},
+                                "mode": "immediate",
+                                "transition": {"duration": 0},
+                            },
+                        ],
+                    },
+                ],
+            }
+        ],
+        sliders=[
+            {
+                "active": active_period_index,
+                "x": 0.205,
+                "y": -0.18,
+                "len": 0.72,
+                "bgcolor": "white",
+                "activebgcolor": "#dbeafe",
+                "bordercolor": "#94a3b8",
+                "borderwidth": 1,
+                "tickcolor": "#111827",
+                "ticklen": 7,
+                "currentvalue": {
+                    "prefix": "Accounting Period: ",
+                    "font": {"size": 14, "color": "#111827"},
+                },
+                "font": {"size": 11, "color": "#111827"},
+                "pad": {"t": 36, "b": 6},
+                "steps": slider_steps,
+            }
+        ],
+    )
+    fig.update_xaxes(
+        gridcolor="#e5e7eb",
+        tickprefix="$",
+        range=x_range,
+        title_font=dict(size=14, color="#111827"),
+        tickfont=dict(size=12, color="#111827"),
+    )
+    fig.update_yaxes(
+        autorange="reversed",
+        categoryorder="array",
+        categoryarray=list(reversed(y_order)),
+        tickmode="array",
+        tickvals=y_order,
+        ticktext=y_axis_tick_text,
+        gridcolor="#eef2f7",
+        title_font=dict(size=14, color="#111827"),
+        tickfont=dict(size=12, color="#111827"),
+        automargin=True,
+    )
+    return fig
+
 
 def _render_period_selector(period_options, period_labels):
     period_values = [period for period, _ in period_options]
     default_period = _default_accounting_period(period_options)
     return st.sidebar.selectbox(
-        "Compare to",
+        "Accounting period",
         options=period_values,
         index=period_values.index(default_period),
         format_func=lambda period: period_labels.get(period, period),
@@ -1715,7 +2318,7 @@ def _render_lookback_selector(scope_period_df, selected_period, period_labels):
     if not options:
         return selected_period
     return st.sidebar.selectbox(
-        "Compare from",
+        "Lookback start period",
         options=options,
         index=0,
         format_func=lambda period: period_labels.get(period, period),
@@ -1734,16 +2337,16 @@ def _render_risk_code_filter(risk_code_options, selected_reserving_segment):
     )
     if selected_reserving_segment:
         return st.sidebar.multiselect(
-            "Filter risk codes",
+            "Risk code filter",
             options=risk_code_options,
             default=[],
             key="risk_code_trend_risk_codes_segment",
             help=help_text,
         )
 
-    with st.sidebar.expander("Filter risk codes", expanded=False):
+    with st.sidebar.expander("Optional: filter specific risk codes", expanded=False):
         return st.multiselect(
-            "Filter risk codes",
+            "Risk code filter",
             options=risk_code_options,
             default=[],
             key="risk_code_trend_risk_codes_all_segments",
@@ -1751,43 +2354,530 @@ def _render_risk_code_filter(risk_code_options, selected_reserving_segment):
         )
 
 
-def _render_display_filter_controls():
-    with st.sidebar.expander("Display filters", expanded=True):
-        min_current_gwp = st.number_input(
-            "Minimum current weighted GWP",
-            min_value=0.0,
-            value=0.0,
-            step=1_000_000.0,
-            format="%.0f",
-            key="risk_code_trend_min_current_gwp",
-            help="Display filter only. It does not change the movement bucket.",
+def _render_threshold_controls():
+    if st.session_state.pop(CUSTOM_RULE_RESET_TO_BALANCED_KEY, False):
+        st.session_state["risk_code_trend_sensitivity"] = "Balanced"
+
+    sensitivity = st.sidebar.selectbox(
+        "Detection sensitivity preset",
+        options=["Sensitive", "Balanced", "Conservative", "Custom"],
+        index=1,
+        key="risk_code_trend_sensitivity",
+    )
+
+    if sensitivity == "Custom":
+        rule_values, active_sensitivity = _render_custom_rule_form()
+    else:
+        _clear_custom_rule_session()
+        rule_values = _rule_values_from_preset(sensitivity)
+        _set_active_rule_values(rule_values, sensitivity)
+        active_sensitivity = sensitivity
+        _render_rule_summary("Preset rules", rule_values)
+
+    with st.sidebar.expander("Detection display options", expanded=False):
+        top_n_alerts = st.slider(
+            "Top N alerts to show",
+            min_value=5,
+            max_value=50,
+            value=15,
+            key="risk_code_trend_top_n_alerts",
         )
-        min_abs_ulr_change_pts = st.number_input(
-            "Minimum absolute ULR change",
-            min_value=0.0,
-            value=0.0,
-            step=1.0,
-            format="%.1f",
-            key="risk_code_trend_min_abs_ulr_change_pts",
-            help="Percentage points. Display filter only.",
+
+    thresholds = _thresholds_from_rule_values(rule_values, active_sensitivity)
+    thresholds.update(
+        {
+            "include_positive_performers": True,
+            "positive_category_filter": POSITIVE_ORDER,
+            "top_n_alerts": int(top_n_alerts),
+        }
+    )
+    return thresholds
+
+
+def _rule_values_from_preset(sensitivity):
+    values = SENSITIVITY_PRESETS.get(sensitivity, SENSITIVITY_PRESETS["Balanced"])
+    return _complete_rule_values(values)
+
+
+def _complete_rule_values(values):
+    defaults = SENSITIVITY_PRESETS["Balanced"]
+    completed = {key: float(defaults[key]) for key in defaults}
+    alias_map = {
+        "min_latest_ulr_pct": "min_current_ulr_pct",
+        "min_share_increase_pts": "min_segment_share_increase_pts",
+        "min_latest_share_pct": "min_latest_segment_share_pct",
+        "stable_share_band_pts": "stable_segment_share_band_pts",
+    }
+    normalised_values = {}
+    for key, value in (values or {}).items():
+        normalised_values[alias_map.get(key, key)] = value
+    for key, value in normalised_values.items():
+        if key in completed:
+            completed[key] = float(value)
+    return completed
+
+
+def _custom_rule_session_values():
+    if CUSTOM_RULE_STATE_KEY not in st.session_state:
+        st.session_state[CUSTOM_RULE_STATE_KEY] = _visible_rule_values(
+            _active_rule_session_values()
         )
-        min_abs_share_change_pts = st.number_input(
-            "Minimum absolute share change",
-            min_value=0.0,
-            value=0.0,
-            step=0.10,
-            format="%.2f",
-            key="risk_code_trend_min_abs_share_change_pts",
-            help="Percentage points. Display filter only.",
-        )
+    return _complete_rule_values(st.session_state[CUSTOM_RULE_STATE_KEY])
+
+
+def _active_rule_session_values():
+    if ACTIVE_RULE_STATE_KEY not in st.session_state:
+        _set_active_rule_values(SENSITIVITY_PRESETS["Balanced"], "Balanced")
+    return _complete_rule_values(st.session_state[ACTIVE_RULE_STATE_KEY])
+
+
+def _active_sensitivity_label():
+    if ACTIVE_SENSITIVITY_STATE_KEY not in st.session_state:
+        _set_active_rule_values(SENSITIVITY_PRESETS["Balanced"], "Balanced")
+    return st.session_state[ACTIVE_SENSITIVITY_STATE_KEY]
+
+
+def _set_active_rule_values(values, sensitivity):
+    st.session_state[ACTIVE_RULE_STATE_KEY] = _visible_rule_values(values)
+    st.session_state[ACTIVE_SENSITIVITY_STATE_KEY] = sensitivity
+
+
+def _clear_custom_rule_session():
+    for key in list(st.session_state.keys()):
+        if (
+            key == CUSTOM_RULE_STATE_KEY
+            or key == CUSTOM_RULE_VERSION_KEY
+            or key == CUSTOM_RULE_RESET_TO_BALANCED_KEY
+            or str(key).startswith(f"{CUSTOM_RULE_WIDGET_PREFIX}_")
+        ):
+            del st.session_state[key]
+
+
+def _visible_rule_values(values):
+    completed = _complete_rule_values(values)
     return {
-        "min_current_gwp": float(min_current_gwp),
-        "min_abs_ulr_change": float(min_abs_ulr_change_pts) / 100.0,
-        "min_abs_ulr_change_pts": float(min_abs_ulr_change_pts),
-        "min_abs_share_change": float(min_abs_share_change_pts) / 100.0,
-        "min_abs_share_change_pts": float(min_abs_share_change_pts),
+        "min_ulr_deterioration_pts": completed["min_ulr_deterioration_pts"],
+        "min_current_ulr_pct": completed["min_current_ulr_pct"],
+        "min_segment_share_increase_pts": completed["min_segment_share_increase_pts"],
+        "min_latest_gwp_m": completed["min_latest_gwp_m"],
+        "min_latest_segment_share_pct": completed["min_latest_segment_share_pct"],
+        "min_latest_portfolio_share_pct": completed["min_latest_portfolio_share_pct"],
+        "controlled_ulr_pct": completed["controlled_ulr_pct"],
+        "stable_ulr_band_pts": completed["stable_ulr_band_pts"],
+        "stable_segment_share_band_pts": completed["stable_segment_share_band_pts"],
+        "severe_current_ulr_threshold": completed["severe_current_ulr_threshold"],
+        "severe_ulr_deterioration_threshold": completed["severe_ulr_deterioration_threshold"],
+        "material_gwp_increase_threshold": completed["material_gwp_increase_threshold"],
+        "material_gwp_growth_threshold": completed["material_gwp_growth_threshold"],
+        "meaningful_share_reduction_abs_threshold": completed["meaningful_share_reduction_abs_threshold"],
     }
 
+
+def _render_custom_rule_form():
+    draft_values = _custom_rule_session_values()
+    submitted_values = {}
+
+    st.sidebar.markdown("**Custom detection rules**")
+    with st.sidebar.form(
+        f"risk_code_trend_custom_rules_form_{st.session_state.get(CUSTOM_RULE_VERSION_KEY, 0)}"
+    ):
+        with st.expander("Priority Review rules", expanded=True):
+            submitted_values["min_ulr_deterioration_pts"] = _render_custom_text_input(
+                "min_ulr_deterioration_pts",
+                draft_values,
+                "ULR increase must be at least",
+                unit_help="points",
+            )
+            submitted_values["min_current_ulr_pct"] = _render_custom_text_input(
+                "min_current_ulr_pct",
+                draft_values,
+                "Current ULR must be at least",
+                unit_help="%",
+            )
+            submitted_values["min_segment_share_increase_pts"] = _render_custom_text_input(
+                "min_segment_share_increase_pts",
+                draft_values,
+                "Share increase inside segment must be at least",
+                unit_help="percentage points",
+            )
+            submitted_values["min_latest_gwp_m"] = _render_custom_text_input(
+                "min_latest_gwp_m",
+                draft_values,
+                "Current GWP must be at least",
+                unit_help="$m",
+            )
+            submitted_values["min_latest_segment_share_pct"] = _render_custom_text_input(
+                "min_latest_segment_share_pct",
+                draft_values,
+                "Current share inside segment must be at least",
+                unit_help="%",
+            )
+            submitted_values["min_latest_portfolio_share_pct"] = _render_custom_text_input(
+                "min_latest_portfolio_share_pct",
+                draft_values,
+                "Current share of total portfolio must be at least",
+                unit_help="%",
+            )
+
+        with st.expander("Positive Discipline rules", expanded=False):
+            _render_shared_custom_rule(
+                "Uses ULR increase threshold from Priority Review",
+                "min_ulr_deterioration_pts",
+                "signed_pts",
+                draft_values,
+            )
+            _render_shared_custom_rule(
+                "Uses Current GWP threshold from Priority Review",
+                "min_latest_gwp_m",
+                "money_m",
+                draft_values,
+            )
+            _render_shared_custom_rule(
+                "Uses Current share inside segment from Priority Review",
+                "min_latest_segment_share_pct",
+                "pct",
+                draft_values,
+            )
+            submitted_values["meaningful_share_reduction_abs_threshold"] = _render_custom_text_input(
+                "meaningful_share_reduction_abs_threshold",
+                draft_values,
+                "Meaningful share reduction, points",
+                unit_help="percentage points",
+            )
+            st.caption("Severe Priority Review override must be false.")
+
+        with st.expander("Priority severe override rules", expanded=False):
+            submitted_values["severe_current_ulr_threshold"] = _render_custom_text_input(
+                "severe_current_ulr_threshold",
+                draft_values,
+                "Severe current ULR threshold",
+                unit_help="%",
+            )
+            submitted_values["severe_ulr_deterioration_threshold"] = _render_custom_text_input(
+                "severe_ulr_deterioration_threshold",
+                draft_values,
+                "Severe ULR increase threshold",
+                unit_help="points",
+            )
+            _render_shared_custom_rule(
+                "Uses Current GWP threshold from Priority Review",
+                "min_latest_gwp_m",
+                "money_m",
+                draft_values,
+            )
+            submitted_values["material_gwp_increase_threshold"] = _render_custom_text_input(
+                "material_gwp_increase_threshold",
+                draft_values,
+                "Minimum GWP increase for severe override",
+                unit_help="$m",
+            )
+            submitted_values["material_gwp_growth_threshold"] = _render_custom_text_input(
+                "material_gwp_growth_threshold",
+                draft_values,
+                "Minimum GWP growth % for severe override",
+                unit_help="%",
+            )
+            _render_shared_custom_rule(
+                "Meaningful share reduction, points",
+                "meaningful_share_reduction_abs_threshold",
+                "signed_threshold_pts",
+                draft_values,
+            )
+
+        with st.expander("Controlled Growth rules", expanded=False):
+            _render_shared_custom_rule(
+                "Uses Share increase inside segment from Priority Review",
+                "min_segment_share_increase_pts",
+                "signed_pts",
+                draft_values,
+            )
+            _render_shared_custom_rule(
+                "Uses ULR increase threshold from Priority Review: must stay below",
+                "min_ulr_deterioration_pts",
+                "signed_pts",
+                draft_values,
+            )
+            submitted_values["controlled_ulr_pct"] = _render_custom_text_input(
+                "controlled_ulr_pct",
+                draft_values,
+                "Current ULR must be at or below",
+                unit_help="%",
+            )
+            _render_shared_custom_rule(
+                "Uses Current GWP threshold from Priority Review",
+                "min_latest_gwp_m",
+                "money_m",
+                draft_values,
+            )
+            _render_shared_custom_rule(
+                "Uses Current share inside segment from Priority Review",
+                "min_latest_segment_share_pct",
+                "pct",
+                draft_values,
+            )
+
+        with st.expander("Stable Material Performer rules", expanded=False):
+            _render_shared_custom_rule(
+                "Uses Current ULR controlled threshold from Controlled Growth",
+                "controlled_ulr_pct",
+                "lte_pct",
+                draft_values,
+            )
+            submitted_values["stable_ulr_band_pts"] = _render_custom_text_input(
+                "stable_ulr_band_pts",
+                draft_values,
+                "ULR movement must stay within",
+                unit_help="+/- points",
+            )
+            submitted_values["stable_segment_share_band_pts"] = _render_custom_text_input(
+                "stable_segment_share_band_pts",
+                draft_values,
+                "Share movement inside segment must stay within",
+                unit_help="+/- percentage points",
+            )
+            _render_shared_custom_rule(
+                "Uses Current GWP threshold from Priority Review",
+                "min_latest_gwp_m",
+                "money_m",
+                draft_values,
+            )
+            _render_shared_custom_rule(
+                "Uses Current share inside segment from Priority Review",
+                "min_latest_segment_share_pct",
+                "pct",
+                draft_values,
+            )
+
+        apply_custom = st.form_submit_button("Apply custom rules")
+        reset_custom = st.form_submit_button("Reset custom rules to Balanced")
+
+    if reset_custom:
+        balanced_values = _complete_rule_values(SENSITIVITY_PRESETS["Balanced"])
+        st.session_state[CUSTOM_RULE_STATE_KEY] = _visible_rule_values(balanced_values)
+        _set_active_rule_values(balanced_values, "Balanced")
+        st.session_state[CUSTOM_RULE_RESET_TO_BALANCED_KEY] = True
+        st.session_state[CUSTOM_RULE_VERSION_KEY] = (
+            int(st.session_state.get(CUSTOM_RULE_VERSION_KEY, 0)) + 1
+        )
+        _rerun_streamlit_page()
+
+    if apply_custom:
+        applied_values, errors = _parse_custom_rule_inputs(submitted_values, draft_values)
+        if errors:
+            st.sidebar.error("Check custom rule values: " + "; ".join(errors))
+            return _active_rule_session_values(), _active_sensitivity_label()
+        st.session_state[CUSTOM_RULE_STATE_KEY] = _visible_rule_values(applied_values)
+        _set_active_rule_values(applied_values, "Custom")
+        st.sidebar.success("Custom rules applied.")
+        return applied_values, "Custom"
+
+    return _active_rule_session_values(), _active_sensitivity_label()
+
+
+def _custom_rule_widget_key(rule_key, version=None):
+    if version is None:
+        version = int(st.session_state.get(CUSTOM_RULE_VERSION_KEY, 0))
+    return f"{CUSTOM_RULE_WIDGET_PREFIX}_{version}_{rule_key}"
+
+
+def _render_custom_text_input(
+    rule_key,
+    draft_values,
+    label,
+    unit_help,
+):
+    widget_key = _custom_rule_widget_key(rule_key)
+    value = st.text_input(
+        label,
+        value=_format_rule_input_value(rule_key, draft_values[rule_key]),
+        key=widget_key,
+        help=unit_help,
+        placeholder="Enter a number",
+    )
+    st.caption(unit_help)
+    return value
+
+
+def _parse_custom_rule_inputs(submitted_values, fallback_values):
+    parsed_values = _complete_rule_values(fallback_values)
+    errors = []
+    for rule_key, raw_value in submitted_values.items():
+        text_value = str(raw_value).strip().replace(",", "")
+        if not text_value:
+            errors.append(f"{_custom_rule_error_label(rule_key)} is blank")
+            continue
+        try:
+            numeric_value = float(text_value)
+        except ValueError:
+            errors.append(f"{_custom_rule_error_label(rule_key)} must be a number")
+            continue
+
+        min_value, max_value = CUSTOM_RULE_INPUT_LIMITS[rule_key]
+        if numeric_value < min_value or numeric_value > max_value:
+            errors.append(
+                f"{_custom_rule_error_label(rule_key)} must be between "
+                f"{_format_compact_number(min_value, 2)} and "
+                f"{_format_compact_number(max_value, 2)}"
+            )
+            continue
+        parsed_values[rule_key] = _custom_rule_storage_value(rule_key, numeric_value)
+    return parsed_values, errors
+
+
+def _format_rule_input_value(rule_key, value):
+    display_value = _custom_rule_display_value(rule_key, value)
+    return f"{float(display_value):.2f}"
+
+
+def _custom_rule_display_value(rule_key, value):
+    config = CUSTOM_RULE_INPUT_FORMATS.get(rule_key)
+    if not config:
+        return float(value)
+    return float(value) * float(config["display_scale"])
+
+
+def _custom_rule_storage_value(rule_key, display_value):
+    config = CUSTOM_RULE_INPUT_FORMATS.get(rule_key)
+    if not config:
+        return float(display_value)
+    return float(display_value) * float(config["storage_scale"])
+
+
+def _custom_rule_error_label(rule_key):
+    labels = {
+        "severe_current_ulr_threshold": "Severe current ULR threshold",
+        "severe_ulr_deterioration_threshold": "Severe ULR increase threshold",
+        "material_gwp_increase_threshold": "Minimum GWP increase for severe override",
+        "material_gwp_growth_threshold": "Minimum GWP growth % for severe override",
+        "meaningful_share_reduction_abs_threshold": "Meaningful share reduction, points",
+    }
+    return labels.get(rule_key, rule_key.replace("_", " "))
+
+
+def _render_shared_custom_rule(label, rule_key, value_format, values):
+    st.caption(f"{label}: {_format_custom_rule_value(values[rule_key], value_format)}")
+
+
+def _format_custom_rule_value(value, value_format):
+    value = float(value)
+    if value_format == "signed_pts":
+        return f"+{_format_compact_number(value, 2)} pts"
+    if value_format == "money_m":
+        return f"${_format_compact_number(value, 2)}m"
+    if value_format == "lte_pct":
+        return f"<={_format_compact_number(value, 2)}%"
+    if value_format == "pct":
+        return f"{_format_compact_number(value, 2)}%"
+    if value_format == "pct_threshold":
+        return f"{_format_compact_number(value * 100.0, 2)}%"
+    if value_format == "signed_threshold_pts":
+        return f"+{_format_compact_number(value * 100.0, 2)} pts"
+    if value_format == "money_threshold":
+        return format_currency(value)
+    return _format_compact_number(value, 2)
+
+
+def _format_compact_number(value, decimals):
+    return f"{float(value):.{decimals}f}".rstrip("0").rstrip(".")
+
+
+def _rerun_streamlit_page():
+    if hasattr(st, "rerun"):
+        st.rerun()
+    elif hasattr(st, "experimental_rerun"):
+        st.experimental_rerun()
+
+
+def _render_rule_summary(title, values):
+    with st.sidebar.expander(title, expanded=False):
+        st.markdown("**ULR rules**")
+        st.caption(
+            f"ULR increase >= +{values['min_ulr_deterioration_pts']:.1f} pts; "
+            f"current ULR >= {values['min_current_ulr_pct']:.1f}%; "
+            f"controlled ULR <= {values['controlled_ulr_pct']:.1f}%"
+        )
+        st.markdown("**Share inside segment rules**")
+        st.caption(
+            f"Share increase inside segment >= +{values['min_segment_share_increase_pts']:.2f} pts; "
+            "meaningful share reduction inside segment >= "
+            f"{values['meaningful_share_reduction_abs_threshold'] * 100.0:.2f} pts; "
+            f"stable segment share movement band within +/-{values['stable_segment_share_band_pts']:.2f} pts"
+        )
+        st.markdown("**Materiality rules**")
+        st.caption(
+            f"GWP >= {format_currency(values['min_latest_gwp_m'] * 1_000_000)}; "
+            f"current share inside segment >= {values['min_latest_segment_share_pct']:.2f}%; "
+            f"current share of total portfolio >= {values['min_latest_portfolio_share_pct']:.2f}%"
+        )
+        st.markdown("**Stability rules**")
+        st.caption(f"ULR band within +/-{values['stable_ulr_band_pts']:.1f} pts")
+        st.markdown("**Severe Priority Review override**")
+        st.caption(
+            f"Current ULR >= {values['severe_current_ulr_threshold'] * 100.0:.1f}%; "
+            f"ULR increase >= +{values['severe_ulr_deterioration_threshold'] * 100.0:.1f} pts; "
+            f"GWP increase >= {format_currency(values['material_gwp_increase_threshold'])}; "
+            f"GWP growth >= {values['material_gwp_growth_threshold'] * 100.0:.1f}%; "
+            "share reduction is not meaningful"
+        )
+
+
+def _thresholds_from_rule_values(values, sensitivity):
+    values = _complete_rule_values(values)
+    min_ulr_deterioration_pts = float(values["min_ulr_deterioration_pts"])
+    min_current_ulr_pct = float(values["min_current_ulr_pct"])
+    min_segment_share_increase_pts = float(values["min_segment_share_increase_pts"])
+    min_latest_gwp_m = float(values["min_latest_gwp_m"])
+    min_latest_segment_share_pct = float(values["min_latest_segment_share_pct"])
+    min_latest_portfolio_share_pct = float(values["min_latest_portfolio_share_pct"])
+    controlled_ulr_pct = float(values["controlled_ulr_pct"])
+    stable_ulr_band_pts = float(values["stable_ulr_band_pts"])
+    stable_segment_share_band_pts = float(values["stable_segment_share_band_pts"])
+    severe_current_ulr_threshold = float(values["severe_current_ulr_threshold"])
+    severe_ulr_deterioration_threshold = float(values["severe_ulr_deterioration_threshold"])
+    material_gwp_increase_threshold = float(values["material_gwp_increase_threshold"])
+    material_gwp_growth_threshold = float(values["material_gwp_growth_threshold"])
+    meaningful_share_reduction_abs_threshold = float(
+        values["meaningful_share_reduction_abs_threshold"]
+    )
+
+    return {
+        "min_ulr_deterioration_pts": min_ulr_deterioration_pts,
+        "min_ulr_deterioration": min_ulr_deterioration_pts / 100.0,
+        "min_current_ulr_pct": min_current_ulr_pct,
+        "min_current_ulr": min_current_ulr_pct / 100.0,
+        "min_segment_share_increase_pts": min_segment_share_increase_pts,
+        "min_segment_share_increase": min_segment_share_increase_pts / 100.0,
+        "min_latest_gwp": min_latest_gwp_m * 1_000_000,
+        "min_latest_segment_share_pct": min_latest_segment_share_pct,
+        "min_latest_segment_share": min_latest_segment_share_pct / 100.0,
+        "min_latest_portfolio_share_pct": min_latest_portfolio_share_pct,
+        "min_latest_portfolio_share": min_latest_portfolio_share_pct / 100.0,
+        "controlled_ulr_pct": controlled_ulr_pct,
+        "controlled_ulr": controlled_ulr_pct / 100.0,
+        "stable_ulr_band_pts": stable_ulr_band_pts,
+        "stable_ulr_band": stable_ulr_band_pts / 100.0,
+        "stable_segment_share_band_pts": stable_segment_share_band_pts,
+        "stable_segment_share_band": stable_segment_share_band_pts / 100.0,
+        "severe_current_ulr_threshold": severe_current_ulr_threshold,
+        "severe_current_ulr_threshold_pct": severe_current_ulr_threshold * 100.0,
+        "severe_ulr_deterioration_threshold": severe_ulr_deterioration_threshold,
+        "severe_ulr_deterioration_threshold_pts": severe_ulr_deterioration_threshold * 100.0,
+        "material_gwp_increase_threshold": material_gwp_increase_threshold,
+        "material_gwp_growth_threshold": material_gwp_growth_threshold,
+        "material_gwp_growth_threshold_pct": material_gwp_growth_threshold * 100.0,
+        "meaningful_share_reduction_abs_threshold": meaningful_share_reduction_abs_threshold,
+        "meaningful_share_reduction_abs_threshold_pts": meaningful_share_reduction_abs_threshold * 100.0,
+        "min_share_increase_pts": min_segment_share_increase_pts,
+        "min_share_increase": min_segment_share_increase_pts / 100.0,
+        "min_latest_share_pct": min_latest_segment_share_pct,
+        "min_latest_share": min_latest_segment_share_pct / 100.0,
+        "stable_share_band_pts": stable_segment_share_band_pts,
+        "stable_share_band": stable_segment_share_band_pts / 100.0,
+        "sensitivity_preset": sensitivity,
+        "apply_chart_cap": True,
+        "chart_ulr_level_cap_pct": 200.0,
+        "chart_ulr_change_cap_pts": 200.0,
+    }
 
 
 def _render_header_kpis(
@@ -1800,31 +2890,35 @@ def _render_header_kpis(
 ):
     latest_scope = _period_or_latest_before(scope_period_df, selected_period)
     latest_mapped_gwp = latest_scope[PREMIUM_COLUMN].sum() if not latest_scope.empty else 0
-    valid_pocket_count = len(trend_df) if trend_df is not None and not trend_df.empty else 0
-    review_df = categorized_df[
-        categorized_df["DETECTION_CATEGORY"] == CATEGORY_REVIEW
-    ].copy()
-    opportunity_df = categorized_df[
-        categorized_df["DETECTION_CATEGORY"] == CATEGORY_OPPORTUNITY
-    ].copy()
-    largest_review = "N/A"
-    largest_review_detail = "No Review pockets"
-    average_review_change = np.nan
-    review_gwp = 0.0
-    if not review_df.empty:
-        highest = _sort_trend_rows(review_df).iloc[0]
-        largest_review = highest.get(RISK_CODE_POCKET_COLUMN, highest[RISK_CODE_COLUMN])
-        largest_review_detail = (
-            f"{highest['TRIGGER_ULR_TYPE']} {_format_signed_pts(highest['TRIGGER_ULR_CHANGE_PTS'])}"
-        )
-        average_review_change = review_df["TRIGGER_ULR_CHANGE_PTS"].mean()
-        review_gwp = review_df["LATEST_GWP"].sum()
-    opportunity_gwp = opportunity_df["LATEST_GWP"].sum() if not opportunity_df.empty else 0.0
-    selected_scope_review_share = (
-        review_gwp / latest_mapped_gwp if latest_mapped_gwp > 0 else np.nan
+    latest_portfolio = _period_or_latest_before(portfolio_period_df, selected_period)
+    portfolio_mapped_gwp = (
+        latest_portfolio[PREMIUM_COLUMN].sum() if not latest_portfolio.empty else 0
     )
-    selected_scope_opportunity_share = (
-        opportunity_gwp / latest_mapped_gwp if latest_mapped_gwp > 0 else np.nan
+    valid_latest = latest_scope[
+        ~latest_scope[RISK_CODE_COLUMN].astype("string").str.upper().isin(UNMAPPED_CODES)
+    ]
+    valid_code_count = valid_latest[RISK_CODE_COLUMN].nunique() if not valid_latest.empty else 0
+    priority_df = categorized_df[
+        categorized_df["DETECTION_CATEGORY"] == CATEGORY_PRIORITY_REVIEW
+    ].copy()
+    highest_priority = "N/A"
+    highest_priority_detail = "No Priority review alerts"
+    average_deterioration = np.nan
+    priority_gwp = 0.0
+    if not priority_df.empty:
+        highest = _sort_trend_rows(priority_df).iloc[0]
+        highest_priority = highest.get(RISK_CODE_POCKET_COLUMN, highest[RISK_CODE_COLUMN])
+        highest_priority_detail = (
+            f"{highest['TRIGGER_ULR_TYPE']} { _format_signed_pts(highest['TRIGGER_ULR_CHANGE_PTS']) }"
+        )
+        average_deterioration = priority_df["TRIGGER_ULR_CHANGE_PTS"].mean()
+        priority_gwp = priority_df["LATEST_GWP"].sum()
+
+    selected_scope_priority_share = (
+        priority_gwp / latest_mapped_gwp if latest_mapped_gwp > 0 else np.nan
+    )
+    total_portfolio_priority_share = (
+        priority_gwp / portfolio_mapped_gwp if portfolio_mapped_gwp > 0 else np.nan
     )
     cards = [
         {
@@ -1833,33 +2927,33 @@ def _render_header_kpis(
             "detail": "Latest selected accounting period",
         },
         {
-            "label": "Valid reserving-segment/risk-code pockets",
-            "value": f"{valid_pocket_count:,}",
-            "detail": "After display filters",
+            "label": "Valid mapped risk codes",
+            "value": f"{valid_code_count:,}",
+            "detail": "Latest selected accounting period",
         },
         {
-            "label": "Review share of selected-scope GWP",
-            "value": _format_pct(selected_scope_review_share),
+            "label": "Priority Share of Total Portfolio GWP",
+            "value": _format_pct(total_portfolio_priority_share),
             "detail": (
-                f"{format_currency(review_gwp)} Review GWP out of "
-                f"{format_currency(latest_mapped_gwp)} selected-scope mapped GWP"
+                f"{format_currency(priority_gwp)} priority GWP out of "
+                f"{format_currency(portfolio_mapped_gwp)} total mapped GWP"
             ),
         },
         {
-            "label": "Largest Review pocket",
-            "value": largest_review,
-            "detail": largest_review_detail,
+            "label": "Highest priority pocket",
+            "value": highest_priority,
+            "detail": highest_priority_detail,
         },
         {
-            "label": "Average Review ULR change",
-            "value": _format_signed_pts(average_review_change),
-            "detail": "Review rows only",
+            "label": "Average priority ULR deterioration",
+            "value": _format_signed_pts(average_deterioration),
+            "detail": "Priority review rows only",
         },
         {
-            "label": "Opportunity share of selected-scope GWP",
-            "value": _format_pct(selected_scope_opportunity_share),
+            "label": "Priority Share of Selected Scope GWP",
+            "value": _format_pct(selected_scope_priority_share),
             "detail": (
-                f"{format_currency(opportunity_gwp)} Opportunity GWP out of "
+                f"{format_currency(priority_gwp)} priority GWP out of "
                 f"{format_currency(latest_mapped_gwp)} selected-scope mapped GWP"
             ),
         },
@@ -1870,32 +2964,64 @@ def _render_header_kpis(
 def _combined_detection_results(
     trend_df,
     thresholds,
+    category_filter=None,
+    positive_filter=None,
+    include_other=False,
 ):
     if trend_df.empty:
         return pd.DataFrame()
 
+    category_filter = set(category_filter or [])
+    positive_filter = set(positive_filter or [])
+    if not thresholds.get("include_positive_performers", True):
+        positive_filter = set()
+    allowed_categories = set()
+    if CATEGORY_PRIORITY_REVIEW in category_filter:
+        allowed_categories.add("Priority Review")
+    if include_other:
+        allowed_categories.add("Other")
+    positive_category_display = {
+        POSITIVE_DISCIPLINE: "Positive Discipline",
+        POSITIVE_CONTROLLED_GROWTH: "Controlled Growth",
+        POSITIVE_STABLE_MATERIAL: "Stable Material Performer",
+    }
+    allowed_categories |= {
+        display
+        for positive_category, display in positive_category_display.items()
+        if positive_category in positive_filter
+    }
+
     rows = []
     for _, row in trend_df.iterrows():
         category = _headline_detection_category(row)
-        if category not in CATEGORY_ORDER:
+        if not category or category not in allowed_categories:
             continue
+        is_positive = category in {
+            _display_category(POSITIVE_DISCIPLINE),
+            _display_category(POSITIVE_CONTROLLED_GROWTH),
+            _display_category(POSITIVE_STABLE_MATERIAL),
+        }
+        reason = (
+            row.get("POSITIVE_REASON")
+            if is_positive
+            else row.get("COMPUTED_REASON")
+        )
         rows.append(
             {
                 "Category": category,
                 "Risk code": row[RISK_CODE_COLUMN],
-                "Reserving segment": row.get(
+                "Reserving segment split": row.get(
                     RESERVING_SEGMENT_DISPLAY_COLUMN, "N/A"
                 ),
                 "Trigger ULR type": row.get("TRIGGER_ULR_TYPE", "N/A"),
+                "Priority trigger type": row.get("PRIORITY_TRIGGER_TYPE", ""),
                 "ULR movement": _format_signed_pts(row.get("TRIGGER_ULR_CHANGE_PTS")),
-                "Share movement inside segment": _format_signed_share_pts(
+                "Share movement inside segment": _format_signed_pts(
                     row.get(SEGMENT_SHARE_CHANGE_COLUMN, row.get("SHARE_CHANGE_PTS"))
                 ),
                 "Latest weighted GWP": format_currency(row.get("LATEST_GWP")),
                 "Current ULR": format_ulr(row.get("TRIGGER_LATEST_ULR")),
-                "Computed reason": _short_detection_reason(
-                    row, category, row.get("COMPUTED_REASON"), thresholds
-                ),
+                "Computed reason": _short_detection_reason(row, category, reason, thresholds),
                 "Baseline ULR": format_ulr(row.get("BASELINE_ULR")),
                 "Baseline share inside segment": _format_pct(row.get("BASELINE_SEGMENT_SHARE", row.get("BASELINE_SHARE"))),
                 "Current share inside segment": _format_pct(row.get("LATEST_SEGMENT_SHARE", row.get("LATEST_SHARE"))),
@@ -1905,8 +3031,12 @@ def _combined_detection_results(
                 "Latest weighted GWP detail": format_currency(row.get("LATEST_GWP")),
                 "GWP change": _format_signed_currency(row.get("GWP_CHANGE")),
                 "Weighted GWP growth %": _format_pct(row.get("GWP_GROWTH_PCT")),
+                "Meaningful share reduction": _format_bool_flag(row.get("MEANINGFUL_SHARE_REDUCTION")),
                 "Trend score": _format_score(row.get("TREND_SCORE")),
+                "Positive score": _format_score(row.get("POSITIVE_SCORE")),
+                "Severity": row.get("SEVERITY") or "N/A",
                 "_category_sort": _combined_detection_sort(category),
+                "_severity_sort": _combined_detection_severity_sort(row, category),
                 "_sort_score": _combined_detection_score(row, category),
                 "_latest_gwp": row.get("LATEST_GWP", 0),
                 "_latest_ulr": row.get("TRIGGER_LATEST_ULR", np.nan),
@@ -1920,8 +3050,8 @@ def _combined_detection_results(
     return (
         pd.DataFrame(rows)
         .sort_values(
-            ["_category_sort", "_sort_score", "_latest_gwp"],
-            ascending=[True, False, False],
+            ["_category_sort", "_severity_sort", "_sort_score", "_latest_gwp"],
+            ascending=[True, True, False, False],
         )
         .reset_index(drop=True)
     )
@@ -1929,28 +3059,57 @@ def _combined_detection_results(
 
 def _headline_detection_category(row):
     detection_category = row.get("DETECTION_CATEGORY")
-    return _display_category(detection_category)
+    positive_category = row.get("POSITIVE_CATEGORY")
+    if detection_category == CATEGORY_PRIORITY_REVIEW:
+        return _display_category(CATEGORY_PRIORITY_REVIEW)
+    if positive_category == POSITIVE_DISCIPLINE:
+        return _display_category(POSITIVE_DISCIPLINE)
+    if positive_category == POSITIVE_CONTROLLED_GROWTH:
+        return _display_category(POSITIVE_CONTROLLED_GROWTH)
+    if positive_category == POSITIVE_STABLE_MATERIAL:
+        return _display_category(POSITIVE_STABLE_MATERIAL)
+    return "Other"
 
 
 def _display_category(category):
-    if category in CATEGORY_ORDER:
-        return category
-    return CATEGORY_NEUTRAL
+    display_names = {
+        CATEGORY_PRIORITY_REVIEW: "Priority Review",
+        CATEGORY_POSITIVE_DISCIPLINE: "Positive Discipline",
+        CATEGORY_CONTROLLED_GROWTH: "Controlled Growth",
+        POSITIVE_DISCIPLINE: "Positive Discipline",
+        POSITIVE_CONTROLLED_GROWTH: "Controlled Growth",
+        POSITIVE_STABLE_MATERIAL: "Stable Material Performer",
+        "Other": "Other",
+    }
+    return display_names.get(category, str(category).title())
 
 
 def _combined_detection_sort(category):
-    return CATEGORY_SORT.get(category, 99)
+    order = {
+        "Priority Review": 1,
+        "Positive Discipline": 2,
+        "Controlled Growth": 3,
+        "Stable Material Performer": 4,
+        "Other": 99,
+    }
+    return order.get(category, 99)
 
 
 def _combined_detection_score(row, category):
-    return row.get("TREND_SCORE", 0) if pd.notna(row.get("TREND_SCORE")) else 0
+    if category == "Priority Review":
+        return row.get("TREND_SCORE", 0) if pd.notna(row.get("TREND_SCORE")) else 0
+    return row.get("POSITIVE_SCORE", 0) if pd.notna(row.get("POSITIVE_SCORE")) else 0
+
+
+def _combined_detection_severity_sort(row, category):
+    return SEVERITY_ORDER.get(row.get("SEVERITY"), 99)
 
 
 def _short_detection_reason(row, category, fallback_reason, thresholds):
     if fallback_reason:
         return fallback_reason
     risk_code = row.get(RISK_CODE_POCKET_COLUMN) or row.get(RISK_CODE_COLUMN, "Risk code")
-    return f"{risk_code} is {category} based on ULR and share movement direction."
+    return f"{risk_code} remained outside the headline detection categories."
 
 
 def _format_score(value):
@@ -1972,19 +3131,31 @@ def _render_detection_summary(
     if detection_df.empty:
         _render_headline_detection_cards(detection_df, thresholds)
         st.markdown("**Combined detection table**")
-        st.info("No segment/risk-code pocket movements match the selected display filters.")
+        st.info("No segment/risk-code pocket movements met the selected detection thresholds.")
         return
 
     _render_headline_detection_cards(detection_df, thresholds)
     st.markdown("**Combined detection table**")
 
     table_df = detection_df.copy()
+    include_other_rows = st.checkbox(
+        "Include Other risk-code pockets",
+        value=False,
+        key="risk_code_trend_include_other_detection_table",
+        help=(
+            "Show risk-code pockets that did not fall into Priority Review, "
+            "Positive Discipline, Controlled Growth, or Stable Material Performer."
+        ),
+    )
+    if not include_other_rows and "Category" in table_df.columns:
+        table_df = table_df[table_df["Category"].ne("Other")].copy()
 
     display_columns = [
         "Category",
         "Risk code",
-        "Reserving segment",
+        "Reserving segment split",
         "Trigger ULR type",
+        "Priority trigger type",
         "Baseline ULR",
         "Current ULR",
         "ULR movement",
@@ -1997,15 +3168,18 @@ def _render_detection_summary(
         "Latest weighted GWP detail",
         "GWP change",
         "Weighted GWP growth %",
+        "Meaningful share reduction",
+        "Severity",
         "Computed reason",
     ]
 
     if table_df.empty:
-        st.info("No movement rows match the visible display filters.")
+        st.info("No detection rows match the visible category filter.")
         return
 
     display_df = table_df[display_columns].rename(
         columns={
+            "Reserving segment split": "Reserving segment",
             "Latest weighted GWP detail": "Latest weighted GWP",
         }
     )
@@ -2177,8 +3351,10 @@ def _detection_table_column_widths():
     return {
         "Category": 105,
         "Risk code": 39,
+        "Reserving segment split": 105,
         "Reserving segment": 105,
         "Trigger ULR type": 110,
+        "Priority trigger type": 145,
         "Baseline ULR": 70,
         "Current ULR": 65,
         "ULR movement": 81,
@@ -2191,6 +3367,8 @@ def _detection_table_column_widths():
         "Latest weighted GWP": 81,
         "GWP change": 65,
         "Weighted GWP growth %": 82,
+        "Meaningful share reduction": 100,
+        "Severity": 56,
         "Computed reason": 300,
     }
 
@@ -2203,6 +3381,8 @@ def _detection_table_cell_style(column, value):
     )
     if column == "Category":
         return style + _category_table_cell_style(value)
+    if column == "Severity":
+        return style + _severity_table_cell_style(value)
     if column in {"ULR movement", "Share movement inside segment", "GWP change"}:
         return style + _points_table_cell_style(value)
     if column in {
@@ -2222,10 +3402,10 @@ def _detection_table_cell_style(column, value):
 
 def _category_table_cell_style(category):
     styles = {
-        CATEGORY_REVIEW: "background-color:#fee2e2;color:#111827;font-weight:700;",
-        CATEGORY_OPPORTUNITY: "background-color:#f3e8ff;color:#111827;font-weight:700;",
-        CATEGORY_DISCIPLINE: "background-color:#dcfce7;color:#111827;font-weight:700;",
-        CATEGORY_GROWTH: "background-color:#dbeafe;color:#111827;font-weight:700;",
+        "Priority Review": "background-color:#fee2e2;color:#111827;font-weight:700;",
+        "Positive Discipline": "background-color:#dcfce7;color:#111827;font-weight:700;",
+        "Controlled Growth": "background-color:#dbeafe;color:#111827;font-weight:700;",
+        "Stable Material Performer": "background-color:#f3e8ff;color:#111827;font-weight:700;",
     }
     return styles.get(category, "background-color:#f1f5f9;color:#111827;font-weight:700;")
 
@@ -2277,66 +3457,127 @@ def _numeric_value_from_display_text(value):
 
 
 def _render_headline_detection_cards(detection_df, thresholds):
-    selected_scope_gwp = float(thresholds.get("selected_scope_current_gwp", 0.0) or 0.0)
-    cards = []
-    for category in CATEGORY_ORDER:
-        if detection_df.empty or "Category" not in detection_df.columns:
-            category_df = pd.DataFrame()
-        else:
-            category_df = detection_df[detection_df["Category"].eq(category)].copy()
-        latest_gwp = (
-            pd.to_numeric(category_df.get("_latest_gwp"), errors="coerce").fillna(0).sum()
-            if not category_df.empty
-            else 0.0
-        )
-        cards.append(
-            {
-                "label": category,
-                "value": f"{len(category_df):,}",
-                "detail_html": _movement_card_detail_html(
-                    category,
-                    latest_gwp,
-                    selected_scope_gwp,
-                ),
-                "accent": CATEGORY_COLORS[category],
-            }
-        )
+    headline_categories = [
+        "Priority Review",
+        "Positive Discipline",
+        "Controlled Growth",
+        "Stable Material Performer",
+    ]
+    counts = {
+        category: int(detection_df["Category"].eq(category).sum())
+        if not detection_df.empty and "Category" in detection_df.columns
+        else 0
+        for category in headline_categories
+    }
+    cards = [
+        {
+            "label": "Priority Review",
+            "value": f"{counts['Priority Review']:,}",
+            "detail_html": _detection_card_rules_html("Priority Review", thresholds),
+            "accent": CATEGORY_COLORS[CATEGORY_PRIORITY_REVIEW],
+        },
+        {
+            "label": "Positive Discipline",
+            "value": f"{counts['Positive Discipline']:,}",
+            "detail_html": _detection_card_rules_html("Positive Discipline", thresholds),
+            "accent": COMBINED_CATEGORY_COLORS[POSITIVE_DISCIPLINE],
+        },
+        {
+            "label": "Controlled Growth",
+            "value": f"{counts['Controlled Growth']:,}",
+            "detail_html": _detection_card_rules_html("Controlled Growth", thresholds),
+            "accent": COMBINED_CATEGORY_COLORS[POSITIVE_CONTROLLED_GROWTH],
+        },
+        {
+            "label": "Stable Material Performer",
+            "value": f"{counts['Stable Material Performer']:,}",
+            "detail_html": _detection_card_rules_html(
+                "Stable Material Performer", thresholds
+            ),
+            "accent": COMBINED_CATEGORY_COLORS[POSITIVE_STABLE_MATERIAL],
+        },
+    ]
     _render_card_grid(cards)
 
 
-def _movement_card_detail_html(category, latest_gwp, selected_scope_gwp):
-    rule, meaning = _movement_card_text(category)
-    share = latest_gwp / selected_scope_gwp if selected_scope_gwp > 0 else np.nan
-    rows = [
-        f"<div class='trend-rule-title'>{html.escape(rule)}</div>",
-        f"<div>{html.escape(meaning)}</div>",
-        f"<div>Current weighted GWP: <b>{html.escape(format_currency(latest_gwp))}</b></div>",
-        f"<div>Share of selected-scope GWP: <b>{html.escape(_format_pct(share))}</b></div>",
-    ]
-    return "".join(rows)
+def _detection_card_rules_html(category, thresholds):
+    rule_values = _detection_card_rule_values(thresholds)
+    groups = DETECTION_CARD_RULE_GROUPS.get(category, ())
+    grouped_rules = []
+    for group_label, rules in groups:
+        visible_rules = [
+            (label, rule_values.get(rule_key))
+            for label, rule_key in rules
+            if rule_values.get(rule_key) not in (None, "")
+        ]
+        if visible_rules:
+            grouped_rules.append((group_label, visible_rules))
+    return _rule_block_html(grouped_rules)
 
 
-def _movement_card_text(category):
-    text = {
-        CATEGORY_REVIEW: (
-            "ULR up + share up",
-            "Performance worsened and exposure increased.",
+def _detection_card_rule_values(thresholds):
+    return {
+        "ulr_increase": f">= +{thresholds['min_ulr_deterioration_pts']:.1f} pts",
+        "current_ulr_min": f">= {thresholds['min_current_ulr_pct']:.1f}%",
+        "segment_share_increase": (
+            f">= +{thresholds['min_segment_share_increase_pts']:.2f} pts"
         ),
-        CATEGORY_OPPORTUNITY: (
-            "ULR down + share down",
-            "Performance improved but exposure reduced.",
+        "current_segment_share": (
+            f">= {thresholds['min_latest_segment_share_pct']:.2f}%"
         ),
-        CATEGORY_DISCIPLINE: (
-            "ULR up + share down",
-            "Performance worsened and exposure reduced.",
+        "current_gwp": f">= {format_currency(thresholds['min_latest_gwp'])}",
+        "current_portfolio_share": (
+            f">= {thresholds['min_latest_portfolio_share_pct']:.2f}%"
         ),
-        CATEGORY_GROWTH: (
-            "ULR down + share up",
-            "Performance improved and exposure increased.",
+        "ulr_below_deterioration_threshold": (
+            f"< +{thresholds['min_ulr_deterioration_pts']:.1f} pts"
         ),
+        "current_ulr_controlled": f"<= {thresholds['controlled_ulr_pct']:.1f}%",
+        "ulr_movement_band": f"within +/-{thresholds['stable_ulr_band_pts']:.1f} pts",
+        "segment_share_band": (
+            f"within +/-{thresholds['stable_segment_share_band_pts']:.2f} pts"
+        ),
+        "severe_current_ulr": (
+            f">= {thresholds['severe_current_ulr_threshold_pct']:.1f}%"
+        ),
+        "severe_ulr_increase": (
+            f">= +{thresholds['severe_ulr_deterioration_threshold_pts']:.1f} pts"
+        ),
+        "material_gwp_increase": (
+            f">= {format_currency(thresholds['material_gwp_increase_threshold'])}"
+        ),
+        "material_gwp_growth": (
+            f">= +{thresholds['material_gwp_growth_threshold_pct']:.1f}%"
+        ),
+        "share_reduction_not_meaningful": (
+            "share reduction inside segment "
+            f"< {thresholds['meaningful_share_reduction_abs_threshold_pts']:.2f} pts"
+        ),
+        "meaningful_share_reduction_definition": (
+            f">= {thresholds['meaningful_share_reduction_abs_threshold_pts']:.2f} pts"
+        ),
+        "severe_override_false": "false",
+        "method": thresholds.get("detection_method", "Selected ULR method"),
+        "preset": thresholds.get("sensitivity_preset", "Custom"),
     }
-    return text.get(category, ("Neutral movement", "No main bucket."))
 
+
+def _rule_block_html(grouped_rules):
+    rows = ["<div class='trend-rule-title'>Rules used</div>"]
+    for group_label, rules in grouped_rules:
+        rows.append(
+            "<div class='trend-rule-group'>"
+            f"{html.escape(str(group_label))}"
+            "</div>"
+        )
+        for label, value in rules:
+            rows.append(
+                "<div class='trend-rule-row'>"
+                f"<span>{html.escape(str(label))}</span>"
+                f"<strong>{html.escape(str(value))}</strong>"
+                "</div>"
+            )
+    return "".join(rows)
 
 
 def _render_selected_risk_code_evidence(
@@ -2366,7 +3607,7 @@ def _render_selected_risk_code_evidence(
     if st.session_state.get(category_key) not in available_categories:
         st.session_state[category_key] = available_categories[0]
     selected_evidence_category = st.selectbox(
-        "Movement bucket",
+        "Detection category",
         options=available_categories,
         index=available_categories.index(st.session_state[category_key]),
         key=category_key,
@@ -2534,12 +3775,18 @@ def _sort_evidence_options(options_df):
 
 
 def _evidence_category_order():
-    return CATEGORY_ORDER
+    return [
+        "Priority Review",
+        "Positive Discipline",
+        "Controlled Growth",
+        "Stable Material Performer",
+        "Other",
+    ]
 
 
 def _evidence_category(row):
     if row is None:
-        return CATEGORY_NEUTRAL
+        return "Other"
     return _display_category(_combined_category(row))
 
 
@@ -2553,16 +3800,36 @@ def _evidence_pointer_text(row, category):
     baseline_share = _format_pct(row.get("BASELINE_SHARE"))
     latest_share = _format_pct(row.get("LATEST_SHARE"))
     share_movement = _format_signed_share_pts(row.get("SHARE_CHANGE_PTS"))
+    baseline_gwp = format_currency(row.get("BASELINE_GWP"))
     latest_gwp = format_currency(row.get("LATEST_GWP"))
-    ulr_direction, share_direction = _movement_reason_words(category)
+    gwp_change = _format_signed_currency(row.get("GWP_CHANGE"))
+    category_reason = {
+        "Positive Discipline": "ULR worsened, but share inside segment reduced meaningfully",
+        "Controlled Growth": "share inside segment increased while ULR stayed controlled",
+        "Stable Material Performer": "ULR and share movement stayed within the stable bands",
+    }.get(category)
+    if (
+        category == "Priority Review"
+        and row.get("PRIORITY_TRIGGER_TYPE") == "Severe deterioration override"
+    ):
+        category_reason = (
+            "the severe deterioration override was met: ULR is very high, ULR "
+            "deteriorated sharply, weighted GWP increased materially, and share "
+            "reduction was not meaningful"
+        )
+    elif category == "Priority Review":
+        category_reason = "the standard Priority Review trigger was met"
+
     base = (
         f"{risk_code} in {reserving_segment} was classified as {category} because "
     )
+    if category_reason:
+        base += f"{category_reason}: "
     return (
-        f"{base}{trigger_type} {ulr_direction} from {baseline_ulr} to {latest_ulr} "
-        f"({ulr_movement}), while share inside segment {share_direction} from "
-        f"{baseline_share} to {latest_share} ({share_movement}). "
-        f"Current weighted GWP is {latest_gwp}."
+        f"{base}{trigger_type} moved from {baseline_ulr} to {latest_ulr} "
+        f"({ulr_movement}), while share inside segment moved from {baseline_share} "
+        f"to {latest_share} ({share_movement}) and weighted GWP moved from "
+        f"{baseline_gwp} to {latest_gwp} ({gwp_change})."
     )
 
 
@@ -2633,6 +3900,52 @@ def _render_drilldown_section(
         else:
             st.dataframe(segment_table, hide_index=True, use_container_width=True)
 
+
+def _render_dynamic_insights(
+    trend_df,
+    categorized_df,
+    positive_df,
+    displayed_df,
+    thresholds,
+    category_filter,
+):
+    insights = []
+    priority_df = _sort_trend_rows(
+        categorized_df[categorized_df["DETECTION_CATEGORY"] == CATEGORY_PRIORITY_REVIEW].copy()
+    )
+    priority_count = len(priority_df)
+    insights.append(
+        f"{priority_count:,} segment/risk-code pockets need Priority review because selected ULR deterioration is at least "
+        f"{thresholds['min_ulr_deterioration_pts']:.1f} pts, segment share increased by at least "
+        f"{thresholds['min_segment_share_increase_pts']:.2f} pts, and latest portfolio share meets "
+        f"{thresholds['min_latest_portfolio_share_pct']:.2f}%."
+    )
+    if not priority_df.empty:
+        top = priority_df.iloc[0]
+        insights.append(
+            f"{top.get(RISK_CODE_POCKET_COLUMN, top[RISK_CODE_COLUMN])} is the highest severity item: {top['TRIGGER_ULR_TYPE']} changed by "
+            f"{_format_signed_pts(top['TRIGGER_ULR_CHANGE_PTS'])}, latest segment share is "
+            f"{_format_pct(top['LATEST_SHARE'])}, and latest weighted GWP is {format_currency(top['LATEST_GWP'])}."
+        )
+
+    insights.append(
+        f"{len(positive_df):,} segment/risk-code pockets show positive performance under the selected thresholds."
+    )
+    if not positive_df.empty:
+        top_positive = _sort_positive_rows(positive_df).iloc[0]
+        insights.append(
+            f"{top_positive.get(RISK_CODE_POCKET_COLUMN, top_positive[RISK_CODE_COLUMN])} is the strongest positive performer by score: latest weighted GWP is "
+            f"{format_currency(top_positive['LATEST_GWP'])}, latest segment share is "
+            f"{_format_pct(top_positive['LATEST_SHARE'])}, and {top_positive['TRIGGER_ULR_TYPE']} is "
+            f"{format_ulr(top_positive['TRIGGER_LATEST_ULR'])}."
+        )
+    positive_discipline_count = _positive_category_count(positive_df, POSITIVE_DISCIPLINE)
+    if positive_discipline_count:
+        insights.append(
+            f"{positive_discipline_count:,} pockets show Positive Discipline because ULR worsened while segment share reduction was meaningful: "
+            f"at least {thresholds['meaningful_share_reduction_abs_threshold_pts']:.2f} pts."
+        )
+    st.markdown(_bullet_text(insights[:5]))
 
 
 def _aggregate_scope_period_risk(scoped_source, portfolio_source=None):
@@ -2859,10 +4172,7 @@ def _select_trigger_ulr(baseline, latest, selected_ulr_columns, detection_method
     if not available:
         return None
 
-    if detection_method in {
-        "Average selected ULR change",
-        "Average selected ULR deterioration",
-    } and len(available) > 1:
+    if detection_method == "Average selected ULR deterioration" and len(available) > 1:
         baseline_value = float(np.mean([item["baseline"] for item in available]))
         latest_value = float(np.mean([item["latest"] for item in available]))
         return {
@@ -2874,7 +4184,10 @@ def _select_trigger_ulr(baseline, latest, selected_ulr_columns, detection_method
             "TRIGGER_ULR_CHANGE_PTS": latest_value - baseline_value,
         }
 
-    selected = max(available, key=lambda item: item["change"])
+    if detection_method == "Specific selected ULR only":
+        selected = available[0]
+    else:
+        selected = max(available, key=lambda item: item["change"])
 
     return {
         "TRIGGER_ULR_COLUMN": selected["column"],
@@ -2887,24 +4200,104 @@ def _select_trigger_ulr(baseline, latest, selected_ulr_columns, detection_method
 
 
 def _detection_category(row, thresholds):
-    ulr_change = row.get("TRIGGER_ULR_CHANGE_PTS")
-    share_change = row.get(SEGMENT_SHARE_CHANGE_COLUMN, row.get("SHARE_CHANGE_PTS"))
-    if pd.isna(ulr_change) or pd.isna(share_change):
-        return CATEGORY_NEUTRAL
-    if ulr_change > 0 and share_change > 0:
-        return CATEGORY_REVIEW
-    if ulr_change < 0 and share_change < 0:
-        return CATEGORY_OPPORTUNITY
-    if ulr_change > 0 and share_change < 0:
-        return CATEGORY_DISCIPLINE
-    if ulr_change < 0 and share_change > 0:
-        return CATEGORY_GROWTH
-    return CATEGORY_NEUTRAL
+    if _standard_priority_review(row, thresholds):
+        return CATEGORY_PRIORITY_REVIEW
+    if _severe_priority_override(row, thresholds):
+        return CATEGORY_PRIORITY_REVIEW
+    return None
+
+
+def _standard_priority_review(row, thresholds):
+    if not _material_pocket(row, thresholds):
+        return False
+    return (
+        _ulr_deteriorated(row, thresholds)
+        and row[SEGMENT_SHARE_CHANGE_COLUMN]
+        >= thresholds["min_segment_share_increase"]
+        and row["LATEST_PORTFOLIO_SHARE"]
+        >= thresholds["min_latest_portfolio_share"]
+    )
+
+
+def _material_pocket(row, thresholds):
+    return (
+        row["LATEST_GWP"] >= thresholds["min_latest_gwp"]
+        and row["LATEST_SEGMENT_SHARE"] >= thresholds["min_latest_segment_share"]
+    )
+
+
+def _ulr_deteriorated(row, thresholds):
+    return (
+        row["TRIGGER_ULR_CHANGE_PTS"] >= thresholds["min_ulr_deterioration"]
+        and row["TRIGGER_LATEST_ULR"] >= thresholds["min_current_ulr"]
+    )
+
+
+def _share_reduction_abs(row):
+    baseline_share = row.get("BASELINE_SEGMENT_SHARE", row.get("BASELINE_SHARE"))
+    latest_share = row.get("LATEST_SEGMENT_SHARE", row.get("LATEST_SHARE"))
+    if pd.isna(baseline_share) or pd.isna(latest_share):
+        return np.nan
+    return float(baseline_share) - float(latest_share)
+
+
+def _meaningful_share_reduction(row, thresholds):
+    reduction_abs = row.get("SHARE_REDUCTION_ABS")
+    if pd.isna(reduction_abs):
+        return False
+    return bool(
+        float(reduction_abs)
+        >= thresholds["meaningful_share_reduction_abs_threshold"]
+    )
+
+
+def _severe_priority_override(row, thresholds):
+    if not _material_pocket(row, thresholds):
+        return False
+    gwp_growth = row.get("GWP_GROWTH_PCT")
+    return bool(
+        row["TRIGGER_LATEST_ULR"] >= thresholds["severe_current_ulr_threshold"]
+        and row["TRIGGER_ULR_CHANGE_PTS"]
+        >= thresholds["severe_ulr_deterioration_threshold"]
+        and row["LATEST_GWP"] >= thresholds["min_latest_gwp"]
+        and row["GWP_CHANGE"] >= thresholds["material_gwp_increase_threshold"]
+        and pd.notna(gwp_growth)
+        and float(gwp_growth) >= thresholds["material_gwp_growth_threshold"]
+        and not _meaningful_share_reduction(row, thresholds)
+    )
+
+
+def _priority_trigger_type(row, thresholds):
+    if _standard_priority_review(row, thresholds):
+        return "Standard Priority Review"
+    if _severe_priority_override(row, thresholds):
+        return "Severe deterioration override"
+    return ""
+
+
+def _severity(row):
+    high = (
+        row["TRIGGER_LATEST_ULR"] >= 0.80
+        or row["TRIGGER_ULR_CHANGE_PTS"] >= 0.25
+        or (
+            row["TRIGGER_LATEST_ULR"] >= 0.70
+            and row["LATEST_GWP"] >= 100_000_000
+        )
+        or bool(row.get("SEVERE_PRIORITY_OVERRIDE"))
+    )
+    if high:
+        return "High"
+    medium = (
+        row["TRIGGER_LATEST_ULR"] >= 0.65
+        or row["TRIGGER_ULR_CHANGE_PTS"] >= 0.10
+        or row["LATEST_GWP"] >= 50_000_000
+    )
+    return "Medium" if medium else "Low"
 
 
 def _trend_score(row):
-    ulr_norm = np.clip(abs(row["TRIGGER_ULR_CHANGE_PTS"]) / 0.25, 0, 1)
-    share_norm = np.clip(abs(row["SHARE_CHANGE_PTS"]) / 0.02, 0, 1)
+    ulr_norm = np.clip(max(row["TRIGGER_ULR_CHANGE_PTS"], 0) / 0.25, 0, 1)
+    share_norm = np.clip(max(row["SHARE_CHANGE_PTS"], 0) / 0.02, 0, 1)
     latest_share_norm = np.clip(max(row["LATEST_SHARE"], 0) / 0.05, 0, 1)
     return float((0.45 * ulr_norm + 0.35 * share_norm + 0.20 * latest_share_norm) * 100)
 
@@ -2912,39 +4305,148 @@ def _trend_score(row):
 def _computed_reason(row, thresholds):
     code = row.get(RISK_CODE_POCKET_COLUMN, row[RISK_CODE_COLUMN])
     category = row.get("DETECTION_CATEGORY")
-    display_category = _display_category(category)
-    ulr_direction, share_direction = _movement_reason_words(category)
-    ulr_text = (
-        f"{row['TRIGGER_ULR_TYPE']} {ulr_direction} from "
-        f"{format_ulr(row['BASELINE_ULR'])} to {format_ulr(row['TRIGGER_LATEST_ULR'])}"
+    display_category = _display_category(category) if category else "Other"
+    ulr_part = (
+        f"{row['TRIGGER_ULR_TYPE']} moved from {format_ulr(row['BASELINE_ULR'])} "
+        f"to {format_ulr(row['TRIGGER_LATEST_ULR'])} "
+        f"({_format_signed_pts(row['TRIGGER_ULR_CHANGE_PTS'])})"
     )
-    share_text = (
-        f"share inside segment {share_direction} from "
-        f"{_format_pct(row['BASELINE_SHARE'])} to {_format_pct(row['LATEST_SHARE'])}"
+    share_part = (
+        f"share inside segment moved from {_format_pct(row['BASELINE_SHARE'])} "
+        f"to {_format_pct(row['LATEST_SHARE'])} "
+        f"({_format_signed_pts(row['SHARE_CHANGE_PTS'])})"
     )
-    if category in CATEGORY_ORDER:
+    portfolio_part = (
+        f"current portfolio share is {_format_pct(row.get('LATEST_PORTFOLIO_SHARE'))}"
+    )
+    gwp_part = (
+        f"weighted GWP moved from {format_currency(row.get('BASELINE_GWP'))} "
+        f"to {format_currency(row.get('LATEST_GWP'))} "
+        f"({_format_signed_currency(row.get('GWP_CHANGE'))})"
+    )
+    if category == CATEGORY_PRIORITY_REVIEW:
+        if row.get("PRIORITY_TRIGGER_TYPE") == "Severe deterioration override":
+            return (
+                f"{code} flagged as Priority Review by the severe deterioration override "
+                f"because {ulr_part}, {gwp_part}, and {share_part}; the share reduction "
+                "inside segment was not meaningful."
+            )
         return (
-            f"{code} is {display_category} because {ulr_text} and {share_text}. "
-            f"Current weighted GWP is {format_currency(row.get('LATEST_GWP'))}."
+            f"{code} flagged as Priority Review by the standard trigger because "
+            f"{ulr_part}, {share_part}, {portfolio_part}, and {gwp_part}."
         )
     return (
-        f"{code} is not in a main bucket because ULR or share movement is zero or unavailable. "
-        f"Current weighted GWP is {format_currency(row.get('LATEST_GWP'))}."
+        f"{code} classified as {display_category}: {ulr_part}, {gwp_part}, "
+        f"and {share_part}."
     )
 
 
-def _movement_reason_words(category):
-    if category in {CATEGORY_REVIEW, CATEGORY_DISCIPLINE}:
-        ulr_word = "increased" if category == CATEGORY_REVIEW else "worsened"
+def _positive_category(row, thresholds):
+    if not _material_pocket(row, thresholds):
+        return None
+
+    latest_controlled = row["TRIGGER_LATEST_ULR"] <= thresholds["controlled_ulr"]
+    share_increased = (
+        row[SEGMENT_SHARE_CHANGE_COLUMN] >= thresholds["min_segment_share_increase"]
+    )
+    ulr_worsened = _ulr_deteriorated(row, thresholds)
+    ulr_increase_below_deterioration = (
+        row["TRIGGER_ULR_CHANGE_PTS"] < thresholds["min_ulr_deterioration"]
+    )
+    ulr_stable = abs(row["TRIGGER_ULR_CHANGE_PTS"]) <= thresholds["stable_ulr_band"]
+    share_stable = (
+        abs(row[SEGMENT_SHARE_CHANGE_COLUMN])
+        <= thresholds["stable_segment_share_band"]
+    )
+
+    if (
+        row.get("DETECTION_CATEGORY") != CATEGORY_PRIORITY_REVIEW
+        and not row.get("SEVERE_PRIORITY_OVERRIDE")
+        and ulr_worsened
+        and bool(row.get("MEANINGFUL_SHARE_REDUCTION"))
+    ):
+        return POSITIVE_DISCIPLINE
+    if share_increased and ulr_increase_below_deterioration and latest_controlled:
+        return POSITIVE_CONTROLLED_GROWTH
+    if latest_controlled and ulr_stable and share_stable:
+        return POSITIVE_STABLE_MATERIAL
+    return None
+
+
+def _positive_score(row, thresholds):
+    if not row.get("POSITIVE_CATEGORY"):
+        return np.nan
+    latest_share_norm = np.clip(max(row["LATEST_SHARE"], 0) / 0.05, 0, 1)
+    latest_gwp_norm = np.clip(max(row["LATEST_GWP"], 0) / 1_000_000_000, 0, 1)
+    improvement_norm = np.clip(max(-row["TRIGGER_ULR_CHANGE_PTS"], 0) / 0.20, 0, 1)
+    if thresholds["controlled_ulr"] > 0:
+        controlled_ulr_norm = np.clip(
+            (thresholds["controlled_ulr"] - row["TRIGGER_LATEST_ULR"])
+            / thresholds["controlled_ulr"],
+            0,
+            1,
+        )
     else:
-        ulr_word = "improved"
-    share_word = "increased" if category in {CATEGORY_REVIEW, CATEGORY_GROWTH} else "reduced"
-    return ulr_word, share_word
+        controlled_ulr_norm = 1.0 if row["TRIGGER_LATEST_ULR"] <= thresholds["controlled_ulr"] else 0.0
+    score = (
+        0.35 * latest_share_norm
+        + 0.25 * latest_gwp_norm
+        + 0.25 * improvement_norm
+        + 0.15 * controlled_ulr_norm
+    )
+    return float(score * 100)
+
+
+def _positive_reason(row, thresholds):
+    category = row.get("POSITIVE_CATEGORY")
+    if not category:
+        return ""
+
+    code = row.get(RISK_CODE_POCKET_COLUMN, row[RISK_CODE_COLUMN])
+    share_text = (
+        f"share inside segment moved from {_format_pct(row['BASELINE_SHARE'])} "
+        f"to {_format_pct(row['LATEST_SHARE'])} "
+        f"({_format_signed_pts(row['SHARE_CHANGE_PTS'])})"
+    )
+    ulr_text = (
+        f"{row['TRIGGER_ULR_TYPE']} moved from {format_ulr(row['BASELINE_ULR'])} "
+        f"to {format_ulr(row['TRIGGER_LATEST_ULR'])} "
+        f"({_format_signed_pts(row['TRIGGER_ULR_CHANGE_PTS'])})"
+    )
+    gwp_text = (
+        f"weighted GWP moved from {format_currency(row.get('BASELINE_GWP'))} "
+        f"to {format_currency(row.get('LATEST_GWP'))} "
+        f"({_format_signed_currency(row.get('GWP_CHANGE'))})"
+    )
+
+    if category == POSITIVE_CONTROLLED_GROWTH:
+        return (
+            f"{code} classified as Controlled Growth because {share_text}, "
+            f"{row['TRIGGER_ULR_TYPE']} stayed controlled at "
+            f"{format_ulr(row['TRIGGER_LATEST_ULR'])}, and {gwp_text}."
+        )
+    if category == POSITIVE_DISCIPLINE:
+        return (
+            f"{code} classified as Positive Discipline because {ulr_text}, {share_text} "
+            "was a meaningful reduction, the severe Priority Review override was false, "
+            f"and {gwp_text}."
+        )
+    if category == POSITIVE_STABLE_MATERIAL:
+        return (
+            f"{code} classified as Stable Material Performer because {gwp_text}, "
+            f"{row['TRIGGER_ULR_TYPE']} is {format_ulr(row['TRIGGER_LATEST_ULR'])}, "
+            f"ULR movement stayed within +/-{thresholds['stable_ulr_band_pts']:.1f} pts, "
+            f"and share movement stayed within +/-{thresholds['stable_segment_share_band_pts']:.2f} pts."
+        )
+    return ""
 
 
 def _combined_category(row):
-    category = row.get("DETECTION_CATEGORY")
-    return category if category in CATEGORY_ORDER else CATEGORY_NEUTRAL
+    if row.get("DETECTION_CATEGORY") == CATEGORY_PRIORITY_REVIEW:
+        return row["DETECTION_CATEGORY"]
+    if row.get("POSITIVE_CATEGORY"):
+        return row["POSITIVE_CATEGORY"]
+    return "Other"
 
 
 def _with_display_columns(df):
@@ -2954,27 +4456,15 @@ def _with_display_columns(df):
     output["BASELINE_ULR_LABEL"] = output["BASELINE_ULR"].map(format_ulr)
     output["LATEST_ULR_LABEL"] = output["TRIGGER_LATEST_ULR"].map(format_ulr)
     output["ULR_CHANGE_LABEL"] = output["TRIGGER_ULR_CHANGE_PTS"].map(_format_signed_pts)
-    baseline_share_values = (
-        output["BASELINE_SEGMENT_SHARE"]
-        if "BASELINE_SEGMENT_SHARE" in output.columns
-        else output["BASELINE_SHARE"]
-    )
-    latest_share_values = (
-        output["LATEST_SEGMENT_SHARE"]
-        if "LATEST_SEGMENT_SHARE" in output.columns
-        else output["LATEST_SHARE"]
-    )
-    share_change_values = (
-        output[SEGMENT_SHARE_CHANGE_COLUMN]
-        if SEGMENT_SHARE_CHANGE_COLUMN in output.columns
-        else output["SHARE_CHANGE_PTS"]
-    )
-    output["BASELINE_SHARE_LABEL"] = baseline_share_values.map(_format_pct)
-    output["LATEST_SHARE_LABEL"] = latest_share_values.map(_format_pct)
-    output["SHARE_CHANGE_LABEL"] = share_change_values.map(_format_signed_share_pts)
-    output["BASELINE_PORTFOLIO_SHARE_LABEL"] = output.get(
-        "BASELINE_PORTFOLIO_SHARE", pd.Series(index=output.index, dtype=float)
+    output["BASELINE_SHARE_LABEL"] = output.get(
+        "BASELINE_SEGMENT_SHARE", output["BASELINE_SHARE"]
     ).map(_format_pct)
+    output["LATEST_SHARE_LABEL"] = output.get(
+        "LATEST_SEGMENT_SHARE", output["LATEST_SHARE"]
+    ).map(_format_pct)
+    output["SHARE_CHANGE_LABEL"] = output.get(
+        SEGMENT_SHARE_CHANGE_COLUMN, output["SHARE_CHANGE_PTS"]
+    ).map(_format_signed_pts)
     output["LATEST_PORTFOLIO_SHARE_LABEL"] = output.get(
         "LATEST_PORTFOLIO_SHARE", pd.Series(index=output.index, dtype=float)
     ).map(_format_pct)
@@ -2984,6 +4474,12 @@ def _with_display_columns(df):
     output["GWP_GROWTH_LABEL"] = output.get(
         "GWP_GROWTH_PCT", pd.Series(index=output.index, dtype=float)
     ).map(_format_pct)
+    output["PRIORITY_TRIGGER_TYPE_LABEL"] = output.get(
+        "PRIORITY_TRIGGER_TYPE", pd.Series(index=output.index, dtype=object)
+    ).fillna("")
+    output["MEANINGFUL_SHARE_REDUCTION_LABEL"] = output.get(
+        "MEANINGFUL_SHARE_REDUCTION", pd.Series(index=output.index, dtype=object)
+    ).map(_format_bool_flag)
     return output
 
 
@@ -2997,37 +4493,7 @@ def _truncate_label(value, max_chars):
 def _categorized_trends(trend_df):
     if trend_df.empty or "DETECTION_CATEGORY" not in trend_df.columns:
         return pd.DataFrame()
-    return _sort_trend_rows(
-        trend_df[trend_df["DETECTION_CATEGORY"].isin(CATEGORY_ORDER)].copy()
-    )
-
-
-def _apply_display_filters(trend_df, filters):
-    if trend_df.empty:
-        return trend_df.copy()
-    output = trend_df.copy()
-    output = output[output["DETECTION_CATEGORY"].isin(CATEGORY_ORDER)].copy()
-    min_current_gwp = float(filters.get("min_current_gwp", 0.0) or 0.0)
-    min_abs_ulr_change = float(filters.get("min_abs_ulr_change", 0.0) or 0.0)
-    min_abs_share_change = float(filters.get("min_abs_share_change", 0.0) or 0.0)
-    if min_current_gwp > 0:
-        output = output[pd.to_numeric(output["LATEST_GWP"], errors="coerce") >= min_current_gwp].copy()
-    if min_abs_ulr_change > 0:
-        output = output[
-            pd.to_numeric(output["TRIGGER_ULR_CHANGE_PTS"], errors="coerce").abs()
-            >= min_abs_ulr_change
-        ].copy()
-    if min_abs_share_change > 0:
-        share_change_values = (
-            output[SEGMENT_SHARE_CHANGE_COLUMN]
-            if SEGMENT_SHARE_CHANGE_COLUMN in output.columns
-            else output["SHARE_CHANGE_PTS"]
-        )
-        output = output[
-            pd.to_numeric(share_change_values, errors="coerce").abs()
-            >= min_abs_share_change
-        ].copy()
-    return _sort_trend_rows(output)
+    return _sort_trend_rows(trend_df[trend_df["DETECTION_CATEGORY"].notna()].copy())
 
 
 def _positive_trends(trend_df, thresholds):
@@ -3042,14 +4508,19 @@ def _positive_trends(trend_df, thresholds):
 
 def _combined_map_rows(
     trend_df,
-    filters,
+    category_filter,
+    positive_filter,
+    include_positive_performers,
 ):
     if trend_df.empty:
         return trend_df.copy()
 
-    output = _apply_display_filters(trend_df, filters)
+    output = trend_df.copy()
     output["COMBINED_CATEGORY"] = output.apply(_combined_category, axis=1)
-    return output[output["COMBINED_CATEGORY"].isin(CATEGORY_ORDER)].copy()
+    allowed_categories = set(category_filter) | {"Other"}
+    if include_positive_performers:
+        allowed_categories |= set(positive_filter)
+    return output[output["COMBINED_CATEGORY"].isin(allowed_categories)].copy()
 
 
 def _sort_trend_rows(df):
@@ -3057,11 +4528,12 @@ def _sort_trend_rows(df):
         return df.copy()
     output = df.copy()
     output["_CATEGORY_SORT"] = output["DETECTION_CATEGORY"].map(CATEGORY_SORT).fillna(99)
+    output["_SEVERITY_SORT"] = output["SEVERITY"].map(SEVERITY_ORDER).fillna(99)
     output = output.sort_values(
-        ["_CATEGORY_SORT", "TREND_SCORE", "LATEST_GWP"],
-        ascending=[True, False, False],
+        ["_CATEGORY_SORT", "_SEVERITY_SORT", "TREND_SCORE", "LATEST_GWP"],
+        ascending=[True, True, False, False],
     )
-    return output.drop(columns=["_CATEGORY_SORT"])
+    return output.drop(columns=["_CATEGORY_SORT", "_SEVERITY_SORT"])
 
 
 def _sort_positive_rows(df):
@@ -3351,32 +4823,32 @@ def _add_map_quadrant_labels(fig, x_range, y_range):
     fig.add_annotation(
         x=x_max,
         y=y_max,
-        text="<b>Review:</b> ULR up, share up",
+        text="<b>Priority Review:</b> standard trigger",
         xanchor="right",
-        yanchor="top",
-        **annotation_style,
-    )
-    fig.add_annotation(
-        x=x_min,
-        y=y_min,
-        text="<b>Opportunity:</b> ULR down, share down",
-        xanchor="left",
-        yanchor="bottom",
-        **annotation_style,
-    )
-    fig.add_annotation(
-        x=x_min,
-        y=y_max,
-        text="<b>Growth:</b> ULR down, share up",
-        xanchor="left",
         yanchor="top",
         **annotation_style,
     )
     fig.add_annotation(
         x=x_max,
         y=y_min,
-        text="<b>Discipline:</b> ULR up, share down",
+        text="<b>Priority/Discipline:</b> severe override or meaningful reduction",
         xanchor="right",
+        yanchor="bottom",
+        **annotation_style,
+    )
+    fig.add_annotation(
+        x=x_min,
+        y=y_max,
+        text="<b>Controlled Growth:</b> share higher, ULR controlled",
+        xanchor="left",
+        yanchor="top",
+        **annotation_style,
+    )
+    fig.add_annotation(
+        x=x_min,
+        y=y_min,
+        text="<b>Stable Material Performer / Other:</b> improving or stable",
+        xanchor="left",
         yanchor="bottom",
         **annotation_style,
     )
