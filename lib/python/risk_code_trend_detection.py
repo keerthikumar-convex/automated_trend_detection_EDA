@@ -2018,32 +2018,32 @@ def _combined_detection_results(
                 "TRIGGER_ULR_TYPE",
                 pd.Series("N/A", index=source.index),
             ),
-            "ULR movement": source["TRIGGER_ULR_CHANGE_PTS"].map(_format_signed_pts),
-            "Share movement inside segment": share_change_values.map(
-                _format_signed_share_pts
-            ),
-            "Latest weighted GWP": source["LATEST_GWP"].map(format_currency),
-            "Current ULR": source["TRIGGER_LATEST_ULR"].map(format_ulr),
+            "ULR movement": source["TRIGGER_ULR_CHANGE_PTS"] * 100,
+            "Share movement inside segment": share_change_values * 100,
+            "Latest weighted GWP": source["LATEST_GWP"] / 1_000_000,
+            "Current ULR": source["TRIGGER_LATEST_ULR"] * 100,
             "Computed reason": source.get(
                 "COMPUTED_REASON",
                 pd.Series(index=source.index, dtype=object),
             ),
-            "Baseline ULR": source["BASELINE_ULR"].map(format_ulr),
-            "Baseline share inside segment": baseline_share_values.map(_format_pct),
-            "Current share inside segment": latest_share_values.map(_format_pct),
+            "Baseline ULR": source["BASELINE_ULR"] * 100,
+            "Baseline share inside segment": baseline_share_values * 100,
+            "Current share inside segment": latest_share_values * 100,
             "Baseline portfolio share": source.get(
                 "BASELINE_PORTFOLIO_SHARE",
                 pd.Series(index=source.index, dtype=float),
-            ).map(_format_pct),
+            )
+            * 100,
             "Latest portfolio share": source.get(
                 "LATEST_PORTFOLIO_SHARE",
                 pd.Series(index=source.index, dtype=float),
-            ).map(_format_pct),
-            "Baseline weighted GWP": source["BASELINE_GWP"].map(format_currency),
-            "Latest weighted GWP detail": source["LATEST_GWP"].map(format_currency),
-            "GWP change": source["GWP_CHANGE"].map(_format_signed_currency),
-            "Weighted GWP growth %": source["GWP_GROWTH_PCT"].map(_format_pct),
-            "Trend score": source["TREND_SCORE"].map(_format_score),
+            )
+            * 100,
+            "Baseline weighted GWP": source["BASELINE_GWP"] / 1_000_000,
+            "Latest weighted GWP detail": source["LATEST_GWP"] / 1_000_000,
+            "GWP change": source["GWP_CHANGE"] / 1_000_000,
+            "Weighted GWP growth %": source["GWP_GROWTH_PCT"] * 100,
+            "Trend score": source["TREND_SCORE"],
             "_category_sort": source["Category"].map(_combined_detection_sort),
             "_sort_score": source["TREND_SCORE"].fillna(0),
             "_latest_gwp": source["LATEST_GWP"].fillna(0),
@@ -2208,15 +2208,15 @@ def _apply_detection_table_column_filter(display_df, column):
         return display_df
 
     filter_key = _detection_table_filter_key(column)
-    values = display_df[column].fillna("N/A").astype(str)
     if _is_detection_table_numeric_filter_column(column):
         return _apply_detection_table_numeric_filter(
             display_df,
             column,
-            values,
+            display_df[column],
             filter_key,
         )
 
+    values = display_df[column].fillna("N/A").astype(str)
     unique_values = sorted(values.unique(), key=lambda value: value.lower())
     if len(unique_values) <= 200:
         values_key = f"{filter_key}_values"
@@ -2269,8 +2269,10 @@ def _detection_table_numeric_filter_columns():
 
 
 def _apply_detection_table_numeric_filter(display_df, column, values, filter_key):
-    numeric_values = values.map(_numeric_value_from_display_text)
-    numeric_values = pd.to_numeric(numeric_values, errors="coerce")
+    numeric_values = pd.to_numeric(values, errors="coerce")
+    if numeric_values.isna().all():
+        numeric_values = values.map(_numeric_value_from_display_text)
+        numeric_values = pd.to_numeric(numeric_values, errors="coerce")
     valid_values = numeric_values.dropna()
     if valid_values.empty:
         st.info(f"No numeric values are available for {column}.")
@@ -2353,14 +2355,32 @@ def _parse_detection_table_numeric_threshold(value, column=None):
     text_value = str(value).strip()
     if not text_value:
         return None
+    if _is_detection_table_currency_filter_column(column):
+        return _parse_detection_table_currency_threshold(text_value)
     numeric_value = _numeric_value_from_display_text(text_value)
-    if (
-        numeric_value is not None
-        and _is_detection_table_currency_filter_column(column)
-        and _is_plain_numeric_threshold(text_value)
-    ):
-        return numeric_value * 1_000_000
     return numeric_value
+
+
+def _parse_detection_table_currency_threshold(value):
+    text_value = (
+        str(value)
+        .strip()
+        .lower()
+        .replace("$", "")
+        .replace(",", "")
+    )
+    if not text_value:
+        return None
+    multiplier = 1.0
+    if text_value.endswith("bn"):
+        multiplier = 1_000.0
+        text_value = text_value[:-2].strip()
+    elif text_value.endswith("m"):
+        text_value = text_value[:-1].strip()
+    try:
+        return float(text_value) * multiplier
+    except ValueError:
+        return None
 
 
 def _is_detection_table_currency_filter_column(column):
@@ -2386,7 +2406,7 @@ def _is_plain_numeric_threshold(value):
 
 def _numeric_filter_help_text(column):
     if _is_detection_table_currency_filter_column(column):
-        return "For GWP columns, plain numbers are in millions: enter 25 for $25m. Use $14,149 for raw dollar thresholds or 1.5bn for $1.5bn."
+        return "For GWP columns, values are in millions: enter 25 for $25m or 1.5bn for $1.5bn."
     if "ULR" in column or "share" in column.lower() or "growth" in column.lower():
         return "Use displayed percentage-point or percent values. Example: enter 15 for 15 pts or 15%."
     return "Enter a numeric threshold using the same units shown in the table."
@@ -2414,7 +2434,7 @@ def _format_detection_filter_numeric_value(column, value):
         return "N/A"
     value = float(value)
     if _is_detection_table_currency_filter_column(column):
-        return format_currency(value)
+        return _format_million_currency(value)
     if column in {"ULR movement"}:
         return f"{value:+,.1f} pts"
     if column in {"Share movement inside segment"}:
@@ -2450,9 +2470,31 @@ def _detection_table_row_styles(row):
 
 
 def _detection_table_column_config():
+    numeric_formats = _detection_table_numeric_formats()
     return {
-        column: st.column_config.Column(width=width)
+        column: (
+            st.column_config.NumberColumn(width=width, format=numeric_formats[column])
+            if column in numeric_formats
+            else st.column_config.Column(width=width)
+        )
         for column, width in _detection_table_column_widths().items()
+    }
+
+
+def _detection_table_numeric_formats():
+    return {
+        "Baseline ULR": "%.1f%%",
+        "Current ULR": "%.1f%%",
+        "ULR movement": "%+.1f pts",
+        "Baseline share inside segment": "%.2f%%",
+        "Current share inside segment": "%.2f%%",
+        "Share movement inside segment": "%+.2f pts",
+        "Baseline portfolio share": "%.2f%%",
+        "Latest portfolio share": "%.2f%%",
+        "Baseline weighted GWP": "$%.0fm",
+        "Latest weighted GWP": "$%.0fm",
+        "GWP change": "$%+.0fm",
+        "Weighted GWP growth %": "%.2f%%",
     }
 
 
@@ -2590,6 +2632,8 @@ def _points_table_cell_style(value):
 def _numeric_value_from_display_text(value):
     if value is None or pd.isna(value):
         return None
+    if isinstance(value, (int, float, np.integer, np.floating)):
+        return float(value)
     text_value = str(value).strip()
     if not text_value or text_value.upper() == "N/A":
         return None
@@ -2611,6 +2655,14 @@ def _numeric_value_from_display_text(value):
         return float(cleaned) * multiplier
     except ValueError:
         return None
+
+
+def _format_million_currency(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    value = float(value)
+    sign = "-" if value < 0 else ""
+    return f"{sign}${abs(value):,.0f}m"
 
 
 def _render_headline_detection_cards(detection_df, thresholds):
