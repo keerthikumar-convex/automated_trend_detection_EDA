@@ -122,12 +122,12 @@ def render_risk_code_trend_detection_page():
     _apply_page_style()
     _apply_trend_page_style()
 
-    st.title("Risk Code Trend Detection")
+    st.title("Risk Code Movement Analysis")
     st.caption(
         "Compares ULR movement with premium/share movement and acquisition-cost movement inside each reserving segment."
     )
 
-    st.sidebar.header("Risk Code Trend Filters")
+    st.sidebar.header("Risk Code Movement Filters")
     include_unmapped = st.sidebar.checkbox(
         "Include unmapped risk codes",
         value=False,
