@@ -23,7 +23,7 @@ page = st.sidebar.radio(
         "Broker Analysis",
         "Placing Basis Analysis",
         "Risk Code Analysis",
-        "Risk Code Trend Detection",
+        "Risk Code Movement Analysis",
         "Acquisition Cost Analysis",
        # "Executive Insights",
        # "Reserving Segment Analysis",
@@ -38,7 +38,7 @@ elif page == "Placing Basis Analysis":
     render_placing_basis_page()
 elif page == "Risk Code Analysis":
     render_risk_code_page()
-elif page == "Risk Code Trend Detection":
+elif page == "Risk Code Movement Analysis":
     render_risk_code_trend_detection_page()
 elif page == "Acquisition Cost Analysis":
     render_acq_cost_page()
