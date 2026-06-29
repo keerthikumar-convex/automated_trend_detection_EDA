@@ -65,6 +65,10 @@
     {
       "objectId": "compute_BROKER_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY",
       "objectType": "RECIPE"
+    },
+    {
+      "objectId": "ACQ_COST_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY",
+      "objectType": "DATASET"
     }
   ],
   "shared": [],
