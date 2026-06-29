@@ -2006,41 +2006,6 @@
             "empty": true
           }
         }
-      },
-      {
-        "column": "POLICY_REF",
-        "type": "columnFilter",
-        "currentMode": "FACET",
-        "active": true,
-        "facet": {
-          "type": "facet",
-          "column": "POLICY_REF",
-          "columnType": "ALPHANUM",
-          "currentMode": "ALPHANUM",
-          "sort": "count",
-          "selectedValues": {
-            "AA615E20A054": true
-          }
-        },
-        "alphanumFilter": {
-          "type": "alphanum",
-          "column": "POLICY_REF",
-          "selectedValues": [],
-          "params": {
-            "mode": "full_string",
-            "normalization": "exact"
-          }
-        },
-        "validityFilter": {
-          "type": "validity",
-          "column": "POLICY_REF",
-          "params": {
-            "type": "Text",
-            "ok": true,
-            "nok": true,
-            "empty": true
-          }
-        }
       }
     ],
     "previewMode": "ALL_ROWS"
