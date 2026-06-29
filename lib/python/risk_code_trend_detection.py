@@ -43,6 +43,9 @@ from risk_code import (
 
 
 ALL_RESERVING_SEGMENTS = "All reserving segments"
+MOVEMENT_VIEW_PREMIUM = "Premium / Share movement"
+MOVEMENT_VIEW_ACQ_COST = "Acquisition Cost movement"
+ACQ_COST_RISK_CODE_ULR_DATASET = "ACQ_COST_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY"
 AVERAGE_ULR_COLUMN = "AVERAGE_SELECTED_ULR"
 RESERVING_SEGMENT_DISPLAY_COLUMN = "RESERVING_SEGMENT_DISPLAY"
 RISK_CODE_POCKET_COLUMN = "RISK_CODE_POCKET"
@@ -52,6 +55,18 @@ SEGMENT_RISK_CODE_SHARE_COLUMN = "SEGMENT_RISK_CODE_SHARE"
 PORTFOLIO_RISK_CODE_SHARE_COLUMN = "PORTFOLIO_RISK_CODE_SHARE"
 SEGMENT_SHARE_CHANGE_COLUMN = "SEGMENT_SHARE_CHANGE_PTS"
 PORTFOLIO_SHARE_CHANGE_COLUMN = "PORTFOLIO_SHARE_CHANGE_PTS"
+ACQ_WEIGHTED_GWP_COLUMN = "ACQ_WEIGHTED_GWP"
+ULR_WEIGHTED_GWP_COLUMN = "ULR_WEIGHTED_GWP"
+ACQ_COST_SPEND_COLUMN = "WEIGHTED_ACQ_COST_SPEND"
+ACQ_COST_RATIO_COLUMN = "ACQ_COST_RATIO"
+ACQ_COST_RAW_COLUMN = "WEIGHTED_TOTAL_GROSS_ACQ_COSTS_RAW"
+ACQ_COST_MAGNITUDE_COLUMN = "WEIGHTED_ACQ_COST_MAGNITUDE"
+ACQ_COST_RATIO_CHANGE_COLUMN = "ACQ_COST_RATIO_CHANGE_PTS"
+ACQ_COST_SPEND_CHANGE_COLUMN = "ACQ_COST_SPEND_CHANGE"
+ACQ_GWP_CHANGE_COLUMN = "ACQ_GWP_CHANGE"
+HAS_ULR_MATCH_COLUMN = "HAS_ULR_MATCH"
+CAN_CLASSIFY_COLUMN = "CAN_CLASSIFY"
+CLASSIFICATION_STATUS_COLUMN = "CLASSIFICATION_STATUS"
 POCKET_KEY_COLUMNS = [RESERVING_SEGMENT_COLUMN, RISK_CODE_COLUMN]
 
 CATEGORY_REVIEW = "Review"
@@ -109,7 +124,7 @@ def render_risk_code_trend_detection_page():
 
     st.title("Risk Code Trend Detection")
     st.caption(
-        "Compares ULR movement with risk-code share movement inside each reserving segment."
+        "Compares ULR movement with premium/share movement and acquisition-cost movement inside each reserving segment."
     )
 
     st.sidebar.header("Risk Code Trend Filters")
@@ -212,6 +227,22 @@ def render_risk_code_trend_detection_page():
         ULR_LABELS.get(col, col) for col in selected_ulr_columns
     ]
 
+    acq_display_filters = _render_acq_cost_display_filter_controls()
+    acq_display_filters["include_acq_other"] = st.sidebar.checkbox(
+        "Include Other acquisition-cost pockets",
+        value=True,
+        key="risk_code_trend_include_acq_other",
+        help=(
+            "Shows acquisition-cost rows that do not fall into Review, Opportunity, "
+            "Discipline, or Growth because movement is zero, unavailable, invalid, "
+            "unmapped, or non-classifiable."
+        ),
+    )
+    acq_display_filters["detection_method"] = detection_method
+    acq_display_filters["selected_ulr_labels"] = [
+        ULR_LABELS.get(col, col) for col in selected_ulr_columns
+    ]
+
     filtered_scope_df = scope_period_df.copy()
     if selected_risk_codes:
         filtered_scope_df = filtered_scope_df[
@@ -233,12 +264,66 @@ def render_risk_code_trend_detection_page():
     selected_period_label = period_labels.get(selected_period, selected_period)
     start_period_label = period_labels.get(lookback_start_period, lookback_start_period)
     scope_label = selected_reserving_segment or ALL_RESERVING_SEGMENTS
+
+    acq_source, all_acq_scope_period_df = _load_acq_cost_trend_base_analysis(
+        include_unmapped
+    )
+    acq_scope_period_df = pd.DataFrame()
+    filtered_acq_scope_df = pd.DataFrame()
+    acq_trend_df = pd.DataFrame()
+    acq_display_trend_df = pd.DataFrame()
+    acq_categorized_df = pd.DataFrame()
+    acq_detection_results_df = pd.DataFrame()
+    if not all_acq_scope_period_df.empty:
+        acq_scope_period_df = _filter_reserving_segment(
+            all_acq_scope_period_df,
+            selected_reserving_segment,
+        )
+        filtered_acq_scope_df = acq_scope_period_df.copy()
+        if selected_risk_codes and not filtered_acq_scope_df.empty:
+            filtered_acq_scope_df = filtered_acq_scope_df[
+                filtered_acq_scope_df[RISK_CODE_COLUMN].isin(selected_risk_codes)
+            ].copy()
+        if not acq_scope_period_df.empty:
+            acq_trend_df = _acq_trend_result_from_cache(
+                acq_scope_period_df,
+                selected_period,
+                lookback_start_period,
+                selected_ulr_columns,
+                detection_method,
+            )
+            if selected_risk_codes and not acq_trend_df.empty:
+                acq_trend_df = acq_trend_df[
+                    acq_trend_df[RISK_CODE_COLUMN].isin(selected_risk_codes)
+                ].copy()
+
     latest_scope = _period_or_latest_before(scope_period_df, selected_period)
     display_filters["selected_scope_current_gwp"] = (
         latest_scope[PREMIUM_COLUMN].sum() if not latest_scope.empty else 0.0
     )
     display_trend_df = _apply_display_filters(trend_df, display_filters)
     categorized_df = _categorized_trends(display_trend_df)
+
+    latest_acq_scope = _period_or_latest_before(filtered_acq_scope_df, selected_period)
+    acq_display_filters["selected_scope_current_acq_spend"] = (
+        latest_acq_scope[ACQ_COST_SPEND_COLUMN].sum()
+        if not latest_acq_scope.empty and ACQ_COST_SPEND_COLUMN in latest_acq_scope.columns
+        else 0.0
+    )
+    acq_display_filters["selected_scope_current_acq_gwp"] = (
+        latest_acq_scope[ACQ_WEIGHTED_GWP_COLUMN].sum()
+        if not latest_acq_scope.empty and ACQ_WEIGHTED_GWP_COLUMN in latest_acq_scope.columns
+        else 0.0
+    )
+    acq_display_trend_df = _apply_acq_cost_display_filters(
+        acq_trend_df,
+        acq_display_filters,
+    )
+    acq_categorized_df = _categorized_acq_cost_trends(acq_display_trend_df)
+    acq_detection_results_df = _combined_acq_cost_detection_results(
+        acq_display_trend_df,
+        acq_display_filters,
+    )
 
     _render_header_kpis(
         scope_period_df,
@@ -247,9 +332,16 @@ def render_risk_code_trend_detection_page():
         categorized_df,
         selected_period,
         display_filters,
+        acq_scope_period_df=filtered_acq_scope_df,
+        acq_categorized_df=acq_categorized_df,
     )
 
+    movement_view = _render_movement_view_selector()
+
     st.subheader("2. Risk Code Detection Summary")
+    st.caption(
+        "Premium / Share movement. This table remains premium/share only and uses ULR movement against risk-code share movement inside each reserving segment."
+    )
     detection_results_df = _combined_detection_results(
         display_trend_df,
         display_filters,
@@ -261,78 +353,161 @@ def render_risk_code_trend_detection_page():
         selected_period_label,
     )
 
-    st.subheader("3. Risk Code Movement Map")
+    st.subheader("3. Acquisition Cost Movement Summary")
     st.caption(
-        "Each bubble is one reserving-segment/risk-code pocket. X-axis shows ULR change, "
-        "Y-axis shows share change inside the reserving segment, and bubble size shows current GWP."
+        f"Acquisition Cost movement. This separate table uses {ACQ_COST_RISK_CODE_ULR_DATASET} and does not mix premium/share columns with acquisition-cost movement columns."
     )
-    map_frames = _build_portfolio_map_animation_frames(
-        scope_period_df,
-        lookback_start_period,
-        selected_period,
-        selected_ulr_columns,
-        detection_method,
-        display_filters,
-        selected_risk_codes=selected_risk_codes,
+    _render_acq_cost_movement_summary(
+        acq_detection_results_df,
+        acq_display_filters,
+        start_period_label,
+        selected_period_label,
+        source_available=not acq_source.empty,
     )
-    if len(map_frames) < 2:
-        st.info("Select at least two accounting periods for trend detection and portfolio-map animation.")
-    else:
-        map_fig = plot_animated_contradiction_map(
-            map_frames,
-            display_filters,
-            scope_label=scope_label,
-            fallback_period_range_label=f"{start_period_label} to {selected_period_label}",
+
+    st.subheader("4. Risk Code Movement Map")
+    if movement_view == MOVEMENT_VIEW_PREMIUM:
+        st.caption(
+            "Premium / Share movement. Each bubble is one reserving-segment/risk-code pocket. X-axis shows ULR change, Y-axis shows share change inside the reserving segment, and bubble size shows current weighted GWP."
         )
-        if map_fig is not None:
-            st.plotly_chart(map_fig, use_container_width=True)
+        map_frames = _build_portfolio_map_animation_frames(
+            scope_period_df,
+            lookback_start_period,
+            selected_period,
+            selected_ulr_columns,
+            detection_method,
+            display_filters,
+            selected_risk_codes=selected_risk_codes,
+        )
+        if len(map_frames) < 2:
+            st.info("Select at least two accounting periods for trend detection and portfolio-map animation.")
         else:
-            st.info("No movement-bucket rows match the current display filters.")
-
-    st.subheader("4. Why this risk-code pocket was flagged")
-    st.caption(
-        "Select a classified risk-code pocket to see how ULR, segment share, and GWP moved from the lookback period to the selected period."
-    )
-    _render_selected_risk_code_evidence(
-        scope_period_df,
-        display_trend_df,
-        detection_results_df,
-        selected_ulr_columns,
-        selected_period,
-        lookback_start_period,
-        display_filters,
-    )
-
-    st.subheader("5. Risk Code ULR Diagnostic Bubble Chart")
-    st.caption(
-        "This supporting chart shows selected movement-alignment buckets by weighted ULR and weighted GWP over time."
-    )
-    bubble_chart_categories = _visible_category_order(display_filters)
-    bubble_chart_key = "risk_code_trend_bubble_chart_category"
-    if st.session_state.get(bubble_chart_key) not in bubble_chart_categories:
-        st.session_state[bubble_chart_key] = bubble_chart_categories[0]
-    bubble_chart_category = st.selectbox(
-        "Bubble chart bucket",
-        options=bubble_chart_categories,
-        index=bubble_chart_categories.index(st.session_state[bubble_chart_key]),
-        key=bubble_chart_key,
-    )
-    if selected_period == lookback_start_period:
-        st.info("At least two accounting periods are needed to animate ULR movement.")
+            map_fig = plot_animated_contradiction_map(
+                map_frames,
+                display_filters,
+                scope_label=scope_label,
+                fallback_period_range_label=f"{start_period_label} to {selected_period_label}",
+            )
+            if map_fig is not None:
+                st.plotly_chart(map_fig, use_container_width=True)
+            else:
+                st.info("No premium/share movement-bucket rows match the current display filters.")
     else:
-        bubble_fig = plot_risk_code_ulr_diagnostic_bubble(
-            filtered_scope_df,
+        st.caption(
+            "Acquisition Cost movement. Each bubble is one reserving-segment/risk-code pocket. X-axis shows ULR change, Y-axis shows acquisition-cost ratio movement, and bubble size shows current weighted acquisition-cost spend."
+        )
+        map_frames = _build_acq_cost_map_animation_frames(
+            acq_scope_period_df,
+            lookback_start_period,
+            selected_period,
+            selected_ulr_columns,
+            detection_method,
+            acq_display_filters,
+            selected_risk_codes=selected_risk_codes,
+        )
+        if len(map_frames) < 2:
+            st.info("Acquisition-cost movement map needs at least two available accounting periods from the acquisition-cost diagnostic dataset.")
+        else:
+            map_fig = plot_animated_acq_cost_movement_map(
+                map_frames,
+                acq_display_filters,
+                scope_label=scope_label,
+                fallback_period_range_label=f"{start_period_label} to {selected_period_label}",
+            )
+            if map_fig is not None:
+                st.plotly_chart(map_fig, use_container_width=True)
+            else:
+                st.info("No acquisition-cost movement-bucket rows match the current display filters.")
+
+    st.subheader("5. Why this risk-code pocket was flagged")
+    if movement_view == MOVEMENT_VIEW_PREMIUM:
+        st.caption(
+            "Premium / Share movement. Select a classified risk-code pocket to see how ULR, segment share, and GWP moved from the lookback period to the selected period."
+        )
+        _render_selected_risk_code_evidence(
+            scope_period_df,
             display_trend_df,
+            detection_results_df,
+            selected_ulr_columns,
             selected_period,
             lookback_start_period,
-            selected_ulr_columns,
-            bubble_chart_category,
-            top_n=15,
+            display_filters,
         )
-        if bubble_fig is not None:
-            st.plotly_chart(bubble_fig, use_container_width=True)
+    else:
+        st.caption(
+            "Acquisition Cost movement. Select a classified risk-code pocket to see how ULR, acquisition-cost ratio, acquisition-cost spend, and weighted GWP moved over time."
+        )
+        _render_selected_acq_cost_evidence(
+            acq_scope_period_df,
+            acq_display_trend_df,
+            acq_detection_results_df,
+            selected_ulr_columns,
+            selected_period,
+            lookback_start_period,
+            acq_display_filters,
+        )
+
+    st.subheader("6. Risk Code ULR Diagnostic Bubble Chart")
+    if movement_view == MOVEMENT_VIEW_PREMIUM:
+        st.caption(
+            "Premium / Share movement context. This supporting chart shows selected premium/share movement buckets by weighted ULR and weighted GWP over time."
+        )
+        bubble_chart_categories = _visible_category_order(display_filters)
+        bubble_chart_key = "risk_code_trend_bubble_chart_category"
+        if st.session_state.get(bubble_chart_key) not in bubble_chart_categories:
+            st.session_state[bubble_chart_key] = bubble_chart_categories[0]
+        bubble_chart_category = st.selectbox(
+            "Bubble chart bucket",
+            options=bubble_chart_categories,
+            index=bubble_chart_categories.index(st.session_state[bubble_chart_key]),
+            key=bubble_chart_key,
+        )
+        if selected_period == lookback_start_period:
+            st.info("At least two accounting periods are needed to animate ULR movement.")
         else:
-            st.info("No ULR diagnostic bubble chart is available for the selected filters.")
+            bubble_fig = plot_risk_code_ulr_diagnostic_bubble(
+                filtered_scope_df,
+                display_trend_df,
+                selected_period,
+                lookback_start_period,
+                selected_ulr_columns,
+                bubble_chart_category,
+                top_n=15,
+            )
+            if bubble_fig is not None:
+                st.plotly_chart(bubble_fig, use_container_width=True)
+            else:
+                st.info("No premium/share ULR diagnostic bubble chart is available for the selected filters.")
+    else:
+        st.caption(
+            "Acquisition Cost movement context. This supporting chart ranks pockets by current weighted acquisition-cost spend, sizes bubbles by spend, and colors bubbles by acquisition-cost ratio."
+        )
+        bubble_chart_categories = _visible_acq_category_order(acq_display_filters)
+        bubble_chart_key = "risk_code_trend_acq_bubble_chart_category"
+        if st.session_state.get(bubble_chart_key) not in bubble_chart_categories:
+            st.session_state[bubble_chart_key] = bubble_chart_categories[0]
+        bubble_chart_category = st.selectbox(
+            "Acquisition-cost bubble chart bucket",
+            options=bubble_chart_categories,
+            index=bubble_chart_categories.index(st.session_state[bubble_chart_key]),
+            key=bubble_chart_key,
+        )
+        if selected_period == lookback_start_period:
+            st.info("At least two accounting periods are needed to animate acquisition-cost ULR movement.")
+        else:
+            bubble_fig = plot_acq_cost_ulr_diagnostic_bubble(
+                filtered_acq_scope_df,
+                acq_display_trend_df,
+                selected_period,
+                lookback_start_period,
+                selected_ulr_columns,
+                bubble_chart_category,
+                top_n=15,
+            )
+            if bubble_fig is not None:
+                st.plotly_chart(bubble_fig, use_container_width=True)
+            else:
+                st.info("No acquisition-cost ULR diagnostic bubble chart is available for the selected filters.")
 
 
 @st.cache_data(show_spinner=False, ttl=600)
@@ -354,6 +529,23 @@ def _load_trend_base_analysis(include_unmapped):
         portfolio_source=risk_source,
     )
     return risk_source, scope_period_df
+
+
+@st.cache_data(show_spinner=False, ttl=600)
+def _load_acq_cost_trend_source(include_unmapped):
+    return prepare_acq_cost_trend_data(
+        load_dataiku_dataset(ACQ_COST_RISK_CODE_ULR_DATASET),
+        include_unmapped=include_unmapped,
+        dataset_label=ACQ_COST_RISK_CODE_ULR_DATASET,
+    )
+
+
+@st.cache_data(show_spinner=False, ttl=600)
+def _load_acq_cost_trend_base_analysis(include_unmapped):
+    acq_source = _load_acq_cost_trend_source(include_unmapped)
+    if acq_source.empty:
+        return acq_source, pd.DataFrame()
+    return acq_source, _aggregate_acq_cost_scope_period_risk(acq_source)
 
 
 @st.cache_data(show_spinner=False, ttl=600)
@@ -388,6 +580,22 @@ def _trend_result_from_cache(
     )
 
 
+def _acq_trend_result_from_cache(
+    filtered_scope_df,
+    selected_period,
+    lookback_start_period,
+    selected_ulr_columns,
+    detection_method,
+):
+    return _cached_build_acq_cost_trend_detection(
+        filtered_scope_df,
+        selected_period,
+        lookback_start_period,
+        tuple(selected_ulr_columns),
+        detection_method,
+    )
+
+
 @st.cache_data(show_spinner=False, ttl=600)
 def _cached_build_risk_code_trend_detection(
     scope_period_df,
@@ -403,6 +611,23 @@ def _cached_build_risk_code_trend_detection(
         selected_ulr_columns=list(selected_ulr_columns),
         detection_method=detection_method,
         thresholds={},
+    )
+
+
+@st.cache_data(show_spinner=False, ttl=600)
+def _cached_build_acq_cost_trend_detection(
+    scope_period_df,
+    selected_period,
+    lookback_start_period,
+    selected_ulr_columns,
+    detection_method,
+):
+    return build_acq_cost_trend_detection(
+        scope_period_df,
+        selected_period=selected_period,
+        lookback_start_period=lookback_start_period,
+        selected_ulr_columns=list(selected_ulr_columns),
+        detection_method=detection_method,
     )
 
 
@@ -446,14 +671,30 @@ def _include_other_bucket(filters):
     return bool(filters.get("include_other", False)) if filters else False
 
 
+def _include_acq_other_bucket(filters):
+    return bool(filters.get("include_acq_other", False)) if filters else False
+
+
 def _visible_category_order(filters):
     if _include_other_bucket(filters):
         return CATEGORY_DISPLAY_ORDER
     return CATEGORY_ORDER
 
 
+def _visible_acq_category_order(filters):
+    if _include_acq_other_bucket(filters):
+        return CATEGORY_DISPLAY_ORDER
+    return CATEGORY_ORDER
+
+
 def _internal_visible_categories(filters):
     if _include_other_bucket(filters):
+        return [*CATEGORY_ORDER, CATEGORY_NEUTRAL]
+    return CATEGORY_ORDER
+
+
+def _internal_visible_acq_categories(filters):
+    if _include_acq_other_bucket(filters):
         return [*CATEGORY_ORDER, CATEGORY_NEUTRAL]
     return CATEGORY_ORDER
 
@@ -513,6 +754,118 @@ def prepare_trend_risk_code_data(df, include_unmapped=False, dataset_label="risk
         else:
             cleaned[col] = np.nan
     return cleaned
+
+
+def prepare_acq_cost_trend_data(
+    df,
+    include_unmapped=False,
+    dataset_label=ACQ_COST_RISK_CODE_ULR_DATASET,
+):
+    if df is None or df.empty:
+        return pd.DataFrame()
+
+    cleaned = _uppercase_columns(df)
+    cleaned = _standardise_risk_code_column(cleaned)
+    cleaned = clean_accounting_period(cleaned)
+    _standardise_ulr_columns(cleaned)
+
+    required = [
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        RESERVING_SEGMENT_COLUMN,
+        RISK_CODE_COLUMN,
+        ACQ_WEIGHTED_GWP_COLUMN,
+        ACQ_COST_SPEND_COLUMN,
+        ACQ_COST_RATIO_COLUMN,
+        CAN_CLASSIFY_COLUMN,
+    ]
+    missing = [col for col in required if col not in cleaned.columns]
+    if missing:
+        st.warning(f"{dataset_label} is missing required column(s): " + ", ".join(missing))
+        return pd.DataFrame()
+
+    numeric_cols = [
+        ACQ_WEIGHTED_GWP_COLUMN,
+        ULR_WEIGHTED_GWP_COLUMN,
+        ACQ_COST_SPEND_COLUMN,
+        ACQ_COST_RATIO_COLUMN,
+        ACQ_COST_RAW_COLUMN,
+        ACQ_COST_MAGNITUDE_COLUMN,
+        "ACQ_POLICY_COUNT",
+        "ULR_POLICY_COUNT",
+        "ACQ_ROW_COUNT",
+        "ULR_ROW_COUNT",
+        "MAPPED_POLICY_COUNT",
+        "UNMAPPED_POLICY_COUNT",
+        "POSITIVE_ACQ_COST_ROW_COUNT",
+        "NEGATIVE_ACQ_COST_ROW_COUNT",
+        "ZERO_ACQ_COST_ROW_COUNT",
+    ] + ULR_COLUMNS
+    for col in numeric_cols:
+        if col in cleaned.columns:
+            cleaned[col] = pd.to_numeric(cleaned[col], errors="coerce")
+
+    for flag_col in [HAS_ULR_MATCH_COLUMN, CAN_CLASSIFY_COLUMN]:
+        if flag_col in cleaned.columns:
+            cleaned[flag_col] = _normalise_binary_flag_series(cleaned[flag_col])
+        else:
+            cleaned[flag_col] = 0
+
+    if CLASSIFICATION_STATUS_COLUMN not in cleaned.columns:
+        cleaned[CLASSIFICATION_STATUS_COLUMN] = "N/A"
+
+    cleaned = cleaned.dropna(
+        subset=[
+            PERIOD_STR_COLUMN,
+            PERIOD_DATE_COLUMN,
+            RESERVING_SEGMENT_COLUMN,
+            RISK_CODE_COLUMN,
+        ]
+    )
+    cleaned[RISK_CODE_COLUMN] = (
+        cleaned[RISK_CODE_COLUMN].astype("string").str.strip().str.upper()
+    )
+    cleaned = cleaned[
+        ~_invalid_risk_code_mask(cleaned[RISK_CODE_COLUMN], include_unmapped)
+    ].copy()
+    if cleaned.empty:
+        return cleaned
+
+    _normalise_reserving_segment_column(cleaned)
+    for col in ULR_COLUMNS:
+        if col in cleaned.columns:
+            cleaned[col] = _normalise_ulr_series(cleaned[col])
+        else:
+            cleaned[col] = np.nan
+    for col in [
+        ACQ_WEIGHTED_GWP_COLUMN,
+        ULR_WEIGHTED_GWP_COLUMN,
+        ACQ_COST_SPEND_COLUMN,
+        ACQ_COST_RATIO_COLUMN,
+    ]:
+        if col not in cleaned.columns:
+            cleaned[col] = np.nan
+    return cleaned
+
+
+def _normalise_binary_flag_series(series):
+    numeric = pd.to_numeric(series, errors="coerce")
+    text = series.astype("string").str.strip().str.upper()
+    mapped = text.map(
+        {
+            "TRUE": 1,
+            "T": 1,
+            "YES": 1,
+            "Y": 1,
+            "1": 1,
+            "FALSE": 0,
+            "F": 0,
+            "NO": 0,
+            "N": 0,
+            "0": 0,
+        }
+    )
+    return numeric.fillna(mapped).fillna(0).astype(float)
 
 
 def build_risk_code_trend_detection(
@@ -662,6 +1015,229 @@ def build_risk_code_trend_detection(
     return _sort_trend_rows(trend_df)
 
 
+def build_acq_cost_trend_detection(
+    scope_period_df,
+    selected_period,
+    lookback_start_period,
+    selected_ulr_columns,
+    detection_method,
+):
+    if scope_period_df.empty:
+        return pd.DataFrame()
+
+    date_lookup = _period_date_lookup(scope_period_df)
+    selected_date = date_lookup.get(selected_period)
+    start_date = date_lookup.get(lookback_start_period)
+    if selected_date is None or start_date is None:
+        return pd.DataFrame()
+
+    source = scope_period_df[
+        (scope_period_df[PERIOD_DATE_COLUMN] >= start_date)
+        & (scope_period_df[PERIOD_DATE_COLUMN] <= selected_date)
+    ].copy()
+    if source.empty:
+        return pd.DataFrame()
+
+    ordered = source.sort_values(
+        POCKET_KEY_COLUMNS + [PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN]
+    )
+    baseline_df = ordered.groupby(POCKET_KEY_COLUMNS, dropna=False, as_index=False).first()
+    latest_df = ordered.groupby(POCKET_KEY_COLUMNS, dropna=False, as_index=False).last()
+    paired = baseline_df.merge(
+        latest_df,
+        on=POCKET_KEY_COLUMNS,
+        how="inner",
+        suffixes=("_BASELINE", "_LATEST"),
+    )
+    if paired.empty:
+        return pd.DataFrame()
+
+    baseline_spend = _paired_numeric_column(paired, ACQ_COST_SPEND_COLUMN, "BASELINE")
+    latest_spend = _paired_numeric_column(paired, ACQ_COST_SPEND_COLUMN, "LATEST")
+    baseline_gwp = _paired_numeric_column(paired, ACQ_WEIGHTED_GWP_COLUMN, "BASELINE")
+    latest_gwp = _paired_numeric_column(paired, ACQ_WEIGHTED_GWP_COLUMN, "LATEST")
+    baseline_ratio = _paired_numeric_column(paired, ACQ_COST_RATIO_COLUMN, "BASELINE")
+    latest_ratio = _paired_numeric_column(paired, ACQ_COST_RATIO_COLUMN, "LATEST")
+
+    trend_df = pd.DataFrame(
+        {
+            RESERVING_SEGMENT_COLUMN: paired[RESERVING_SEGMENT_COLUMN],
+            RISK_CODE_COLUMN: paired[RISK_CODE_COLUMN],
+            RESERVING_SEGMENT_DISPLAY_COLUMN: paired.get(
+                f"{RESERVING_SEGMENT_DISPLAY_COLUMN}_LATEST",
+                paired[RESERVING_SEGMENT_COLUMN],
+            ),
+            RISK_CODE_POCKET_COLUMN: [
+                _format_pocket_label(segment, risk_code)
+                for segment, risk_code in zip(
+                    paired[RESERVING_SEGMENT_COLUMN],
+                    paired[RISK_CODE_COLUMN],
+                )
+            ],
+            "BASELINE_PERIOD": paired[f"{PERIOD_STR_COLUMN}_BASELINE"],
+            "BASELINE_PERIOD_LABEL": paired[f"{PERIOD_LABEL_COLUMN}_BASELINE"],
+            "LATEST_PERIOD": paired[f"{PERIOD_STR_COLUMN}_LATEST"],
+            "LATEST_PERIOD_LABEL": paired[f"{PERIOD_LABEL_COLUMN}_LATEST"],
+            "BASELINE_ACQ_COST_SPEND": baseline_spend,
+            "LATEST_ACQ_COST_SPEND": latest_spend,
+            "BASELINE_ACQ_COST_RATIO": baseline_ratio,
+            "LATEST_ACQ_COST_RATIO": latest_ratio,
+            "BASELINE_ACQ_WEIGHTED_GWP": baseline_gwp,
+            "LATEST_ACQ_WEIGHTED_GWP": latest_gwp,
+            "BASELINE_ULR_WEIGHTED_GWP": _paired_numeric_column(
+                paired, ULR_WEIGHTED_GWP_COLUMN, "BASELINE"
+            ),
+            "LATEST_ULR_WEIGHTED_GWP": _paired_numeric_column(
+                paired, ULR_WEIGHTED_GWP_COLUMN, "LATEST"
+            ),
+            "BASELINE_CAN_CLASSIFY": _paired_numeric_column(
+                paired, CAN_CLASSIFY_COLUMN, "BASELINE"
+            ).fillna(0),
+            "LATEST_CAN_CLASSIFY": _paired_numeric_column(
+                paired, CAN_CLASSIFY_COLUMN, "LATEST"
+            ).fillna(0),
+            "CLASSIFICATION_STATUS": paired.get(
+                f"{CLASSIFICATION_STATUS_COLUMN}_LATEST",
+                pd.Series("N/A", index=paired.index),
+            ),
+        }
+    )
+    trend_df[ACQ_COST_RATIO_CHANGE_COLUMN] = latest_ratio - baseline_ratio
+    trend_df[ACQ_COST_SPEND_CHANGE_COLUMN] = latest_spend - baseline_spend
+    trend_df[ACQ_GWP_CHANGE_COLUMN] = latest_gwp - baseline_gwp
+    trend_df["BASELINE_GWP"] = baseline_gwp
+    trend_df["LATEST_GWP"] = latest_gwp
+    trend_df["GWP_CHANGE"] = trend_df[ACQ_GWP_CHANGE_COLUMN]
+    trend_df["GWP_GROWTH_PCT"] = np.where(
+        baseline_gwp > 0,
+        trend_df[ACQ_GWP_CHANGE_COLUMN] / baseline_gwp,
+        np.nan,
+    )
+
+    trigger_df = _select_trigger_ulr_frame(
+        paired,
+        selected_ulr_columns,
+        detection_method,
+    )
+    if trigger_df.empty:
+        trigger_df = pd.DataFrame(
+            {
+                "TRIGGER_ULR_COLUMN": None,
+                "TRIGGER_ULR_TYPE": None,
+                "BASELINE_ULR": np.nan,
+                "TRIGGER_BASELINE_ULR": np.nan,
+                "TRIGGER_LATEST_ULR": np.nan,
+                "TRIGGER_ULR_CHANGE_PTS": np.nan,
+            },
+            index=paired.index,
+        )
+    trend_df = pd.concat([trend_df, trigger_df], axis=1)
+
+    for col in selected_ulr_columns:
+        baseline_col = f"{col}_BASELINE"
+        latest_col = f"{col}_LATEST"
+        trend_df[f"BASELINE_{col}"] = (
+            paired[baseline_col] if baseline_col in paired.columns else np.nan
+        )
+        trend_df[f"LATEST_{col}"] = (
+            paired[latest_col] if latest_col in paired.columns else np.nan
+        )
+        if baseline_col in paired.columns and latest_col in paired.columns:
+            baseline_values = pd.to_numeric(paired[baseline_col], errors="coerce")
+            latest_values = pd.to_numeric(paired[latest_col], errors="coerce")
+            trend_df[f"{col}_CHANGE_PTS"] = latest_values - baseline_values
+            trend_df.loc[
+                baseline_values.isna() | latest_values.isna(),
+                f"{col}_CHANGE_PTS",
+            ] = np.nan
+        else:
+            trend_df[f"{col}_CHANGE_PTS"] = np.nan
+
+    trend_df["DETECTION_CATEGORY"] = _acq_cost_detection_category_frame(trend_df)
+    trend_df["TREND_SCORE"] = _acq_cost_trend_score_frame(trend_df)
+    trend_df["COMBINED_CATEGORY"] = trend_df["DETECTION_CATEGORY"].map(
+        lambda category: category if category in CATEGORY_ORDER else CATEGORY_OTHER
+    )
+    trend_df["COMPUTED_REASON"] = trend_df.apply(
+        _computed_acq_cost_reason,
+        axis=1,
+    )
+    return _sort_acq_cost_trend_rows(trend_df)
+
+
+def _paired_numeric_column(paired, column, suffix):
+    paired_col = f"{column}_{suffix}"
+    if paired_col not in paired.columns:
+        return pd.Series(np.nan, index=paired.index)
+    return pd.to_numeric(paired[paired_col], errors="coerce")
+
+
+def _acq_cost_detection_category_frame(df):
+    ulr_change = pd.to_numeric(df["TRIGGER_ULR_CHANGE_PTS"], errors="coerce")
+    ratio_change = pd.to_numeric(df[ACQ_COST_RATIO_CHANGE_COLUMN], errors="coerce")
+    risk_codes = df[RISK_CODE_COLUMN].astype("string").str.strip().str.upper()
+    can_classify = (
+        pd.to_numeric(df.get("BASELINE_CAN_CLASSIFY"), errors="coerce").fillna(0).eq(1)
+        & pd.to_numeric(df.get("LATEST_CAN_CLASSIFY"), errors="coerce").fillna(0).eq(1)
+        & ulr_change.notna()
+        & ratio_change.notna()
+        & ~risk_codes.isin(UNMAPPED_CODES | INVALID_RISK_CODES)
+    )
+    categories = np.select(
+        [
+            can_classify & ulr_change.gt(0) & ratio_change.gt(0),
+            can_classify & ulr_change.lt(0) & ratio_change.lt(0),
+            can_classify & ulr_change.gt(0) & ratio_change.lt(0),
+            can_classify & ulr_change.lt(0) & ratio_change.gt(0),
+        ],
+        [
+            CATEGORY_REVIEW,
+            CATEGORY_OPPORTUNITY,
+            CATEGORY_DISCIPLINE,
+            CATEGORY_GROWTH,
+        ],
+        default=CATEGORY_NEUTRAL,
+    )
+    return categories
+
+
+def _acq_cost_trend_score_frame(df):
+    ulr_change = pd.to_numeric(df["TRIGGER_ULR_CHANGE_PTS"], errors="coerce").abs()
+    ratio_change = pd.to_numeric(df[ACQ_COST_RATIO_CHANGE_COLUMN], errors="coerce").abs()
+    latest_spend = pd.to_numeric(df["LATEST_ACQ_COST_SPEND"], errors="coerce").fillna(0)
+    spend_cap = max(float(latest_spend.quantile(0.95)) if not latest_spend.empty else 0.0, 1.0)
+    ulr_norm = np.clip(ulr_change / 0.25, 0, 1)
+    ratio_norm = np.clip(ratio_change / 0.02, 0, 1)
+    spend_norm = np.clip(latest_spend / spend_cap, 0, 1)
+    return (
+        0.45 * ulr_norm.fillna(0)
+        + 0.35 * ratio_norm.fillna(0)
+        + 0.20 * spend_norm.fillna(0)
+    ) * 100
+
+
+def _computed_acq_cost_reason(row):
+    code = row.get(RISK_CODE_POCKET_COLUMN, row.get(RISK_CODE_COLUMN, "Risk code"))
+    category = row.get("DETECTION_CATEGORY")
+    display_category = _display_category(category)
+    if category in CATEGORY_ORDER:
+        ulr_direction, ratio_direction = _acq_movement_reason_words(category)
+        return (
+            f"{code} is {display_category} because {row.get('TRIGGER_ULR_TYPE', 'selected ULR')} "
+            f"{ulr_direction} from {format_ulr(row.get('BASELINE_ULR'))} to "
+            f"{format_ulr(row.get('TRIGGER_LATEST_ULR'))} and acquisition-cost ratio "
+            f"{ratio_direction} from {_format_pct(row.get('BASELINE_ACQ_COST_RATIO'))} "
+            f"to {_format_pct(row.get('LATEST_ACQ_COST_RATIO'))}. Current weighted "
+            f"acquisition-cost spend is {format_currency(row.get('LATEST_ACQ_COST_SPEND'))}."
+        )
+    return (
+        f"{code} is Other for acquisition-cost movement because it does not meet one "
+        "of the four direction rules, is unmapped or invalid, is non-classifiable, "
+        "or has missing ULR/acquisition-cost ratio movement. "
+        f"Classification status: {row.get('CLASSIFICATION_STATUS', 'N/A')}."
+    )
+
+
 PORTFOLIO_MAP_HOVER_COLUMNS = [
     RISK_CODE_POCKET_COLUMN,
     RESERVING_SEGMENT_COLUMN,
@@ -682,6 +1258,28 @@ PORTFOLIO_MAP_HOVER_COLUMNS = [
     "LATEST_PERIOD_LABEL",
     "PERIOD_RANGE_LABEL",
     "GWP_GROWTH_LABEL",
+]
+
+ACQ_COST_MAP_HOVER_COLUMNS = [
+    RISK_CODE_POCKET_COLUMN,
+    RESERVING_SEGMENT_COLUMN,
+    RISK_CODE_COLUMN,
+    "COMBINED_CATEGORY",
+    "TRIGGER_ULR_TYPE",
+    "BASELINE_ULR_LABEL",
+    "LATEST_ULR_LABEL",
+    "ULR_CHANGE_LABEL",
+    "BASELINE_ACQ_COST_RATIO_LABEL",
+    "LATEST_ACQ_COST_RATIO_LABEL",
+    "ACQ_COST_RATIO_CHANGE_LABEL",
+    "BASELINE_ACQ_COST_SPEND_LABEL",
+    "LATEST_ACQ_COST_SPEND_LABEL",
+    "ACQ_COST_SPEND_CHANGE_LABEL",
+    "LATEST_ACQ_WEIGHTED_GWP_LABEL",
+    "LATEST_ULR_WEIGHTED_GWP_LABEL",
+    "LATEST_PERIOD_LABEL",
+    "PERIOD_RANGE_LABEL",
+    "CLASSIFICATION_STATUS",
 ]
 
 
@@ -1180,6 +1778,429 @@ def _portfolio_map_period_slider(slider_steps, active=0):
     }
 
 
+def plot_animated_acq_cost_movement_map(
+    map_frames,
+    thresholds,
+    scope_label,
+    fallback_period_range_label,
+):
+    if not map_frames:
+        return None
+
+    prepared_frames = []
+    all_display_frames = []
+    all_latest_spend = []
+    for frame in map_frames:
+        frame_df = frame["map_df"].copy()
+        if not frame_df.empty:
+            all_latest_spend.append(
+                pd.to_numeric(frame_df["LATEST_ACQ_COST_SPEND"], errors="coerce")
+            )
+    visual_spend_cap = _acq_cost_map_visual_spend_cap(
+        pd.concat(all_latest_spend, ignore_index=True)
+        if all_latest_spend
+        else pd.Series(dtype=float)
+    )
+    for frame in map_frames:
+        display_df, bubble_sizeref = _prepare_acq_cost_map_display_df(
+            frame["map_df"],
+            period_range_label=frame.get("period_range_label", fallback_period_range_label),
+            visual_spend_cap=visual_spend_cap,
+        )
+        prepared_frames.append({**frame, "display_df": display_df, "bubble_sizeref": bubble_sizeref})
+        if not display_df.empty:
+            all_display_frames.append(display_df)
+
+    if not all_display_frames:
+        return None
+
+    all_display_df = pd.concat(all_display_frames, ignore_index=True)
+    x_range = _chart_range(all_display_df["ULR_CHANGE_DISPLAY"], threshold=0)
+    y_range = _chart_range(all_display_df["ACQ_RATIO_CHANGE_DISPLAY"], threshold=0)
+
+    initial_index = len(prepared_frames) - 1
+    initial_frame = prepared_frames[initial_index]
+    fig = go.Figure()
+    for category in _visible_acq_category_order(thresholds):
+        temp = _acq_cost_map_category_frame(initial_frame["display_df"], category)
+        fig.add_trace(
+            _acq_cost_map_trace(
+                temp,
+                category,
+                initial_frame["bubble_sizeref"],
+                scope_label=scope_label,
+                visible=_portfolio_map_default_trace_visibility(category),
+            )
+        )
+
+    plotly_frames = []
+    frame_ids = []
+    slider_steps = []
+    for frame in prepared_frames:
+        frame_id = frame["period"]
+        frame_ids.append(frame_id)
+        plotly_frames.append(
+            go.Frame(
+                name=frame_id,
+                data=[
+                    _acq_cost_map_trace(
+                        _acq_cost_map_category_frame(frame["display_df"], category),
+                        category,
+                        frame["bubble_sizeref"],
+                        scope_label=scope_label,
+                        include_visible=False,
+                    )
+                    for category in _visible_acq_category_order(thresholds)
+                ],
+            )
+        )
+        slider_steps.append(
+            {
+                "label": frame["period_slider_label"],
+                "method": "animate",
+                "args": [
+                    [frame_id],
+                    {
+                        "frame": {"duration": 0, "redraw": True},
+                        "mode": "immediate",
+                        "transition": {"duration": 0},
+                    },
+                ],
+            }
+        )
+    fig.frames = plotly_frames
+
+    _apply_acq_cost_map_layout(
+        fig,
+        x_range,
+        y_range,
+        bottom_margin=155,
+        include_animation_controls=True,
+        frame_ids=frame_ids,
+        slider_steps=slider_steps,
+        active_period_index=initial_index,
+    )
+    return fig
+
+
+def _build_acq_cost_map_animation_frames(
+    filtered_scope_df,
+    lookback_start_period,
+    selected_period,
+    selected_ulr_columns,
+    detection_method,
+    thresholds,
+    selected_risk_codes=None,
+):
+    trend_frames = _cached_build_acq_cost_map_trend_frames(
+        filtered_scope_df,
+        lookback_start_period,
+        selected_period,
+        tuple(selected_ulr_columns),
+        detection_method,
+    )
+    frames = []
+    selected_risk_codes = set(selected_risk_codes or [])
+    for frame in trend_frames:
+        frame_trend_df = frame["trend_df"]
+        if selected_risk_codes and not frame_trend_df.empty:
+            frame_trend_df = frame_trend_df[
+                frame_trend_df[RISK_CODE_COLUMN].isin(selected_risk_codes)
+            ].copy()
+        frames.append(
+            {
+                **frame,
+                "trend_df": frame_trend_df,
+                "map_df": _combined_acq_cost_map_rows(
+                    frame_trend_df,
+                    filters=thresholds,
+                ),
+            }
+        )
+    return frames
+
+
+@st.cache_data(show_spinner=False, ttl=600)
+def _cached_build_acq_cost_map_trend_frames(
+    filtered_scope_df,
+    lookback_start_period,
+    selected_period,
+    selected_ulr_columns,
+    detection_method,
+):
+    periods = _portfolio_map_animation_periods(
+        filtered_scope_df,
+        lookback_start_period,
+        selected_period,
+    )
+    frames = []
+    for period_row in periods:
+        frame_period = period_row[PERIOD_STR_COLUMN]
+        frame_trend_df = build_acq_cost_trend_detection(
+            filtered_scope_df,
+            selected_period=frame_period,
+            lookback_start_period=lookback_start_period,
+            selected_ulr_columns=list(selected_ulr_columns),
+            detection_method=detection_method,
+        )
+        start_label = periods[0][PERIOD_LABEL_COLUMN]
+        frame_label = period_row[PERIOD_LABEL_COLUMN]
+        frames.append(
+            {
+                "period": frame_period,
+                "period_label": frame_label,
+                "period_slider_label": pd.to_datetime(
+                    period_row[PERIOD_DATE_COLUMN]
+                ).strftime("%b %Y"),
+                "period_range_label": f"{start_label} to {frame_label}",
+                "trend_df": frame_trend_df,
+            }
+        )
+    return frames
+
+
+def _prepare_acq_cost_map_display_df(
+    trend_df,
+    period_range_label,
+    visual_spend_cap=None,
+):
+    if trend_df.empty:
+        return pd.DataFrame(), 1.0
+
+    plot_df = trend_df.copy()
+    if "COMBINED_CATEGORY" not in plot_df.columns:
+        plot_df["COMBINED_CATEGORY"] = plot_df.apply(_combined_category, axis=1)
+    plot_df["ULR_CHANGE_DISPLAY"] = plot_df["TRIGGER_ULR_CHANGE_PTS"] * 100
+    plot_df["ACQ_RATIO_CHANGE_DISPLAY"] = (
+        plot_df[ACQ_COST_RATIO_CHANGE_COLUMN] * 100
+    )
+    latest_spend = pd.to_numeric(plot_df["LATEST_ACQ_COST_SPEND"], errors="coerce").fillna(0)
+    visual_spend_cap = _acq_cost_map_visual_spend_cap(latest_spend, visual_spend_cap)
+    plot_df["BUBBLE_SIZE_VALUE"] = latest_spend.clip(lower=0, upper=visual_spend_cap)
+    bubble_sizeref = max(2.0 * visual_spend_cap / (54.0**2), 1.0)
+    plot_df["PERIOD_RANGE_LABEL"] = period_range_label
+    display_df = _with_acq_cost_display_columns(plot_df)
+    for column in ACQ_COST_MAP_HOVER_COLUMNS:
+        if column not in display_df.columns:
+            display_df[column] = "N/A"
+    return display_df, bubble_sizeref
+
+
+def _acq_cost_map_visual_spend_cap(latest_spend, override=None):
+    if override is not None:
+        return max(float(override), 1.0)
+    latest_spend = pd.to_numeric(latest_spend, errors="coerce").fillna(0)
+    if latest_spend.empty:
+        return 1.0
+    if len(latest_spend) >= 8:
+        return max(float(latest_spend.quantile(0.95)), 1.0)
+    return max(float(latest_spend.quantile(0.95)), float(latest_spend.max()), 1.0)
+
+
+def _acq_cost_map_category_frame(display_df, category):
+    if display_df.empty or "COMBINED_CATEGORY" not in display_df.columns:
+        return pd.DataFrame(columns=ACQ_COST_MAP_HOVER_COLUMNS)
+    return display_df[display_df["COMBINED_CATEGORY"] == category].copy()
+
+
+def _acq_cost_map_trace(
+    temp,
+    category,
+    bubble_sizeref,
+    scope_label,
+    visible=None,
+    include_visible=True,
+):
+    trace_kwargs = {}
+    if include_visible and visible is not None:
+        trace_kwargs["visible"] = visible
+    if temp.empty:
+        x_values = []
+        y_values = []
+        size_values = []
+        customdata = []
+    else:
+        x_values = temp["ULR_CHANGE_DISPLAY"]
+        y_values = temp["ACQ_RATIO_CHANGE_DISPLAY"]
+        size_values = temp["BUBBLE_SIZE_VALUE"]
+        customdata = temp[ACQ_COST_MAP_HOVER_COLUMNS].to_numpy()
+    return go.Scatter(
+        x=x_values,
+        y=y_values,
+        mode="markers",
+        name=_display_category(category),
+        cliponaxis=False,
+        marker=dict(
+            size=size_values,
+            sizemode="area",
+            sizeref=bubble_sizeref,
+            sizemin=7,
+            color=COMBINED_CATEGORY_COLORS.get(category, "#64748b"),
+            opacity=0.78,
+            line=dict(color="white", width=1),
+        ),
+        customdata=customdata,
+        hovertemplate=(
+            "<b>%{customdata[0]}</b><br>"
+            "Acq movement bucket: %{customdata[3]}<br>"
+            "Reserving segment: %{customdata[1]}<br>"
+            "Risk code: %{customdata[2]}<br>"
+            "Current accounting period: %{customdata[16]}<br>"
+            "Trigger ULR: %{customdata[4]}<br>"
+            "Baseline ULR: %{customdata[5]}<br>"
+            "Current ULR: %{customdata[6]}<br>"
+            "ULR movement: %{customdata[7]}<br>"
+            "Baseline acq cost ratio: %{customdata[8]}<br>"
+            "Current acq cost ratio: %{customdata[9]}<br>"
+            "Acq cost ratio movement: %{customdata[10]}<br>"
+            "Baseline acq cost spend: %{customdata[11]}<br>"
+            "Current acq cost spend: %{customdata[12]}<br>"
+            "Acq cost spend movement: %{customdata[13]}<br>"
+            "Current acq weighted GWP: %{customdata[14]}<br>"
+            "Current ULR weighted GWP context: %{customdata[15]}<br>"
+            "Classification status: %{customdata[18]}<br>"
+            f"Scope: {html.escape(str(scope_label))}<br>"
+            "Period range: %{customdata[17]}"
+            "<extra></extra>"
+        ),
+        **trace_kwargs,
+    )
+
+
+def _apply_acq_cost_map_layout(
+    fig,
+    x_range,
+    y_range,
+    bottom_margin,
+    include_animation_controls,
+    frame_ids=None,
+    slider_steps=None,
+    active_period_index=0,
+):
+    fig.add_vline(
+        x=0,
+        line_dash="dash",
+        line_color="#334155",
+        line_width=2,
+        annotation_text="No ULR change",
+        annotation_position="top",
+        annotation_font_size=12,
+        annotation_font_color="#111827",
+        annotation_bgcolor="rgba(255,255,255,0.80)",
+    )
+    fig.add_hline(
+        y=0,
+        line_dash="dash",
+        line_color="#334155",
+        line_width=2,
+    )
+    fig.add_annotation(
+        x=x_range[1],
+        y=0,
+        text="No acquisition-cost ratio change",
+        showarrow=False,
+        xanchor="right",
+        yanchor="bottom",
+        xshift=-8,
+        yshift=6,
+        font=dict(size=12, color="#111827"),
+        bgcolor="rgba(255,255,255,0.85)",
+        bordercolor="rgba(0,0,0,0.08)",
+        borderpad=3,
+    )
+    _add_acq_cost_map_quadrant_labels(fig, x_range, y_range)
+    layout_kwargs = {}
+    if include_animation_controls and frame_ids and slider_steps:
+        layout_kwargs["updatemenus"] = [
+            _portfolio_map_animation_buttons(frame_ids, y=-0.18, frame_duration=700)
+        ]
+        layout_kwargs["sliders"] = [
+            _portfolio_map_period_slider(slider_steps, active=active_period_index)
+        ]
+    fig.update_layout(
+        template="plotly_white",
+        height=760,
+        margin=dict(l=95, r=70, t=50, b=bottom_margin),
+        paper_bgcolor="white",
+        plot_bgcolor="#fbfcfe",
+        font=dict(color="#111827"),
+        legend=dict(
+            title=dict(text="Acq movement bucket", font=dict(color="#111827", size=12)),
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="left",
+            x=0,
+            font=dict(color="#111827", size=12),
+        ),
+        xaxis_title="ULR change from baseline to current, percentage points",
+        yaxis_title="Change in acquisition-cost ratio, percentage points",
+        **layout_kwargs,
+    )
+    fig.update_xaxes(
+        range=x_range,
+        gridcolor="#E5E7EB",
+        zeroline=True,
+        zerolinecolor="#CBD5E1",
+        zerolinewidth=1,
+        title_font=dict(color="#111827", size=15),
+        tickfont=dict(color="#374151", size=14),
+    )
+    fig.update_yaxes(
+        range=y_range,
+        gridcolor="#E5E7EB",
+        zeroline=True,
+        zerolinecolor="#CBD5E1",
+        zerolinewidth=1,
+        title_font=dict(color="#111827", size=15),
+        tickfont=dict(color="#374151", size=14),
+    )
+
+
+def _add_acq_cost_map_quadrant_labels(fig, x_range, y_range):
+    x_min, x_max = x_range
+    y_min, y_max = y_range
+    annotation_style = dict(
+        showarrow=False,
+        font=dict(size=13, color="#111827"),
+        bgcolor="rgba(255,255,255,0.75)",
+        bordercolor="rgba(0,0,0,0.08)",
+        borderpad=3,
+    )
+    fig.add_annotation(
+        x=x_max,
+        y=y_max,
+        text="<b>Review:</b> ULR up, acq ratio up",
+        xanchor="right",
+        yanchor="top",
+        **annotation_style,
+    )
+    fig.add_annotation(
+        x=x_min,
+        y=y_min,
+        text="<b>Opportunity:</b> ULR down, acq ratio down",
+        xanchor="left",
+        yanchor="bottom",
+        **annotation_style,
+    )
+    fig.add_annotation(
+        x=x_min,
+        y=y_max,
+        text="<b>Growth:</b> ULR down, acq ratio up",
+        xanchor="left",
+        yanchor="top",
+        **annotation_style,
+    )
+    fig.add_annotation(
+        x=x_max,
+        y=y_min,
+        text="<b>Discipline:</b> ULR up, acq ratio down",
+        xanchor="right",
+        yanchor="bottom",
+        **annotation_style,
+    )
+
+
 def plot_risk_code_ulr_diagnostic_bubble(
     scope_period_df,
     trend_df,
@@ -1639,6 +2660,457 @@ def plot_risk_code_ulr_diagnostic_bubble(
     return fig
 
 
+def plot_acq_cost_ulr_diagnostic_bubble(
+    scope_period_df,
+    trend_df,
+    selected_period,
+    lookback_start_period,
+    selected_ulr_columns,
+    selected_category,
+    top_n=15,
+):
+    if scope_period_df.empty or trend_df.empty or not selected_ulr_columns:
+        return None
+
+    selected_category = (
+        selected_category
+        if selected_category in BUBBLE_CHART_CATEGORIES
+        else BUBBLE_CHART_CATEGORIES[0]
+    )
+    periods = _portfolio_map_animation_periods(
+        scope_period_df,
+        lookback_start_period,
+        selected_period,
+    )
+    if len(periods) < 2:
+        st.info("At least two accounting periods are needed to animate acquisition-cost movement.")
+        return None
+
+    selected_ulr_columns = [
+        col for col in selected_ulr_columns if col in scope_period_df.columns
+    ]
+    if not selected_ulr_columns:
+        return None
+
+    period_values = [row[PERIOD_STR_COLUMN] for row in periods]
+    initial_period = selected_period if selected_period in period_values else period_values[-1]
+    active_period_index = period_values.index(initial_period)
+
+    category_df = trend_df.copy()
+    category_df["BUBBLE_CATEGORY"] = category_df.apply(
+        _headline_detection_category,
+        axis=1,
+    )
+    category_df = category_df[
+        category_df["BUBBLE_CATEGORY"].isin(BUBBLE_CHART_CATEGORIES)
+        & category_df["BUBBLE_CATEGORY"].eq(selected_category)
+    ].copy()
+    if category_df.empty:
+        return None
+
+    ranking_df = category_df[
+        POCKET_KEY_COLUMNS + ["LATEST_ACQ_COST_SPEND"]
+    ].copy()
+    ranking_df["TOP_N_RANK_SPEND"] = pd.to_numeric(
+        ranking_df["LATEST_ACQ_COST_SPEND"], errors="coerce"
+    ).fillna(0)
+    top_key_df = (
+        ranking_df.sort_values("TOP_N_RANK_SPEND", ascending=False)
+        .drop_duplicates(POCKET_KEY_COLUMNS)
+        .head(top_n)
+        .copy()
+    )
+    if top_key_df.empty:
+        return None
+
+    top_keys = set(
+        zip(top_key_df[RESERVING_SEGMENT_COLUMN], top_key_df[RISK_CODE_COLUMN])
+    )
+    top_key_order = [
+        (row[RESERVING_SEGMENT_COLUMN], row[RISK_CODE_COLUMN])
+        for _, row in top_key_df.iterrows()
+    ]
+    y_order = [_format_risk_code_first_pocket_key(key) for key in top_key_order]
+    y_axis_tick_text = [
+        _format_risk_code_first_pocket_key(
+            (_truncate_label(segment, 42), risk_code)
+        )
+        for segment, risk_code in top_key_order
+    ]
+
+    metadata_cols = [
+        RESERVING_SEGMENT_COLUMN,
+        RISK_CODE_COLUMN,
+        "DETECTION_CATEGORY",
+        "COMBINED_CATEGORY",
+        "TRIGGER_ULR_TYPE",
+        "TRIGGER_ULR_CHANGE_PTS",
+        "BASELINE_ULR",
+        "TRIGGER_LATEST_ULR",
+        "BASELINE_ACQ_COST_RATIO",
+        "LATEST_ACQ_COST_RATIO",
+        ACQ_COST_RATIO_CHANGE_COLUMN,
+        ACQ_COST_SPEND_CHANGE_COLUMN,
+        "LATEST_ACQ_COST_SPEND",
+    ]
+    for col in metadata_cols:
+        if col not in category_df.columns:
+            category_df[col] = np.nan
+    metadata_df = (
+        category_df[metadata_cols + ["BUBBLE_CATEGORY"]]
+        .drop_duplicates(POCKET_KEY_COLUMNS)
+        .copy()
+    )
+    metadata_df["LATEST_CATEGORY_CLASSIFICATION"] = metadata_df["BUBBLE_CATEGORY"]
+    metadata_df["TRIGGER_ULR_TYPE"] = metadata_df["TRIGGER_ULR_TYPE"].fillna("N/A")
+    metadata_df["BASELINE_ULR_LABEL"] = metadata_df["BASELINE_ULR"].map(format_ulr)
+    metadata_df["LATEST_ULR_LABEL"] = metadata_df["TRIGGER_LATEST_ULR"].map(format_ulr)
+    metadata_df["ULR_CHANGE_LABEL"] = metadata_df["TRIGGER_ULR_CHANGE_PTS"].map(
+        _format_signed_pts
+    )
+    metadata_df["BASELINE_ACQ_COST_RATIO_LABEL"] = metadata_df[
+        "BASELINE_ACQ_COST_RATIO"
+    ].map(_format_pct)
+    metadata_df["LATEST_ACQ_COST_RATIO_LABEL"] = metadata_df[
+        "LATEST_ACQ_COST_RATIO"
+    ].map(_format_pct)
+    metadata_df["ACQ_COST_RATIO_CHANGE_LABEL"] = metadata_df[
+        ACQ_COST_RATIO_CHANGE_COLUMN
+    ].map(_format_signed_share_pts)
+    metadata_df["ACQ_COST_SPEND_CHANGE_LABEL"] = metadata_df[
+        ACQ_COST_SPEND_CHANGE_COLUMN
+    ].map(_format_signed_currency)
+
+    chart_df = scope_period_df[
+        scope_period_df[PERIOD_STR_COLUMN].isin(period_values)
+    ].copy()
+    chart_df["__POCKET_KEY"] = list(
+        zip(chart_df[RESERVING_SEGMENT_COLUMN], chart_df[RISK_CODE_COLUMN])
+    )
+    chart_df = chart_df[chart_df["__POCKET_KEY"].isin(top_keys)].copy()
+    if chart_df.empty:
+        return None
+
+    chart_df = chart_df.merge(metadata_df, on=POCKET_KEY_COLUMNS, how="inner")
+    chart_df["RISK_CODE_FIRST_POCKET_FULL"] = chart_df["__POCKET_KEY"].map(
+        _format_risk_code_first_pocket_key
+    )
+    chart_df["ACQ_COST_SPEND_LABEL"] = chart_df[ACQ_COST_SPEND_COLUMN].map(
+        format_currency
+    )
+    chart_df["ACQ_WEIGHTED_GWP_LABEL"] = chart_df[ACQ_WEIGHTED_GWP_COLUMN].map(
+        format_currency
+    )
+    chart_df["ACQ_COST_RATIO_PCT"] = chart_df[ACQ_COST_RATIO_COLUMN] * 100
+    chart_df["ACQ_COST_RATIO_LABEL"] = chart_df[ACQ_COST_RATIO_COLUMN].map(_format_pct)
+
+    id_cols = [
+        PERIOD_STR_COLUMN,
+        PERIOD_LABEL_COLUMN,
+        PERIOD_DATE_COLUMN,
+        RESERVING_SEGMENT_COLUMN,
+        RISK_CODE_COLUMN,
+        "RISK_CODE_FIRST_POCKET_FULL",
+        "BUBBLE_CATEGORY",
+        "LATEST_CATEGORY_CLASSIFICATION",
+        ACQ_COST_SPEND_COLUMN,
+        "ACQ_COST_SPEND_LABEL",
+        ACQ_WEIGHTED_GWP_COLUMN,
+        "ACQ_WEIGHTED_GWP_LABEL",
+        "ACQ_COST_RATIO_PCT",
+        "ACQ_COST_RATIO_LABEL",
+        "BASELINE_ULR_LABEL",
+        "LATEST_ULR_LABEL",
+        "ULR_CHANGE_LABEL",
+        "BASELINE_ACQ_COST_RATIO_LABEL",
+        "LATEST_ACQ_COST_RATIO_LABEL",
+        "ACQ_COST_RATIO_CHANGE_LABEL",
+        "ACQ_COST_SPEND_CHANGE_LABEL",
+    ]
+    long_df = chart_df.melt(
+        id_vars=id_cols,
+        value_vars=selected_ulr_columns,
+        var_name="ULR_COLUMN",
+        value_name="WEIGHTED_ULR",
+    ).dropna(subset=["WEIGHTED_ULR"])
+    if long_df.empty:
+        return None
+
+    long_df["WEIGHTED_ULR"] = _normalise_ulr_series(long_df["WEIGHTED_ULR"])
+    long_df["WEIGHTED_ULR_PCT"] = long_df["WEIGHTED_ULR"] * 100
+    long_df["ULR_TYPE"] = (
+        long_df["ULR_COLUMN"].map(ULR_LABELS).fillna(long_df["ULR_COLUMN"])
+    )
+
+    max_spend = max(
+        float(pd.to_numeric(long_df[ACQ_COST_SPEND_COLUMN], errors="coerce").max()),
+        1.0,
+    )
+    max_ratio_pct = max(
+        float(pd.to_numeric(long_df["ACQ_COST_RATIO_PCT"], errors="coerce").max()),
+        0.01,
+    )
+    bubble_sizeref = max(2.0 * max_spend / (60.0**2), 1.0)
+    x_min = min(0.0, float(long_df["WEIGHTED_ULR_PCT"].min()) - 5.0)
+    x_max = float(long_df["WEIGHTED_ULR_PCT"].max()) + 5.0
+    if not np.isfinite(x_max) or x_max <= x_min:
+        x_max = x_min + 10.0
+
+    cols = 1 if len(selected_ulr_columns) == 1 else 2
+    rows = int(np.ceil(len(selected_ulr_columns) / cols))
+    subplot_titles = [ULR_LABELS.get(col, col) for col in selected_ulr_columns]
+    fig = make_subplots(
+        rows=rows,
+        cols=cols,
+        shared_xaxes=False,
+        shared_yaxes=True,
+        subplot_titles=subplot_titles,
+        horizontal_spacing=0.03 if cols > 1 else 0.0,
+        vertical_spacing=0.16 if rows > 1 else 0.0,
+    )
+
+    hover_cols = [
+        PERIOD_LABEL_COLUMN,
+        "BUBBLE_CATEGORY",
+        RESERVING_SEGMENT_COLUMN,
+        RISK_CODE_COLUMN,
+        "RISK_CODE_FIRST_POCKET_FULL",
+        "ULR_TYPE",
+        "WEIGHTED_ULR_PCT",
+        "ACQ_COST_RATIO_LABEL",
+        "ACQ_COST_SPEND_LABEL",
+        "ACQ_WEIGHTED_GWP_LABEL",
+        "LATEST_CATEGORY_CLASSIFICATION",
+        "BASELINE_ULR_LABEL",
+        "LATEST_ULR_LABEL",
+        "ULR_CHANGE_LABEL",
+        "BASELINE_ACQ_COST_RATIO_LABEL",
+        "LATEST_ACQ_COST_RATIO_LABEL",
+        "ACQ_COST_RATIO_CHANGE_LABEL",
+        "ACQ_COST_SPEND_CHANGE_LABEL",
+    ]
+
+    def _bubble_trace(frame_period, ulr_col):
+        plot_df = long_df[
+            long_df[PERIOD_STR_COLUMN].eq(frame_period)
+            & long_df["ULR_COLUMN"].eq(ulr_col)
+        ].copy()
+        plot_df = plot_df.sort_values(
+            "RISK_CODE_FIRST_POCKET_FULL",
+            key=lambda series: series.map(
+                {label: idx for idx, label in enumerate(y_order)}
+            ),
+        )
+        return go.Scatter(
+            x=plot_df["WEIGHTED_ULR_PCT"],
+            y=plot_df["RISK_CODE_FIRST_POCKET_FULL"],
+            mode="markers",
+            name=ULR_LABELS.get(ulr_col, ulr_col),
+            marker=dict(
+                size=plot_df[ACQ_COST_SPEND_COLUMN],
+                sizemode="area",
+                sizeref=bubble_sizeref,
+                sizemin=8,
+                color=pd.to_numeric(plot_df["ACQ_COST_RATIO_PCT"], errors="coerce").fillna(0),
+                coloraxis="coloraxis",
+                opacity=0.82,
+                line=dict(color="white", width=2),
+            ),
+            customdata=plot_df[hover_cols].to_numpy(),
+            hovertemplate=(
+                "<b>%{customdata[4]}</b><br>"
+                "Accounting period: %{customdata[0]}<br>"
+                "Acq movement bucket: %{customdata[1]}<br>"
+                "Reserving segment: %{customdata[2]}<br>"
+                "Risk code: %{customdata[3]}<br>"
+                "ULR type: %{customdata[5]}<br>"
+                "Weighted ULR: %{customdata[6]:.1f}%<br>"
+                "Acq cost ratio: %{customdata[7]}<br>"
+                "Weighted acq cost spend: %{customdata[8]}<br>"
+                "Weighted GWP: %{customdata[9]}<br>"
+                "Latest category classification: %{customdata[10]}<br>"
+                "Baseline ULR: %{customdata[11]}<br>"
+                "Latest/current ULR: %{customdata[12]}<br>"
+                "ULR movement: %{customdata[13]}<br>"
+                "Baseline acq cost ratio: %{customdata[14]}<br>"
+                "Current acq cost ratio: %{customdata[15]}<br>"
+                "Acq cost ratio movement: %{customdata[16]}<br>"
+                "Acq cost spend movement: %{customdata[17]}"
+                "<extra></extra>"
+            ),
+            showlegend=False,
+        )
+
+    for trace_index, ulr_col in enumerate(selected_ulr_columns):
+        fig.add_trace(
+            _bubble_trace(initial_period, ulr_col),
+            row=(trace_index // cols) + 1,
+            col=(trace_index % cols) + 1,
+        )
+
+    fig.frames = [
+        go.Frame(
+            name=period,
+            data=[
+                _bubble_trace(period, ulr_col) for ulr_col in selected_ulr_columns
+            ],
+        )
+        for period in period_values
+    ]
+    slider_steps = [
+        {
+            "args": [
+                [period],
+                {
+                    "frame": {"duration": 550, "redraw": True},
+                    "mode": "immediate",
+                    "transition": {"duration": 250},
+                },
+            ],
+            "label": str(period),
+            "method": "animate",
+        }
+        for period, period_row in zip(period_values, periods)
+    ]
+
+    height = min(max(780, rows * (340 + 28 * len(y_order)) + 150), 1850)
+    fig.update_layout(
+        template="plotly_white",
+        height=height,
+        margin=dict(l=245, r=120, t=105, b=125),
+        paper_bgcolor="white",
+        plot_bgcolor="#fbfcfe",
+        font=dict(size=14, color="#111827"),
+        title=dict(
+            text=(
+                f"Top {len(top_key_df)} {selected_category} acquisition-cost movement pockets "
+                "by weighted ULR over time"
+            ),
+            font=dict(size=20, color="#111827"),
+            x=0,
+            xanchor="left",
+        ),
+        coloraxis=dict(
+            colorscale="Viridis",
+            cmin=0,
+            cmax=max_ratio_pct,
+            colorbar=dict(
+                title=dict(
+                    text="Acq cost ratio (%)",
+                    font=dict(size=14, color="#111827"),
+                ),
+                tickfont=dict(size=13, color="#111827"),
+            ),
+        ),
+        updatemenus=[
+            {
+                "type": "buttons",
+                "direction": "left",
+                "showactive": False,
+                "x": 0.12,
+                "y": -0.105,
+                "xanchor": "left",
+                "yanchor": "top",
+                "bgcolor": "white",
+                "bordercolor": "#94a3b8",
+                "borderwidth": 1,
+                "font": {"size": 13, "color": "#111827"},
+                "buttons": [
+                    {
+                        "label": "Play",
+                        "method": "animate",
+                        "args": [
+                            None,
+                            {
+                                "frame": {"duration": 650, "redraw": True},
+                                "fromcurrent": True,
+                                "transition": {"duration": 250},
+                            },
+                        ],
+                    },
+                    {
+                        "label": "Pause",
+                        "method": "animate",
+                        "args": [
+                            [None],
+                            {
+                                "frame": {"duration": 0, "redraw": False},
+                                "mode": "immediate",
+                                "transition": {"duration": 0},
+                            },
+                        ],
+                    },
+                ],
+            }
+        ],
+        sliders=[
+            {
+                "active": active_period_index,
+                "x": 0.205,
+                "y": -0.105,
+                "len": 0.72,
+                "bgcolor": "white",
+                "activebgcolor": "#dbeafe",
+                "bordercolor": "#94a3b8",
+                "borderwidth": 1,
+                "tickcolor": "#111827",
+                "ticklen": 7,
+                "currentvalue": {
+                    "prefix": "Accounting Period: ",
+                    "font": {"size": 16, "color": "#111827"},
+                },
+                "font": {"size": 12, "color": "#111827"},
+                "pad": {"t": 38, "b": 6},
+                "steps": slider_steps,
+            }
+        ],
+    )
+    for row_index in range(1, rows + 1):
+        for col_index in range(1, cols + 1):
+            trace_index = (row_index - 1) * cols + (col_index - 1)
+            if trace_index >= len(selected_ulr_columns):
+                continue
+            fig.update_xaxes(
+                title_text="Weighted ULR (%)",
+                range=[x_min, x_max],
+                ticksuffix="%",
+                gridcolor="#e5e7eb",
+                zerolinecolor="#cbd5e1",
+                title_font=dict(size=15, color="#111827"),
+                tickfont=dict(size=13, color="#111827"),
+                row=row_index,
+                col=col_index,
+            )
+            y_axis_updates = dict(
+                categoryorder="array",
+                categoryarray=list(reversed(y_order)),
+                gridcolor="#eef2f7",
+                zerolinecolor="#e5e7eb",
+                title_font=dict(size=15, color="#111827"),
+                tickfont=dict(size=13, color="#111827"),
+                automargin=True,
+            )
+            if col_index == 1:
+                y_axis_updates.update(
+                    title_text="Risk code + reserving segment",
+                    tickmode="array",
+                    tickvals=y_order,
+                    ticktext=y_axis_tick_text,
+                    showticklabels=True,
+                )
+            else:
+                y_axis_updates.update(
+                    title_text=None,
+                    showticklabels=False,
+                    ticks="",
+                )
+            fig.update_yaxes(**y_axis_updates, row=row_index, col=col_index)
+    fig.for_each_annotation(
+        lambda annotation: annotation.update(font=dict(size=14, color="#111827"))
+    )
+    return fig
+
+
 def plot_selected_risk_code_evidence(
     scope_period_df,
     selected_risk_code,
@@ -1798,6 +3270,166 @@ def plot_selected_risk_code_evidence(
     return fig
 
 
+def plot_selected_acq_cost_evidence(
+    scope_period_df,
+    selected_risk_code,
+    selected_reserving_segment,
+    selected_ulr_columns,
+    trigger_ulr_column,
+    trigger_ulr_type,
+    category,
+    selected_period,
+    lookback_start_period,
+    thresholds,
+):
+    if scope_period_df.empty or not selected_risk_code:
+        return None
+
+    date_lookup = _period_date_lookup(scope_period_df)
+    selected_date = date_lookup.get(selected_period)
+    start_date = date_lookup.get(lookback_start_period)
+    if selected_date is None or start_date is None:
+        return None
+
+    df = scope_period_df[
+        (scope_period_df[RISK_CODE_COLUMN] == selected_risk_code)
+        & (scope_period_df[RESERVING_SEGMENT_COLUMN] == selected_reserving_segment)
+        & (scope_period_df[PERIOD_DATE_COLUMN] >= start_date)
+        & (scope_period_df[PERIOD_DATE_COLUMN] <= selected_date)
+    ].copy()
+    if df.empty:
+        return None
+
+    selected_ulr_columns = [col for col in selected_ulr_columns if col in df.columns]
+    if not selected_ulr_columns:
+        return None
+
+    df = df.sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN])
+    df["TRIGGER_ULR"] = _series_trigger_ulr(df, selected_ulr_columns, trigger_ulr_column)
+    df["TRIGGER_ULR_DISPLAY"] = df["TRIGGER_ULR"] * 100
+    df["ACQ_COST_RATIO_DISPLAY"] = df[ACQ_COST_RATIO_COLUMN] * 100
+    df["ACQ_COST_SPEND_LABEL"] = df[ACQ_COST_SPEND_COLUMN].map(format_currency)
+    df["ACQ_WEIGHTED_GWP_LABEL"] = df[ACQ_WEIGHTED_GWP_COLUMN].map(format_currency)
+    df["CATEGORY"] = category
+    df["TRIGGER_ULR_TYPE"] = trigger_ulr_type
+
+    customdata = df[
+        [
+            PERIOD_LABEL_COLUMN,
+            RESERVING_SEGMENT_COLUMN,
+            RISK_CODE_COLUMN,
+            "CATEGORY",
+            "TRIGGER_ULR_TYPE",
+            "TRIGGER_ULR_DISPLAY",
+            "ACQ_COST_RATIO_DISPLAY",
+            "ACQ_COST_SPEND_LABEL",
+            "ACQ_WEIGHTED_GWP_LABEL",
+        ]
+    ].to_numpy()
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=df[PERIOD_LABEL_COLUMN],
+            y=df["TRIGGER_ULR_DISPLAY"],
+            name=trigger_ulr_type,
+            mode="lines+markers",
+            line=dict(color="#e74c3c", width=3),
+            marker=dict(size=8),
+            customdata=customdata,
+            hovertemplate=(
+                "Accounting period: %{customdata[0]}<br>"
+                "Reserving segment: %{customdata[1]}<br>"
+                "Risk code: %{customdata[2]}<br>"
+                "Acq movement bucket: %{customdata[3]}<br>"
+                "Trigger ULR type: %{customdata[4]}<br>"
+                "Trigger ULR value: %{customdata[5]:.1f}%<br>"
+                "Acq cost ratio: %{customdata[6]:.2f}%<br>"
+                "Weighted acq cost spend: %{customdata[7]}<br>"
+                "Weighted GWP: %{customdata[8]}"
+                "<extra></extra>"
+            ),
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=df[PERIOD_LABEL_COLUMN],
+            y=df["ACQ_COST_RATIO_DISPLAY"],
+            name="Acq cost ratio",
+            mode="lines+markers",
+            line=dict(color="#2f6fed", width=3),
+            marker=dict(size=8),
+            yaxis="y2",
+            customdata=customdata,
+            hovertemplate=(
+                "Accounting period: %{customdata[0]}<br>"
+                "Reserving segment: %{customdata[1]}<br>"
+                "Risk code: %{customdata[2]}<br>"
+                "Acq movement bucket: %{customdata[3]}<br>"
+                "Trigger ULR type: %{customdata[4]}<br>"
+                "Trigger ULR value: %{customdata[5]:.1f}%<br>"
+                "Acq cost ratio: %{customdata[6]:.2f}%<br>"
+                "Weighted acq cost spend: %{customdata[7]}<br>"
+                "Weighted GWP: %{customdata[8]}"
+                "<extra></extra>"
+            ),
+        )
+    )
+    y_max = pd.to_numeric(df["TRIGGER_ULR_DISPLAY"], errors="coerce").max()
+    y_max = y_max if pd.notna(y_max) else 10
+    title_segment = _truncate_label(selected_reserving_segment, 42)
+    fig.update_layout(
+        template="plotly_white",
+        height=430,
+        margin=dict(l=78, r=90, t=72, b=76),
+        paper_bgcolor="white",
+        plot_bgcolor="#fbfcfe",
+        font=dict(color="#111827"),
+        title=dict(
+            text=f"{selected_risk_code} in {title_segment} - {category} acquisition-cost movement",
+            font=dict(color="#111827", size=17),
+            x=0,
+            xanchor="left",
+        ),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="left",
+            x=0,
+            font=dict(color="#111827", size=12),
+        ),
+        xaxis_title="Accounting period",
+        yaxis=dict(
+            title=dict(
+                text=f"{trigger_ulr_type} (%)",
+                font=dict(color="#111827"),
+            ),
+            range=[0, max(y_max * 1.15, 10)],
+            gridcolor="#E5E7EB",
+            tickfont=dict(color="#374151"),
+            zerolinecolor="#CBD5E1",
+        ),
+        yaxis2=dict(
+            title=dict(
+                text="Acquisition-cost ratio (%)",
+                font=dict(color="#111827"),
+            ),
+            overlaying="y",
+            side="right",
+            rangemode="tozero",
+            showgrid=False,
+            tickfont=dict(color="#374151"),
+            zerolinecolor="#CBD5E1",
+        ),
+    )
+    fig.update_xaxes(
+        gridcolor="#E5E7EB",
+        title_font=dict(color="#111827"),
+        tickfont=dict(color="#374151"),
+    )
+    return fig
+
+
 
 def _render_period_selector(period_options, period_labels):
     period_values = [period for period, _ in period_options]
@@ -1899,6 +3531,55 @@ def _render_display_filter_controls():
     }
 
 
+def _render_acq_cost_display_filter_controls():
+    with st.sidebar.expander("Acquisition Cost display filters", expanded=True):
+        min_current_acq_cost_spend = st.number_input(
+            "Minimum current weighted acq cost spend",
+            min_value=0.0,
+            value=0.0,
+            step=1_000_000.0,
+            format="%.0f",
+            key="risk_code_trend_min_current_acq_cost_spend",
+            help="Display filter only. It does not change the acquisition-cost movement bucket.",
+        )
+        min_abs_acq_ratio_change_pts = st.number_input(
+            "Minimum absolute acq cost ratio movement",
+            min_value=0.0,
+            value=0.0,
+            step=0.10,
+            format="%.2f",
+            key="risk_code_trend_min_abs_acq_ratio_change_pts",
+            help="Percentage points. Display filter only.",
+        )
+    return {
+        "min_current_acq_cost_spend": float(min_current_acq_cost_spend),
+        "min_abs_acq_cost_ratio_change": float(min_abs_acq_ratio_change_pts) / 100.0,
+        "min_abs_acq_cost_ratio_change_pts": float(min_abs_acq_ratio_change_pts),
+    }
+
+
+def _render_movement_view_selector():
+    movement_view_options = [MOVEMENT_VIEW_PREMIUM, MOVEMENT_VIEW_ACQ_COST]
+    view_key = "risk_code_trend_movement_view"
+    if st.session_state.get(view_key) not in movement_view_options:
+        st.session_state[view_key] = MOVEMENT_VIEW_PREMIUM
+    st.markdown("**Movement view**")
+    movement_view = st.radio(
+        "Movement view",
+        options=movement_view_options,
+        index=movement_view_options.index(st.session_state[view_key]),
+        horizontal=True,
+        label_visibility="collapsed",
+        key=view_key,
+        help=(
+            "Controls the movement map, evidence section, and ULR diagnostic bubble chart. "
+            "Summary tables remain separate so premium/share and acquisition-cost columns are not mixed."
+        ),
+    )
+    st.caption(f"Active movement view for Sections 4-6: {movement_view}.")
+    return movement_view
+
+
 
 def _render_header_kpis(
     scope_period_df,
@@ -1907,6 +3588,8 @@ def _render_header_kpis(
     categorized_df,
     selected_period,
     thresholds,
+    acq_scope_period_df=None,
+    acq_categorized_df=None,
 ):
     latest_scope = _period_or_latest_before(scope_period_df, selected_period)
     latest_mapped_gwp = latest_scope[PREMIUM_COLUMN].sum() if not latest_scope.empty else 0
@@ -1936,6 +3619,37 @@ def _render_header_kpis(
     selected_scope_opportunity_share = (
         opportunity_gwp / latest_mapped_gwp if latest_mapped_gwp > 0 else np.nan
     )
+    selected_scope_acq_spend = np.nan
+    selected_scope_acq_ratio = np.nan
+    review_acq_spend = np.nan
+    average_review_acq_ratio_change = np.nan
+    if acq_scope_period_df is not None and not acq_scope_period_df.empty:
+        latest_acq_scope = _period_or_latest_before(acq_scope_period_df, selected_period)
+        if not latest_acq_scope.empty:
+            selected_scope_acq_spend = pd.to_numeric(
+                latest_acq_scope.get(ACQ_COST_SPEND_COLUMN),
+                errors="coerce",
+            ).sum()
+            selected_scope_acq_gwp = pd.to_numeric(
+                latest_acq_scope.get(ACQ_WEIGHTED_GWP_COLUMN),
+                errors="coerce",
+            ).sum()
+            selected_scope_acq_ratio = (
+                selected_scope_acq_spend / selected_scope_acq_gwp
+                if selected_scope_acq_gwp > 0
+                else np.nan
+            )
+    if acq_categorized_df is not None and not acq_categorized_df.empty:
+        review_acq_df = acq_categorized_df[
+            acq_categorized_df["DETECTION_CATEGORY"] == CATEGORY_REVIEW
+        ].copy()
+        if not review_acq_df.empty:
+            review_acq_spend = pd.to_numeric(
+                review_acq_df["LATEST_ACQ_COST_SPEND"], errors="coerce"
+            ).sum()
+            average_review_acq_ratio_change = pd.to_numeric(
+                review_acq_df[ACQ_COST_RATIO_CHANGE_COLUMN], errors="coerce"
+            ).mean()
     cards = [
         {
             "label": "Selected-scope mapped GWP",
@@ -1972,6 +3686,26 @@ def _render_header_kpis(
                 f"{format_currency(opportunity_gwp)} Opportunity GWP out of "
                 f"{format_currency(latest_mapped_gwp)} selected-scope mapped GWP"
             ),
+        },
+        {
+            "label": "Selected-scope Acq Cost Spend",
+            "value": _format_currency_or_na(selected_scope_acq_spend),
+            "detail": "Latest selected accounting period",
+        },
+        {
+            "label": "Selected-scope Acq Cost Ratio",
+            "value": _format_pct(selected_scope_acq_ratio),
+            "detail": "Current acq cost spend divided by current acq weighted GWP",
+        },
+        {
+            "label": "Review Acq Cost Spend",
+            "value": _format_currency_or_na(review_acq_spend),
+            "detail": "Current acquisition-cost spend for Review rows",
+        },
+        {
+            "label": "Average Review Acq Cost Ratio Change",
+            "value": _format_signed_share_pts(average_review_acq_ratio_change),
+            "detail": "Review rows only",
         },
     ]
     _render_card_grid(cards)
@@ -2066,6 +3800,79 @@ def _combined_detection_results(
     )
     return output.sort_values(
         ["_category_sort", "_sort_score", "_latest_gwp"],
+        ascending=[True, False, False],
+    ).reset_index(drop=True)
+
+
+def _combined_acq_cost_detection_results(
+    trend_df,
+    thresholds,
+):
+    if trend_df.empty:
+        return pd.DataFrame()
+
+    visible_categories = _visible_acq_category_order(thresholds)
+    source = trend_df.copy()
+    source["Category"] = source["DETECTION_CATEGORY"].map(_display_category)
+    source = source[source["Category"].isin(visible_categories)].copy()
+    if source.empty:
+        return pd.DataFrame()
+
+    output = pd.DataFrame(
+        {
+            "Category": source["Category"],
+            "Risk code": source[RISK_CODE_COLUMN],
+            "Reserving segment": source.get(
+                RESERVING_SEGMENT_DISPLAY_COLUMN,
+                pd.Series("N/A", index=source.index),
+            ),
+            "Trigger ULR type": source.get(
+                "TRIGGER_ULR_TYPE",
+                pd.Series("N/A", index=source.index),
+            ),
+            "Baseline ULR": source["BASELINE_ULR"] * 100,
+            "Current ULR": source["TRIGGER_LATEST_ULR"] * 100,
+            "ULR movement": source["TRIGGER_ULR_CHANGE_PTS"] * 100,
+            "Baseline acq cost ratio": source["BASELINE_ACQ_COST_RATIO"] * 100,
+            "Current acq cost ratio": source["LATEST_ACQ_COST_RATIO"] * 100,
+            "Acq cost ratio movement": source[ACQ_COST_RATIO_CHANGE_COLUMN] * 100,
+            "Baseline acq cost spend": source["BASELINE_ACQ_COST_SPEND"],
+            "Current acq cost spend": source["LATEST_ACQ_COST_SPEND"],
+            "Acq cost spend movement": source[ACQ_COST_SPEND_CHANGE_COLUMN],
+            "Baseline weighted GWP": source["BASELINE_ACQ_WEIGHTED_GWP"],
+            "Current weighted GWP": source["LATEST_ACQ_WEIGHTED_GWP"],
+            "GWP movement": source[ACQ_GWP_CHANGE_COLUMN],
+            "Classification status": source.get(
+                "CLASSIFICATION_STATUS",
+                pd.Series("N/A", index=source.index),
+            ),
+            "Computed reason": source.get(
+                "COMPUTED_REASON",
+                pd.Series(index=source.index, dtype=object),
+            ),
+            "Trend score": source["TREND_SCORE"],
+            "_category_sort": source["Category"].map(_combined_detection_sort),
+            "_sort_score": source["TREND_SCORE"].fillna(0),
+            "_latest_acq_cost_spend": source["LATEST_ACQ_COST_SPEND"].fillna(0),
+            "_latest_ulr": source["TRIGGER_LATEST_ULR"],
+            "_reserving_segment": source.get(
+                RESERVING_SEGMENT_COLUMN,
+                pd.Series("Unknown", index=source.index),
+            ),
+            "_risk_code": source.get(
+                RISK_CODE_COLUMN,
+                pd.Series("", index=source.index),
+            ),
+        }
+    )
+    output["Computed reason"] = output["Computed reason"].fillna(
+        output["Risk code"].astype(str)
+        + " is "
+        + output["Category"].astype(str)
+        + " based on ULR and acquisition-cost ratio movement direction."
+    )
+    return output.sort_values(
+        ["_category_sort", "_sort_score", "_latest_acq_cost_spend"],
         ascending=[True, False, False],
     ).reset_index(drop=True)
 
@@ -2179,13 +3986,86 @@ def _render_detection_summary(
         st.markdown("</div>", unsafe_allow_html=True)
 
 
-def _render_detection_table_filters(display_df):
+def _render_acq_cost_movement_summary(
+    detection_df,
+    thresholds,
+    start_period_label,
+    selected_period_label,
+    source_available=True,
+):
+    _render_acq_headline_detection_cards(detection_df, thresholds)
+    st.markdown("**Acquisition-cost movement table**")
+    if not source_available:
+        st.info(
+            f"{ACQ_COST_RISK_CODE_ULR_DATASET} is not available in this local/offline context. "
+            "Live Dataiku can load the dataset by name when connected."
+        )
+        return
+    if detection_df.empty:
+        st.info("No acquisition-cost movement rows match the selected display filters.")
+        return
+
+    table_df = detection_df.copy()
+    display_columns = [
+        "Category",
+        "Risk code",
+        "Reserving segment",
+        "Trigger ULR type",
+        "Baseline ULR",
+        "Current ULR",
+        "ULR movement",
+        "Baseline acq cost ratio",
+        "Current acq cost ratio",
+        "Acq cost ratio movement",
+        "Baseline acq cost spend",
+        "Current acq cost spend",
+        "Acq cost spend movement",
+        "Baseline weighted GWP",
+        "Current weighted GWP",
+        "GWP movement",
+        "Classification status",
+        "Computed reason",
+    ]
+    display_df = table_df[display_columns]
+    unfiltered_row_count = len(display_df)
+    display_df = _render_detection_table_filters(
+        display_df,
+        filter_columns_key="risk_code_trend_acq_detection_table_filter_columns",
+        key_prefix="risk_code_trend_acq_detection_table_filter",
+    )
+    if display_df.empty:
+        st.info("No acquisition-cost detection rows match the selected table filters.")
+        return
+
+    with st.container():
+        st.caption(
+            "Showing 10 visible rows at a time; use the visible scrollbars to review "
+            f"{len(display_df):,} of {unfiltered_row_count:,} acquisition-cost rows and all columns."
+        )
+        st.markdown(
+            '<div class="trend-detection-table-shell">',
+            unsafe_allow_html=True,
+        )
+        st.dataframe(
+            _style_detection_display_table(display_df),
+            hide_index=True,
+            use_container_width=True,
+            height=_detection_table_height(display_df),
+            column_config=_detection_table_column_config(),
+        )
+        st.markdown("</div>", unsafe_allow_html=True)
+
+
+def _render_detection_table_filters(
+    display_df,
+    filter_columns_key="risk_code_trend_detection_table_filter_columns",
+    key_prefix="risk_code_trend_detection_table_filter",
+):
     if display_df.empty:
         return display_df
 
     filtered_df = display_df.copy()
     with st.expander("Table column filters", expanded=False):
-        filter_columns_key = "risk_code_trend_detection_table_filter_columns"
         saved_columns = st.session_state.get(filter_columns_key, [])
         valid_saved_columns = [
             column for column in saved_columns if column in display_df.columns
@@ -2199,15 +4079,23 @@ def _render_detection_table_filters(display_df):
             help="Choose one or more visible table columns, then select values or type text to filter rows.",
         )
         for column in selected_columns:
-            filtered_df = _apply_detection_table_column_filter(filtered_df, column)
+            filtered_df = _apply_detection_table_column_filter(
+                filtered_df,
+                column,
+                key_prefix=key_prefix,
+            )
     return filtered_df
 
 
-def _apply_detection_table_column_filter(display_df, column):
+def _apply_detection_table_column_filter(
+    display_df,
+    column,
+    key_prefix="risk_code_trend_detection_table_filter",
+):
     if column not in display_df.columns or display_df.empty:
         return display_df
 
-    filter_key = _detection_table_filter_key(column)
+    filter_key = _detection_table_filter_key(column, key_prefix=key_prefix)
     if _is_detection_table_numeric_filter_column(column):
         return _apply_detection_table_numeric_filter(
             display_df,
@@ -2263,8 +4151,16 @@ def _detection_table_numeric_filter_columns():
         "Latest portfolio share",
         "Baseline weighted GWP",
         "Latest weighted GWP",
+        "Current weighted GWP",
         "GWP change",
+        "GWP movement",
         "Weighted GWP growth %",
+        "Baseline acq cost ratio",
+        "Current acq cost ratio",
+        "Acq cost ratio movement",
+        "Baseline acq cost spend",
+        "Current acq cost spend",
+        "Acq cost spend movement",
     }
 
 
@@ -2388,7 +4284,12 @@ def _is_detection_table_currency_filter_column(column):
     return column in {
         "Baseline weighted GWP",
         "Latest weighted GWP",
+        "Current weighted GWP",
         "GWP change",
+        "GWP movement",
+        "Baseline acq cost spend",
+        "Current acq cost spend",
+        "Acq cost spend movement",
     }
 
 
@@ -2407,8 +4308,13 @@ def _is_plain_numeric_threshold(value):
 
 def _numeric_filter_help_text(column):
     if _is_detection_table_currency_filter_column(column):
-        return "For GWP columns, plain numbers are raw dollars. Use 25m for $25m or 1.5bn for $1.5bn."
-    if "ULR" in column or "share" in column.lower() or "growth" in column.lower():
+        return "For currency columns, plain numbers are raw dollars. Use 25m for $25m or 1.5bn for $1.5bn."
+    if (
+        "ULR" in column
+        or "share" in column.lower()
+        or "growth" in column.lower()
+        or "ratio" in column.lower()
+    ):
         return "Use displayed percentage-point or percent values. Example: enter 15 for 15 pts or 15%."
     return "Enter a numeric threshold using the same units shown in the table."
 
@@ -2435,30 +4341,35 @@ def _format_detection_filter_numeric_value(column, value):
         return "N/A"
     value = float(value)
     if _is_detection_table_currency_filter_column(column):
-        if column == "GWP change":
+        if column in {"GWP change", "GWP movement", "Acq cost spend movement"}:
             return _format_signed_display_currency(value)
         return _format_display_currency(value)
     if column in {"ULR movement"}:
         return _format_adaptive_points(value, min_decimals=3, max_decimals=6)
-    if column in {"Share movement inside segment"}:
+    if column in {"Share movement inside segment", "Acq cost ratio movement"}:
         return _format_adaptive_points(value, min_decimals=4, max_decimals=6)
     if column in {
         "Baseline ULR",
         "Current ULR",
         "Weighted GWP growth %",
+        "Baseline acq cost ratio",
+        "Current acq cost ratio",
     }:
         return _format_adaptive_percent(value, min_decimals=4, max_decimals=6)
-    if "share" in column.lower():
+    if "share" in column.lower() or "ratio" in column.lower():
         return _format_adaptive_percent(value, min_decimals=4, max_decimals=6)
     return f"{value:,.2f}"
 
 
-def _detection_table_filter_key(column):
+def _detection_table_filter_key(
+    column,
+    key_prefix="risk_code_trend_detection_table_filter",
+):
     key = "".join(
         character.lower() if character.isalnum() else "_"
         for character in str(column)
     ).strip("_")
-    return f"risk_code_trend_detection_table_filter_{key or 'column'}"
+    return f"{key_prefix}_{key or 'column'}"
 
 
 def _style_detection_display_table(display_df):
@@ -2511,10 +4422,24 @@ def _detection_table_formatters():
         ),
         "Baseline weighted GWP": _format_display_currency,
         "Latest weighted GWP": _format_display_currency,
+        "Current weighted GWP": _format_display_currency,
         "GWP change": _format_signed_display_currency,
+        "GWP movement": _format_signed_display_currency,
         "Weighted GWP growth %": lambda value: _format_adaptive_percent(
             value, min_decimals=4, max_decimals=6
         ),
+        "Baseline acq cost ratio": lambda value: _format_adaptive_percent(
+            value, min_decimals=4, max_decimals=6
+        ),
+        "Current acq cost ratio": lambda value: _format_adaptive_percent(
+            value, min_decimals=4, max_decimals=6
+        ),
+        "Acq cost ratio movement": lambda value: _format_adaptive_points(
+            value, min_decimals=4, max_decimals=6
+        ),
+        "Baseline acq cost spend": _format_display_currency,
+        "Current acq cost spend": _format_display_currency,
+        "Acq cost spend movement": _format_signed_display_currency,
     }
 
 
@@ -2587,8 +4512,17 @@ def _detection_table_column_widths():
         "Latest portfolio share": 140,
         "Baseline weighted GWP": 142,
         "Latest weighted GWP": 130,
+        "Current weighted GWP": 138,
         "GWP change": 110,
+        "GWP movement": 112,
         "Weighted GWP growth %": 120,
+        "Baseline acq cost ratio": 142,
+        "Current acq cost ratio": 136,
+        "Acq cost ratio movement": 128,
+        "Baseline acq cost spend": 150,
+        "Current acq cost spend": 144,
+        "Acq cost spend movement": 142,
+        "Classification status": 168,
         "Computed reason": 360,
     }
 
@@ -2601,7 +4535,14 @@ def _detection_table_cell_style(column, value):
     )
     if column == "Category":
         return style + _category_table_cell_style(value)
-    if column in {"ULR movement", "Share movement inside segment", "GWP change"}:
+    if column in {
+        "ULR movement",
+        "Share movement inside segment",
+        "GWP change",
+        "Acq cost ratio movement",
+        "Acq cost spend movement",
+        "GWP movement",
+    }:
         return style + _points_table_cell_style(value)
     if column in {
         "Baseline ULR",
@@ -2612,7 +4553,12 @@ def _detection_table_cell_style(column, value):
         "Latest portfolio share",
         "Baseline weighted GWP",
         "Latest weighted GWP",
+        "Current weighted GWP",
         "Weighted GWP growth %",
+        "Baseline acq cost ratio",
+        "Current acq cost ratio",
+        "Baseline acq cost spend",
+        "Current acq cost spend",
     }:
         return style + "text-align:right;"
     return style
@@ -2820,6 +4766,79 @@ def _movement_card_text(category):
         ),
     }
     return text.get(category, ("No clear movement bucket", "No main bucket."))
+
+
+def _render_acq_headline_detection_cards(detection_df, thresholds):
+    selected_scope_spend = float(
+        thresholds.get("selected_scope_current_acq_spend", 0.0) or 0.0
+    )
+    cards = []
+    for category in _visible_acq_category_order(thresholds):
+        if detection_df.empty or "Category" not in detection_df.columns:
+            category_df = pd.DataFrame()
+        else:
+            category_df = detection_df[detection_df["Category"].eq(category)].copy()
+        latest_spend = (
+            pd.to_numeric(
+                category_df.get("_latest_acq_cost_spend"),
+                errors="coerce",
+            )
+            .fillna(0)
+            .sum()
+            if not category_df.empty
+            else 0.0
+        )
+        cards.append(
+            {
+                "label": category,
+                "value": f"{len(category_df):,}",
+                "detail_html": _acq_movement_card_detail_html(
+                    category,
+                    latest_spend,
+                    selected_scope_spend,
+                ),
+                "accent": CATEGORY_COLORS[category],
+            }
+        )
+    _render_card_grid(cards)
+
+
+def _acq_movement_card_detail_html(category, latest_spend, selected_scope_spend):
+    rule, meaning = _acq_movement_card_text(category)
+    share = latest_spend / selected_scope_spend if selected_scope_spend > 0 else np.nan
+    rows = [
+        f"<div class='trend-rule-title'>{html.escape(rule)}</div>",
+        f"<div>{html.escape(meaning)}</div>",
+        f"<div>Current weighted acq cost spend: <b>{html.escape(format_currency(latest_spend))}</b></div>",
+        f"<div>Share of selected-scope acq spend: <b>{html.escape(_format_pct(share))}</b></div>",
+    ]
+    return "".join(rows)
+
+
+def _acq_movement_card_text(category):
+    text = {
+        CATEGORY_REVIEW: (
+            "ULR up + acq cost ratio up",
+            "Performance worsened and acquisition-cost ratio increased.",
+        ),
+        CATEGORY_OPPORTUNITY: (
+            "ULR down + acq cost ratio down",
+            "Performance improved and acquisition-cost ratio reduced.",
+        ),
+        CATEGORY_DISCIPLINE: (
+            "ULR up + acq cost ratio down",
+            "Performance worsened while acquisition-cost ratio reduced.",
+        ),
+        CATEGORY_GROWTH: (
+            "ULR down + acq cost ratio up",
+            "Performance improved while acquisition-cost ratio increased.",
+        ),
+        CATEGORY_OTHER: (
+            "No clear acq-cost movement bucket",
+            "Movement is flat, missing, invalid, unmapped, or non-classifiable.",
+        ),
+    }
+    return text.get(category, ("No clear acq-cost movement bucket", "No main bucket."))
 
 
 
@@ -3059,6 +5078,245 @@ def _evidence_pointer_text(row, category):
     )
 
 
+def _render_selected_acq_cost_evidence(
+    scope_period_df,
+    trend_df,
+    detection_results_df,
+    selected_ulr_columns,
+    selected_period,
+    lookback_start_period,
+    thresholds,
+):
+    evidence_options_df = _all_acq_evidence_options(trend_df, detection_results_df)
+    if evidence_options_df.empty:
+        st.info("No acquisition-cost classified risk-code pockets are available for the selected filters.")
+        return None
+
+    available_categories = [
+        category
+        for category in _evidence_category_order()
+        if category in set(evidence_options_df["Category"])
+    ]
+    if not available_categories:
+        st.info("No acquisition-cost classified risk-code pockets are available for the selected filters.")
+        return None
+
+    category_key = "risk_code_trend_selected_acq_evidence_category"
+    if st.session_state.get(category_key) not in available_categories:
+        st.session_state[category_key] = available_categories[0]
+    selected_evidence_category = st.selectbox(
+        "Acquisition-cost movement bucket",
+        options=available_categories,
+        index=available_categories.index(st.session_state[category_key]),
+        key=category_key,
+    )
+    evidence_options_df = evidence_options_df[
+        evidence_options_df["Category"].eq(selected_evidence_category)
+    ].copy()
+    if evidence_options_df.empty:
+        st.info(
+            "No acquisition-cost classified risk-code pockets are available for "
+            f"{selected_evidence_category}."
+        )
+        return None
+
+    options = [
+        (row["_reserving_segment"], row["_risk_code"])
+        for _, row in evidence_options_df.iterrows()
+    ]
+    default_pocket = options[0]
+    pocket_key = "risk_code_trend_selected_acq_evidence_code"
+    if st.session_state.get(pocket_key) not in options:
+        st.session_state[pocket_key] = default_pocket
+
+    selected_pocket = st.selectbox(
+        "Select risk-code pocket",
+        options=options,
+        index=options.index(st.session_state[pocket_key]),
+        format_func=_format_risk_code_first_pocket_key,
+        key=pocket_key,
+    )
+    selected_segment, selected_risk_code = selected_pocket
+    trend_row = _trend_row_for_pocket(trend_df, selected_pocket)
+    category = _evidence_category(trend_row) if trend_row is not None else "N/A"
+    trigger_col = (
+        trend_row["TRIGGER_ULR_COLUMN"]
+        if trend_row is not None and "TRIGGER_ULR_COLUMN" in trend_row.index
+        else selected_ulr_columns[0]
+    )
+    trigger_type = (
+        trend_row["TRIGGER_ULR_TYPE"]
+        if trend_row is not None and "TRIGGER_ULR_TYPE" in trend_row.index
+        else ULR_LABELS.get(selected_ulr_columns[0], selected_ulr_columns[0])
+    )
+    fig = plot_selected_acq_cost_evidence(
+        scope_period_df,
+        selected_risk_code,
+        selected_segment,
+        selected_ulr_columns,
+        trigger_col,
+        trigger_type,
+        category,
+        selected_period,
+        lookback_start_period,
+        thresholds,
+    )
+    if fig is not None:
+        st.plotly_chart(fig, use_container_width=True)
+    else:
+        st.info(
+            "No acquisition-cost time-series evidence is available for "
+            f"{_format_pocket_label(selected_segment, selected_risk_code)}."
+        )
+
+    if trend_row is not None:
+        st.info(_acq_evidence_pointer_text(trend_row, category))
+    return {
+        "reserving_segment": selected_segment,
+        "risk_code": selected_risk_code,
+    }
+
+
+def _combined_acq_table_evidence_options(detection_results_df):
+    if detection_results_df is None or detection_results_df.empty:
+        return pd.DataFrame()
+
+    output = detection_results_df.copy()
+    output = output[output["Category"].isin(_evidence_category_order())].copy()
+    if output.empty:
+        return output
+
+    if "_reserving_segment" not in output.columns:
+        output["_reserving_segment"] = output.get(
+            "Reserving segment", pd.Series(index=output.index, dtype=object)
+        )
+    if "_risk_code" not in output.columns:
+        output["_risk_code"] = output.get(
+            "Risk code", pd.Series(index=output.index, dtype=object)
+        )
+    if "_latest_ulr" not in output.columns:
+        output["_latest_ulr"] = output.get(
+            "Current ULR", pd.Series(index=output.index, dtype=object)
+        ).map(_numeric_value_from_display_text)
+    if "_latest_acq_cost_spend" not in output.columns:
+        output["_latest_acq_cost_spend"] = output.get(
+            "Current acq cost spend", pd.Series(index=output.index, dtype=object)
+        ).map(_numeric_value_from_display_text)
+
+    return _sort_acq_evidence_options(output)
+
+
+def _acq_trend_evidence_options(trend_df):
+    if trend_df is None or trend_df.empty:
+        return pd.DataFrame()
+
+    rows = []
+    for _, row in trend_df.iterrows():
+        rows.append(
+            {
+                "Category": _headline_detection_category(row),
+                "_reserving_segment": row.get(RESERVING_SEGMENT_COLUMN, "Unknown"),
+                "_risk_code": row.get(RISK_CODE_COLUMN, ""),
+                "_latest_ulr": row.get("TRIGGER_LATEST_ULR", np.nan),
+                "_latest_acq_cost_spend": row.get("LATEST_ACQ_COST_SPEND", 0),
+            }
+        )
+    return _sort_acq_evidence_options(pd.DataFrame(rows))
+
+
+def _all_acq_evidence_options(trend_df, detection_results_df):
+    option_frames = [
+        frame
+        for frame in (
+            _combined_acq_table_evidence_options(detection_results_df),
+            _acq_trend_evidence_options(trend_df),
+        )
+        if frame is not None and not frame.empty
+    ]
+    if not option_frames:
+        return pd.DataFrame()
+
+    output = pd.concat(option_frames, ignore_index=True)
+    output = output[output["Category"].isin(_evidence_category_order())].copy()
+    output = output.drop_duplicates(
+        subset=["Category", "_reserving_segment", "_risk_code"],
+        keep="first",
+    )
+    return _sort_acq_evidence_options(output)
+
+
+def _sort_acq_evidence_options(options_df):
+    if options_df is None or options_df.empty:
+        return pd.DataFrame()
+
+    output = options_df.copy()
+    output["_CATEGORY_SORT"] = output["Category"].map(
+        {category: index for index, category in enumerate(_evidence_category_order())}
+    )
+    output["_LATEST_ACQ_SPEND_SORT"] = pd.to_numeric(
+        output.get("_latest_acq_cost_spend"),
+        errors="coerce",
+    ).fillna(-np.inf)
+    output["_LATEST_ULR_SORT"] = pd.to_numeric(
+        output["_latest_ulr"], errors="coerce"
+    ).fillna(-np.inf)
+    output["_RISK_CODE_SORT"] = output["_risk_code"].astype(str)
+    output["_SEGMENT_SORT"] = output["_reserving_segment"].astype(str)
+    output = output.sort_values(
+        [
+            "_CATEGORY_SORT",
+            "_LATEST_ACQ_SPEND_SORT",
+            "_LATEST_ULR_SORT",
+            "_RISK_CODE_SORT",
+            "_SEGMENT_SORT",
+        ],
+        ascending=[True, False, False, True, True],
+    )
+    return output.drop(
+        columns=[
+            "_CATEGORY_SORT",
+            "_LATEST_ACQ_SPEND_SORT",
+            "_LATEST_ULR_SORT",
+            "_RISK_CODE_SORT",
+            "_SEGMENT_SORT",
+        ]
+    )
+
+
+def _acq_evidence_pointer_text(row, category):
+    risk_code = row.get(RISK_CODE_COLUMN, "Risk code")
+    reserving_segment = row.get(RESERVING_SEGMENT_COLUMN, "reserving segment")
+    trigger_type = row.get("TRIGGER_ULR_TYPE", "selected ULR")
+    baseline_ulr = format_ulr(row.get("BASELINE_ULR"))
+    latest_ulr = format_ulr(row.get("TRIGGER_LATEST_ULR"))
+    ulr_movement = _format_signed_pts(row.get("TRIGGER_ULR_CHANGE_PTS"))
+    baseline_ratio = _format_pct(row.get("BASELINE_ACQ_COST_RATIO"))
+    latest_ratio = _format_pct(row.get("LATEST_ACQ_COST_RATIO"))
+    ratio_movement = _format_signed_share_pts(row.get(ACQ_COST_RATIO_CHANGE_COLUMN))
+    latest_spend = format_currency(row.get("LATEST_ACQ_COST_SPEND"))
+    latest_gwp = format_currency(row.get("LATEST_ACQ_WEIGHTED_GWP"))
+    status = row.get("CLASSIFICATION_STATUS", "N/A")
+    if category == CATEGORY_OTHER:
+        return (
+            f"{risk_code} in {reserving_segment} is Other for acquisition-cost movement "
+            "because it does not meet one of the four direction rules, is unmapped or "
+            "invalid, is non-classifiable, or has missing movement values. "
+            f"{trigger_type} moved from {baseline_ulr} to {latest_ulr} "
+            f"({ulr_movement}), while acquisition-cost ratio moved from "
+            f"{baseline_ratio} to {latest_ratio} ({ratio_movement}). "
+            f"Current weighted acquisition-cost spend is {latest_spend}; current "
+            f"weighted GWP is {latest_gwp}. Classification status: {status}."
+        )
+    ulr_direction, ratio_direction = _acq_movement_reason_words(category)
+    return (
+        f"{risk_code} in {reserving_segment} was classified as {category} because "
+        f"{trigger_type} {ulr_direction} from {baseline_ulr} to {latest_ulr} "
+        f"({ulr_movement}), while acquisition-cost ratio {ratio_direction} from "
+        f"{baseline_ratio} to {latest_ratio} ({ratio_movement}). Current weighted "
+        f"acquisition-cost spend is {latest_spend}; current weighted GWP is {latest_gwp}."
+    )
+
+
 def _render_drilldown_section(
     broker_df,
     segment_df,
@@ -3125,6 +5383,114 @@ def _render_drilldown_section(
             st.info(f"No reserving-segment drilldown rows are available for {selected_risk_code}.")
         else:
             st.dataframe(segment_table, hide_index=True, use_container_width=True)
+
+
+def _aggregate_acq_cost_scope_period_risk(scoped_source):
+    if scoped_source.empty:
+        return pd.DataFrame()
+
+    group_columns = [
+        PERIOD_STR_COLUMN,
+        PERIOD_DATE_COLUMN,
+        PERIOD_LABEL_COLUMN,
+        RESERVING_SEGMENT_COLUMN,
+        RISK_CODE_COLUMN,
+    ]
+    sum_columns = [
+        ACQ_WEIGHTED_GWP_COLUMN,
+        ULR_WEIGHTED_GWP_COLUMN,
+        ACQ_COST_SPEND_COLUMN,
+        ACQ_COST_RAW_COLUMN,
+        ACQ_COST_MAGNITUDE_COLUMN,
+        "ACQ_POLICY_COUNT",
+        "ULR_POLICY_COUNT",
+        "ACQ_ROW_COUNT",
+        "ULR_ROW_COUNT",
+        "MAPPED_POLICY_COUNT",
+        "UNMAPPED_POLICY_COUNT",
+        "POSITIVE_ACQ_COST_ROW_COUNT",
+        "NEGATIVE_ACQ_COST_ROW_COUNT",
+        "ZERO_ACQ_COST_ROW_COUNT",
+    ]
+    rows = []
+    for keys, group in scoped_source.groupby(group_columns, dropna=False):
+        if not isinstance(keys, tuple):
+            keys = (keys,)
+        row = dict(zip(group_columns, keys))
+        for col in sum_columns:
+            if col in group.columns:
+                row[col] = pd.to_numeric(group[col], errors="coerce").sum(min_count=1)
+        weight_col = (
+            ULR_WEIGHTED_GWP_COLUMN
+            if ULR_WEIGHTED_GWP_COLUMN in group.columns
+            else ACQ_WEIGHTED_GWP_COLUMN
+        )
+        weights = pd.to_numeric(group.get(weight_col), errors="coerce")
+        for col in ULR_COLUMNS:
+            if col in group.columns:
+                row[col] = _weighted_average_series(group[col], weights)
+            else:
+                row[col] = np.nan
+        if HAS_ULR_MATCH_COLUMN in group.columns:
+            row[HAS_ULR_MATCH_COLUMN] = (
+                pd.to_numeric(group[HAS_ULR_MATCH_COLUMN], errors="coerce")
+                .fillna(0)
+                .max()
+            )
+        if CAN_CLASSIFY_COLUMN in group.columns:
+            row[CAN_CLASSIFY_COLUMN] = (
+                pd.to_numeric(group[CAN_CLASSIFY_COLUMN], errors="coerce")
+                .fillna(0)
+                .max()
+            )
+        if CLASSIFICATION_STATUS_COLUMN in group.columns:
+            status_values = (
+                group[CLASSIFICATION_STATUS_COLUMN]
+                .dropna()
+                .astype(str)
+                .str.strip()
+            )
+            row[CLASSIFICATION_STATUS_COLUMN] = (
+                status_values.iloc[0] if not status_values.empty else "N/A"
+            )
+        rows.append(row)
+
+    aggregated = pd.DataFrame(rows)
+    if aggregated.empty:
+        return aggregated
+
+    aggregated[ACQ_COST_RATIO_COLUMN] = np.where(
+        pd.to_numeric(aggregated[ACQ_WEIGHTED_GWP_COLUMN], errors="coerce") != 0,
+        pd.to_numeric(aggregated[ACQ_COST_SPEND_COLUMN], errors="coerce")
+        / pd.to_numeric(aggregated[ACQ_WEIGHTED_GWP_COLUMN], errors="coerce"),
+        np.nan,
+    )
+    aggregated[RESERVING_SEGMENT_DISPLAY_COLUMN] = (
+        aggregated[RESERVING_SEGMENT_COLUMN]
+        .astype("string")
+        .str.strip()
+        .replace("", pd.NA)
+        .fillna("Unknown")
+    )
+    aggregated[RISK_CODE_POCKET_COLUMN] = aggregated.apply(
+        lambda row: _format_pocket_label(
+            row[RESERVING_SEGMENT_COLUMN], row[RISK_CODE_COLUMN]
+        ),
+        axis=1,
+    )
+    return aggregated
+
+
+def _weighted_average_series(values, weights):
+    value_series = pd.to_numeric(values, errors="coerce")
+    weight_series = pd.to_numeric(weights, errors="coerce").fillna(0)
+    valid = value_series.notna() & weight_series.gt(0)
+    if not valid.any():
+        return np.nan
+    total_weight = weight_series[valid].sum()
+    if total_weight <= 0:
+        return np.nan
+    return float((value_series[valid] * weight_series[valid]).sum() / total_weight)
 
 
 
@@ -3557,6 +5923,17 @@ def _movement_reason_words(category):
     return ulr_word, share_word
 
 
+def _acq_movement_reason_words(category):
+    if category in {CATEGORY_REVIEW, CATEGORY_DISCIPLINE}:
+        ulr_word = "increased" if category == CATEGORY_REVIEW else "worsened"
+    else:
+        ulr_word = "improved"
+    ratio_word = (
+        "increased" if category in {CATEGORY_REVIEW, CATEGORY_GROWTH} else "reduced"
+    )
+    return ulr_word, ratio_word
+
+
 def _combined_category(row):
     category = row.get("DETECTION_CATEGORY")
     return category if category in CATEGORY_ORDER else CATEGORY_OTHER
@@ -3602,6 +5979,47 @@ def _with_display_columns(df):
     return output
 
 
+def _with_acq_cost_display_columns(df):
+    if df.empty:
+        return df.copy()
+    output = df.copy()
+    output["BASELINE_ULR_LABEL"] = output["BASELINE_ULR"].map(format_ulr)
+    output["LATEST_ULR_LABEL"] = output["TRIGGER_LATEST_ULR"].map(format_ulr)
+    output["ULR_CHANGE_LABEL"] = output["TRIGGER_ULR_CHANGE_PTS"].map(_format_signed_pts)
+    output["BASELINE_ACQ_COST_RATIO_LABEL"] = output["BASELINE_ACQ_COST_RATIO"].map(
+        _format_pct
+    )
+    output["LATEST_ACQ_COST_RATIO_LABEL"] = output["LATEST_ACQ_COST_RATIO"].map(
+        _format_pct
+    )
+    output["ACQ_COST_RATIO_CHANGE_LABEL"] = output[
+        ACQ_COST_RATIO_CHANGE_COLUMN
+    ].map(_format_signed_share_pts)
+    output["BASELINE_ACQ_COST_SPEND_LABEL"] = output[
+        "BASELINE_ACQ_COST_SPEND"
+    ].map(format_currency)
+    output["LATEST_ACQ_COST_SPEND_LABEL"] = output[
+        "LATEST_ACQ_COST_SPEND"
+    ].map(format_currency)
+    output["ACQ_COST_SPEND_CHANGE_LABEL"] = output[
+        ACQ_COST_SPEND_CHANGE_COLUMN
+    ].map(_format_signed_currency)
+    output["BASELINE_ACQ_WEIGHTED_GWP_LABEL"] = output[
+        "BASELINE_ACQ_WEIGHTED_GWP"
+    ].map(format_currency)
+    output["LATEST_ACQ_WEIGHTED_GWP_LABEL"] = output[
+        "LATEST_ACQ_WEIGHTED_GWP"
+    ].map(format_currency)
+    output["LATEST_ULR_WEIGHTED_GWP_LABEL"] = output.get(
+        "LATEST_ULR_WEIGHTED_GWP",
+        pd.Series(index=output.index, dtype=float),
+    ).map(format_currency)
+    output["GWP_CHANGE_LABEL"] = output[ACQ_GWP_CHANGE_COLUMN].map(
+        _format_signed_currency
+    )
+    return output
+
+
 def _truncate_label(value, max_chars):
     text = str(value).strip()
     if len(text) <= max_chars:
@@ -3613,6 +6031,14 @@ def _categorized_trends(trend_df):
     if trend_df.empty or "DETECTION_CATEGORY" not in trend_df.columns:
         return pd.DataFrame()
     return _sort_trend_rows(
+        trend_df[trend_df["DETECTION_CATEGORY"].isin(CATEGORY_ORDER)].copy()
+    )
+
+
+def _categorized_acq_cost_trends(trend_df):
+    if trend_df.empty or "DETECTION_CATEGORY" not in trend_df.columns:
+        return pd.DataFrame()
+    return _sort_acq_cost_trend_rows(
         trend_df[trend_df["DETECTION_CATEGORY"].isin(CATEGORY_ORDER)].copy()
     )
 
@@ -3647,6 +6073,30 @@ def _apply_display_filters(trend_df, filters):
     return _sort_trend_rows(output)
 
 
+def _apply_acq_cost_display_filters(trend_df, filters):
+    if trend_df.empty:
+        return trend_df.copy()
+    output = trend_df.copy()
+    output = output[
+        output["DETECTION_CATEGORY"].isin(_internal_visible_acq_categories(filters))
+    ].copy()
+    min_current_spend = float(filters.get("min_current_acq_cost_spend", 0.0) or 0.0)
+    min_abs_ratio_change = float(
+        filters.get("min_abs_acq_cost_ratio_change", 0.0) or 0.0
+    )
+    if min_current_spend > 0:
+        output = output[
+            pd.to_numeric(output["LATEST_ACQ_COST_SPEND"], errors="coerce")
+            >= min_current_spend
+        ].copy()
+    if min_abs_ratio_change > 0:
+        output = output[
+            pd.to_numeric(output[ACQ_COST_RATIO_CHANGE_COLUMN], errors="coerce").abs()
+            >= min_abs_ratio_change
+        ].copy()
+    return _sort_acq_cost_trend_rows(output)
+
+
 def _positive_trends(trend_df, thresholds):
     if (
         trend_df.empty
@@ -3671,6 +6121,20 @@ def _combined_map_rows(
     ].copy()
 
 
+def _combined_acq_cost_map_rows(
+    trend_df,
+    filters,
+):
+    if trend_df.empty:
+        return trend_df.copy()
+
+    output = _apply_acq_cost_display_filters(trend_df, filters)
+    output["COMBINED_CATEGORY"] = output.apply(_combined_category, axis=1)
+    return output[
+        output["COMBINED_CATEGORY"].isin(_visible_acq_category_order(filters))
+    ].copy()
+
+
 def _sort_trend_rows(df):
     if df.empty:
         return df.copy()
@@ -3678,6 +6142,18 @@ def _sort_trend_rows(df):
     output["_CATEGORY_SORT"] = output["DETECTION_CATEGORY"].map(CATEGORY_SORT).fillna(99)
     output = output.sort_values(
         ["_CATEGORY_SORT", "TREND_SCORE", "LATEST_GWP"],
+        ascending=[True, False, False],
+    )
+    return output.drop(columns=["_CATEGORY_SORT"])
+
+
+def _sort_acq_cost_trend_rows(df):
+    if df.empty:
+        return df.copy()
+    output = df.copy()
+    output["_CATEGORY_SORT"] = output["DETECTION_CATEGORY"].map(CATEGORY_SORT).fillna(99)
+    output = output.sort_values(
+        ["_CATEGORY_SORT", "TREND_SCORE", "LATEST_ACQ_COST_SPEND"],
         ascending=[True, False, False],
     )
     return output.drop(columns=["_CATEGORY_SORT"])
@@ -4361,6 +6837,12 @@ def _format_signed_currency(value):
         return "N/A"
     sign = "+" if value > 0 else ""
     return f"{sign}{format_currency(value)}"
+
+
+def _format_currency_or_na(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    return format_currency(value)
 
 
 def _bullet_text(items):
