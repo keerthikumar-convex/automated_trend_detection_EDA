@@ -219,11 +219,6 @@ def render_risk_code_trend_detection_page():
             "or Growth because ULR/share movement is zero or unavailable."
         ),
     )
-    display_filters["visible_detection_columns"] = _render_sidebar_column_selector(
-        "Risk-code table columns",
-        _risk_code_detection_display_columns(),
-        key="risk_code_trend_visible_detection_columns",
-    )
     display_filters["detection_method"] = detection_method
     display_filters["selected_ulr_labels"] = [
         ULR_LABELS.get(col, col) for col in selected_ulr_columns
@@ -239,11 +234,6 @@ def render_risk_code_trend_detection_page():
             "Discipline, or Growth because movement is zero, unavailable, invalid, "
             "unmapped, or non-classifiable."
         ),
-    )
-    acq_display_filters["visible_acq_detection_columns"] = _render_sidebar_column_selector(
-        "Acquisition-cost table columns",
-        _acq_cost_detection_display_columns(),
-        key="risk_code_trend_visible_acq_detection_columns",
     )
     acq_display_filters["detection_method"] = detection_method
     acq_display_filters["selected_ulr_labels"] = [
@@ -3497,7 +3487,7 @@ def _render_risk_code_filter(risk_code_options, selected_reserving_segment):
 
 
 def _render_display_filter_controls():
-    with st.sidebar.expander("Display filters", expanded=False):
+    with st.sidebar.expander("Risk-code movement display filters", expanded=True):
         min_current_gwp_m = st.number_input(
             "Minimum current weighted GWP ($m)",
             min_value=0.0,
@@ -3537,7 +3527,7 @@ def _render_display_filter_controls():
 
 
 def _render_acq_cost_display_filter_controls():
-    with st.sidebar.expander("Acquisition-cost display filters", expanded=False):
+    with st.sidebar.expander("Acquisition-cost movement display filters", expanded=True):
         min_current_acq_cost_spend_m = st.number_input(
             "Minimum current acq cost spend ($m)",
             min_value=0.0,
@@ -3557,25 +3547,24 @@ def _render_acq_cost_display_filter_controls():
             key="risk_code_trend_min_abs_acq_cost_ratio_change_pts",
             help="Percentage points. For example, 1.00 means a 1 percentage-point acquisition-cost ratio movement.",
         )
+        min_abs_acq_gwp_change_m = st.number_input(
+            "Minimum absolute GWP movement ($m)",
+            min_value=0.0,
+            max_value=500.0,
+            value=0.0,
+            step=1.0,
+            key="risk_code_trend_min_abs_acq_gwp_change_m",
+            help="Enter the minimum absolute weighted GWP movement in millions.",
+        )
     return {
         "min_current_acq_cost_spend": float(min_current_acq_cost_spend_m) * 1_000_000,
         "min_abs_acq_cost_ratio_change": (
             float(min_abs_acq_cost_ratio_change_pts) / 100.0
         ),
         "min_abs_acq_cost_ratio_change_pts": float(min_abs_acq_cost_ratio_change_pts),
+        "min_abs_acq_gwp_change": float(min_abs_acq_gwp_change_m) * 1_000_000,
+        "min_abs_acq_gwp_change_m": float(min_abs_acq_gwp_change_m),
     }
-
-
-def _render_sidebar_column_selector(label, column_options, key):
-    with st.sidebar.expander(label, expanded=False):
-        selected_columns = st.multiselect(
-            "Visible columns",
-            options=column_options,
-            default=column_options,
-            key=key,
-            help="Choose which columns to show in the movement table.",
-        )
-    return selected_columns if selected_columns else column_options
 
 
 def _render_movement_view_selector():
@@ -3980,11 +3969,6 @@ def _acq_cost_detection_display_columns():
     ]
 
 
-def _selected_display_columns(all_columns, selected_columns):
-    visible_columns = [column for column in (selected_columns or []) if column in all_columns]
-    return visible_columns if visible_columns else all_columns
-
-
 def _render_detection_summary(
     detection_df,
     thresholds,
@@ -4002,10 +3986,7 @@ def _render_detection_summary(
 
     table_df = detection_df.copy()
 
-    display_columns = _selected_display_columns(
-        _risk_code_detection_display_columns(),
-        thresholds.get("visible_detection_columns"),
-    )
+    display_columns = _risk_code_detection_display_columns()
 
     if table_df.empty:
         st.info("No movement rows match the visible display filters.")
@@ -4061,10 +4042,7 @@ def _render_acq_cost_movement_summary(
         return
 
     table_df = detection_df.copy()
-    display_columns = _selected_display_columns(
-        _acq_cost_detection_display_columns(),
-        thresholds.get("visible_acq_detection_columns"),
-    )
+    display_columns = _acq_cost_detection_display_columns()
     display_df = table_df[display_columns]
     unfiltered_row_count = len(display_df)
     display_df = _render_detection_table_filters(
@@ -6206,6 +6184,7 @@ def _apply_acq_cost_display_filters(trend_df, filters):
     min_abs_ratio_change = float(
         filters.get("min_abs_acq_cost_ratio_change", 0.0) or 0.0
     )
+    min_abs_gwp_change = float(filters.get("min_abs_acq_gwp_change", 0.0) or 0.0)
     if min_current_spend > 0:
         output = output[
             pd.to_numeric(output["LATEST_ACQ_COST_SPEND"], errors="coerce")
@@ -6215,6 +6194,11 @@ def _apply_acq_cost_display_filters(trend_df, filters):
         output = output[
             pd.to_numeric(output[ACQ_COST_RATIO_CHANGE_COLUMN], errors="coerce").abs()
             >= min_abs_ratio_change
+        ].copy()
+    if min_abs_gwp_change > 0:
+        output = output[
+            pd.to_numeric(output[ACQ_GWP_CHANGE_COLUMN], errors="coerce").abs()
+            >= min_abs_gwp_change
         ].copy()
     return _sort_acq_cost_trend_rows(output)
 
