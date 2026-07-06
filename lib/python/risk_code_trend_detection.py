@@ -219,6 +219,11 @@ def render_risk_code_trend_detection_page():
             "or Growth because ULR/share movement is zero or unavailable."
         ),
     )
+    display_filters["visible_detection_columns"] = _render_sidebar_column_selector(
+        "Risk-code table columns",
+        _risk_code_detection_display_columns(),
+        key="risk_code_trend_visible_detection_columns",
+    )
     display_filters["detection_method"] = detection_method
     display_filters["selected_ulr_labels"] = [
         ULR_LABELS.get(col, col) for col in selected_ulr_columns
@@ -234,6 +239,11 @@ def render_risk_code_trend_detection_page():
             "Discipline, or Growth because movement is zero, unavailable, invalid, "
             "unmapped, or non-classifiable."
         ),
+    )
+    acq_display_filters["visible_acq_detection_columns"] = _render_sidebar_column_selector(
+        "Acquisition-cost table columns",
+        _acq_cost_detection_display_columns(),
+        key="risk_code_trend_visible_acq_detection_columns",
     )
     acq_display_filters["detection_method"] = detection_method
     acq_display_filters["selected_ulr_labels"] = [
@@ -3487,21 +3497,78 @@ def _render_risk_code_filter(risk_code_options, selected_reserving_segment):
 
 
 def _render_display_filter_controls():
+    st.sidebar.markdown("**Risk-code movement thresholds**")
+    min_current_gwp_m = st.sidebar.slider(
+        "Minimum current GWP ($m)",
+        min_value=0.0,
+        max_value=250.0,
+        value=0.0,
+        step=5.0,
+        key="risk_code_trend_min_current_gwp_m",
+    )
+    min_abs_ulr_change_pts = st.sidebar.slider(
+        "Minimum absolute ULR movement (pts)",
+        min_value=0.0,
+        max_value=100.0,
+        value=0.0,
+        step=1.0,
+        key="risk_code_trend_min_abs_ulr_change_pts",
+    )
+    min_abs_share_change_pts = st.sidebar.slider(
+        "Minimum absolute share movement (pts)",
+        min_value=0.0,
+        max_value=10.0,
+        value=0.0,
+        step=0.05,
+        format="%.2f",
+        key="risk_code_trend_min_abs_share_change_pts",
+    )
     return {
-        "min_current_gwp": 0.0,
-        "min_abs_ulr_change": 0.0,
-        "min_abs_ulr_change_pts": 0.0,
-        "min_abs_share_change": 0.0,
-        "min_abs_share_change_pts": 0.0,
+        "min_current_gwp": float(min_current_gwp_m) * 1_000_000,
+        "min_abs_ulr_change": float(min_abs_ulr_change_pts) / 100.0,
+        "min_abs_ulr_change_pts": float(min_abs_ulr_change_pts),
+        "min_abs_share_change": float(min_abs_share_change_pts) / 100.0,
+        "min_abs_share_change_pts": float(min_abs_share_change_pts),
     }
 
 
 def _render_acq_cost_display_filter_controls():
+    st.sidebar.markdown("**Acquisition-cost movement thresholds**")
+    min_current_acq_cost_spend_m = st.sidebar.slider(
+        "Minimum current acq cost spend ($m)",
+        min_value=0.0,
+        max_value=250.0,
+        value=0.0,
+        step=5.0,
+        key="risk_code_trend_min_current_acq_cost_spend_m",
+    )
+    min_abs_acq_cost_ratio_change_pts = st.sidebar.slider(
+        "Minimum absolute acq cost ratio movement (pts)",
+        min_value=0.0,
+        max_value=100.0,
+        value=0.0,
+        step=1.0,
+        key="risk_code_trend_min_abs_acq_cost_ratio_change_pts",
+    )
     return {
-        "min_current_acq_cost_spend": 0.0,
-        "min_abs_acq_cost_ratio_change": 0.0,
-        "min_abs_acq_cost_ratio_change_pts": 0.0,
+        "min_current_acq_cost_spend": float(min_current_acq_cost_spend_m) * 1_000_000,
+        "min_abs_acq_cost_ratio_change": (
+            float(min_abs_acq_cost_ratio_change_pts) / 100.0
+        ),
+        "min_abs_acq_cost_ratio_change_pts": float(min_abs_acq_cost_ratio_change_pts),
     }
+
+
+def _render_sidebar_column_selector(label, column_options, key):
+    with st.sidebar.expander(label, expanded=False):
+        selected_columns = st.multiselect(
+            "Visible columns",
+            options=column_options,
+            default=column_options,
+            key=key,
+            help="Choose which columns to show in the movement table.",
+        )
+    return selected_columns if selected_columns else column_options
 
 
 def _render_movement_view_selector():
@@ -3861,24 +3928,8 @@ def _format_bool_flag(value):
     return "Yes" if bool(value) else "No"
 
 
-def _render_detection_summary(
-    detection_df,
-    thresholds,
-    start_period_label,
-    selected_period_label,
-):
-    if detection_df.empty:
-        _render_headline_detection_cards(detection_df, thresholds)
-        st.markdown("**Combined detection table**")
-        st.info("No segment/risk-code pocket movements match the selected display filters.")
-        return
-
-    _render_headline_detection_cards(detection_df, thresholds)
-    st.markdown("**Combined detection table**")
-
-    table_df = detection_df.copy()
-
-    display_columns = [
+def _risk_code_detection_display_columns():
+    return [
         "Category",
         "Risk code",
         "Reserving segment",
@@ -3897,6 +3948,57 @@ def _render_detection_summary(
         "Weighted GWP growth %",
         "Computed reason",
     ]
+
+
+def _acq_cost_detection_display_columns():
+    return [
+        "Category",
+        "Risk code",
+        "Reserving segment",
+        "Trigger ULR type",
+        "Baseline ULR",
+        "Current ULR",
+        "ULR movement",
+        "Baseline acq cost ratio",
+        "Current acq cost ratio",
+        "Acq cost ratio movement",
+        "Baseline acq cost spend",
+        "Current acq cost spend",
+        "Acq cost spend movement",
+        "Baseline weighted GWP",
+        "Current weighted GWP",
+        "GWP movement",
+        "Classification status",
+        "Computed reason",
+    ]
+
+
+def _selected_display_columns(all_columns, selected_columns):
+    visible_columns = [column for column in (selected_columns or []) if column in all_columns]
+    return visible_columns if visible_columns else all_columns
+
+
+def _render_detection_summary(
+    detection_df,
+    thresholds,
+    start_period_label,
+    selected_period_label,
+):
+    if detection_df.empty:
+        _render_headline_detection_cards(detection_df, thresholds)
+        st.markdown("**Combined detection table**")
+        st.info("No segment/risk-code pocket movements match the selected display filters.")
+        return
+
+    _render_headline_detection_cards(detection_df, thresholds)
+    st.markdown("**Combined detection table**")
+
+    table_df = detection_df.copy()
+
+    display_columns = _selected_display_columns(
+        _risk_code_detection_display_columns(),
+        thresholds.get("visible_detection_columns"),
+    )
 
     if table_df.empty:
         st.info("No movement rows match the visible display filters.")
@@ -3952,26 +4054,10 @@ def _render_acq_cost_movement_summary(
         return
 
     table_df = detection_df.copy()
-    display_columns = [
-        "Category",
-        "Risk code",
-        "Reserving segment",
-        "Trigger ULR type",
-        "Baseline ULR",
-        "Current ULR",
-        "ULR movement",
-        "Baseline acq cost ratio",
-        "Current acq cost ratio",
-        "Acq cost ratio movement",
-        "Baseline acq cost spend",
-        "Current acq cost spend",
-        "Acq cost spend movement",
-        "Baseline weighted GWP",
-        "Current weighted GWP",
-        "GWP movement",
-        "Classification status",
-        "Computed reason",
-    ]
+    display_columns = _selected_display_columns(
+        _acq_cost_detection_display_columns(),
+        thresholds.get("visible_acq_detection_columns"),
+    )
     display_df = table_df[display_columns]
     unfiltered_row_count = len(display_df)
     display_df = _render_detection_table_filters(
