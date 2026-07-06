@@ -656,10 +656,16 @@ def _include_acq_other_bucket(filters):
     return bool(filters.get("include_acq_other", False)) if filters else False
 
 
+def _selected_detection_categories(filters):
+    selected_categories = list((filters or {}).get("detection_categories") or [])
+    return selected_categories if selected_categories else CATEGORY_ORDER
+
+
 def _visible_category_order(filters):
+    selected_categories = _selected_detection_categories(filters)
     if _include_other_bucket(filters):
-        return CATEGORY_DISPLAY_ORDER
-    return CATEGORY_ORDER
+        return [*selected_categories, CATEGORY_OTHER]
+    return selected_categories
 
 
 def _visible_acq_category_order(filters):
@@ -669,9 +675,10 @@ def _visible_acq_category_order(filters):
 
 
 def _internal_visible_categories(filters):
+    selected_categories = _selected_detection_categories(filters)
     if _include_other_bucket(filters):
-        return [*CATEGORY_ORDER, CATEGORY_NEUTRAL]
-    return CATEGORY_ORDER
+        return [*selected_categories, CATEGORY_NEUTRAL]
+    return selected_categories
 
 
 def _internal_visible_acq_categories(filters):
@@ -3487,7 +3494,16 @@ def _render_risk_code_filter(risk_code_options, selected_reserving_segment):
 
 
 def _render_display_filter_controls():
+    detection_categories = st.sidebar.multiselect(
+        "Detection category filter",
+        options=CATEGORY_ORDER,
+        default=[CATEGORY_REVIEW],
+        key="risk_code_trend_category_filter",
+    )
+    if not detection_categories:
+        detection_categories = CATEGORY_ORDER
     return {
+        "detection_categories": detection_categories,
         "min_current_gwp": 0.0,
         "min_abs_ulr_change": 0.0,
         "min_abs_ulr_change_pts": 0.0,
