@@ -3497,32 +3497,36 @@ def _render_risk_code_filter(risk_code_options, selected_reserving_segment):
 
 
 def _render_display_filter_controls():
-    st.sidebar.markdown("**Risk-code movement thresholds**")
-    min_current_gwp_m = st.sidebar.slider(
-        "Minimum current GWP ($m)",
-        min_value=0.0,
-        max_value=250.0,
-        value=0.0,
-        step=5.0,
-        key="risk_code_trend_min_current_gwp_m",
-    )
-    min_abs_ulr_change_pts = st.sidebar.slider(
-        "Minimum absolute ULR movement (pts)",
-        min_value=0.0,
-        max_value=100.0,
-        value=0.0,
-        step=1.0,
-        key="risk_code_trend_min_abs_ulr_change_pts",
-    )
-    min_abs_share_change_pts = st.sidebar.slider(
-        "Minimum absolute share movement (pts)",
-        min_value=0.0,
-        max_value=10.0,
-        value=0.0,
-        step=0.05,
-        format="%.2f",
-        key="risk_code_trend_min_abs_share_change_pts",
-    )
+    with st.sidebar.expander("Display filters", expanded=False):
+        min_current_gwp_m = st.number_input(
+            "Minimum current weighted GWP ($m)",
+            min_value=0.0,
+            max_value=250.0,
+            value=0.0,
+            step=1.0,
+            key="risk_code_trend_min_current_gwp_m",
+            help="Enter the minimum current weighted GWP in millions.",
+        )
+        min_abs_ulr_change_pts = st.number_input(
+            "Minimum absolute ULR change (percentage points)",
+            min_value=0.0,
+            max_value=100.0,
+            value=0.0,
+            step=1.0,
+            format="%.2f",
+            key="risk_code_trend_min_abs_ulr_change_pts",
+            help="Percentage points. For example, 1.00 means a 1 percentage-point ULR movement.",
+        )
+        min_abs_share_change_pts = st.number_input(
+            "Minimum absolute share change (percentage points)",
+            min_value=0.0,
+            max_value=100.0,
+            value=0.0,
+            step=1.0,
+            format="%.2f",
+            key="risk_code_trend_min_abs_share_change_pts",
+            help="Percentage points. For example, 0.10 means a 0.10 percentage-point movement, not 10%. The +/- buttons move by 1.00.",
+        )
     return {
         "min_current_gwp": float(min_current_gwp_m) * 1_000_000,
         "min_abs_ulr_change": float(min_abs_ulr_change_pts) / 100.0,
@@ -3533,23 +3537,26 @@ def _render_display_filter_controls():
 
 
 def _render_acq_cost_display_filter_controls():
-    st.sidebar.markdown("**Acquisition-cost movement thresholds**")
-    min_current_acq_cost_spend_m = st.sidebar.slider(
-        "Minimum current acq cost spend ($m)",
-        min_value=0.0,
-        max_value=250.0,
-        value=0.0,
-        step=5.0,
-        key="risk_code_trend_min_current_acq_cost_spend_m",
-    )
-    min_abs_acq_cost_ratio_change_pts = st.sidebar.slider(
-        "Minimum absolute acq cost ratio movement (pts)",
-        min_value=0.0,
-        max_value=100.0,
-        value=0.0,
-        step=1.0,
-        key="risk_code_trend_min_abs_acq_cost_ratio_change_pts",
-    )
+    with st.sidebar.expander("Acquisition-cost display filters", expanded=False):
+        min_current_acq_cost_spend_m = st.number_input(
+            "Minimum current acq cost spend ($m)",
+            min_value=0.0,
+            max_value=250.0,
+            value=0.0,
+            step=1.0,
+            key="risk_code_trend_min_current_acq_cost_spend_m",
+            help="Enter the minimum current acquisition-cost spend in millions.",
+        )
+        min_abs_acq_cost_ratio_change_pts = st.number_input(
+            "Minimum absolute acq cost ratio change (percentage points)",
+            min_value=0.0,
+            max_value=100.0,
+            value=0.0,
+            step=1.0,
+            format="%.2f",
+            key="risk_code_trend_min_abs_acq_cost_ratio_change_pts",
+            help="Percentage points. For example, 1.00 means a 1 percentage-point acquisition-cost ratio movement.",
+        )
     return {
         "min_current_acq_cost_spend": float(min_current_acq_cost_spend_m) * 1_000_000,
         "min_abs_acq_cost_ratio_change": (
