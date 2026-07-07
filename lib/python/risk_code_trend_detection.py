@@ -21,7 +21,6 @@ from risk_code import (
     ROW_COUNT_COLUMN,
     ULR_COLUMNS,
     ULR_LABELS,
-    _aggregate_weighted_metrics,
     _apply_page_style,
     _default_accounting_period,
     _filter_reserving_segment,
@@ -46,7 +45,21 @@ ALL_RESERVING_SEGMENTS = "All reserving segments"
 MOVEMENT_VIEW_PREMIUM = "Premium / Share movement"
 MOVEMENT_VIEW_ACQ_COST = "Acquisition Cost movement"
 ACQ_COST_RISK_CODE_ULR_DATASET = "ACQ_COST_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY"
-AVERAGE_ULR_COLUMN = "AVERAGE_SELECTED_ULR"
+EARNED_PREMIUM_COLUMN = "WEIGHTED_GEP"
+TREND_ULR_VIEW_OPTIONS = {
+    "Gross Written ULR": {
+        "ulr_column": "GW_ULR_WEIGHTED",
+        "premium_column": PREMIUM_COLUMN,
+        "premium_label": "weighted GWP",
+        "premium_short_label": "GWP",
+    },
+    "Gross Earned ULR": {
+        "ulr_column": "GE_ULR_WEIGHTED",
+        "premium_column": EARNED_PREMIUM_COLUMN,
+        "premium_label": "weighted GEP",
+        "premium_short_label": "GEP",
+    },
+}
 RESERVING_SEGMENT_DISPLAY_COLUMN = "RESERVING_SEGMENT_DISPLAY"
 RISK_CODE_POCKET_COLUMN = "RISK_CODE_POCKET"
 SEGMENT_TOTAL_GWP_COLUMN = "SEGMENT_TOTAL_GWP"
@@ -181,35 +194,50 @@ def render_risk_code_trend_detection_page():
         selected_reserving_segment,
     )
 
-    available_ulr_labels = [
-        ULR_LABELS[col] for col in ULR_COLUMNS if col in scope_period_df.columns
-    ]
-    selected_ulr_types = st.sidebar.multiselect(
-        "ULR views",
-        options=available_ulr_labels,
-        default=available_ulr_labels,
-        key="risk_code_trend_ulr_types",
+    ulr_view_options = list(TREND_ULR_VIEW_OPTIONS)
+    selected_ulr_view = st.sidebar.selectbox(
+        "ULR view",
+        options=ulr_view_options,
+        index=0,
+        key="risk_code_trend_ulr_view",
     )
-    selected_ulr_columns = _selected_ulr_columns(scope_period_df, selected_ulr_types)
-    if not selected_ulr_columns:
-        st.warning("Select at least one available ULR type to run trend detection.")
+    selected_ulr_config = TREND_ULR_VIEW_OPTIONS[selected_ulr_view]
+    selected_ulr_column = selected_ulr_config["ulr_column"]
+    selected_premium_column = selected_ulr_config["premium_column"]
+    selected_ulr_columns = [selected_ulr_column]
+    missing_selected_columns = [
+        col
+        for col in [selected_ulr_column, selected_premium_column]
+        if col not in scope_period_df.columns
+    ]
+    unusable_selected_columns = [
+        col
+        for col in [selected_ulr_column, selected_premium_column]
+        if col in scope_period_df.columns
+        and pd.to_numeric(scope_period_df[col], errors="coerce").notna().sum() == 0
+    ]
+    if missing_selected_columns:
+        st.error(
+            f"{selected_ulr_view} requires "
+            + " and ".join([selected_premium_column, selected_ulr_column])
+            + ". Missing column(s): "
+            + ", ".join(missing_selected_columns)
+            + "."
+        )
+        return
+    if unusable_selected_columns:
+        st.error(
+            f"{selected_ulr_view} requires usable "
+            + " and ".join([selected_premium_column, selected_ulr_column])
+            + ". No numeric values are available for: "
+            + ", ".join(unusable_selected_columns)
+            + "."
+        )
         return
 
-    method_options = [
-        "Worst selected ULR deterioration",
-        "Average selected ULR change",
-    ]
-    method_key = "risk_code_trend_detection_method"
-    if st.session_state.get(method_key) not in (None, *method_options):
-        st.session_state[method_key] = method_options[0]
-    detection_method = st.sidebar.selectbox(
-        "ULR movement method",
-        options=method_options,
-        index=0,
-        key=method_key,
+    display_filters = _render_display_filter_controls(
+        selected_ulr_config["premium_short_label"]
     )
-
-    display_filters = _render_display_filter_controls()
     display_filters["include_other"] = st.sidebar.checkbox(
         "Include Other risk-code pockets",
         value=True,
@@ -219,12 +247,17 @@ def render_risk_code_trend_detection_page():
             "or Growth because ULR/share movement is zero or unavailable."
         ),
     )
-    display_filters["detection_method"] = detection_method
-    display_filters["selected_ulr_labels"] = [
-        ULR_LABELS.get(col, col) for col in selected_ulr_columns
+    display_filters["selected_ulr_label"] = selected_ulr_view
+    display_filters["selected_ulr_labels"] = [selected_ulr_view]
+    display_filters["selected_premium_column"] = selected_premium_column
+    display_filters["selected_premium_label"] = selected_ulr_config["premium_label"]
+    display_filters["selected_premium_short_label"] = selected_ulr_config[
+        "premium_short_label"
     ]
 
-    acq_display_filters = _render_acq_cost_display_filter_controls()
+    acq_display_filters = _render_acq_cost_display_filter_controls(
+        selected_ulr_config["premium_short_label"]
+    )
     acq_display_filters["include_acq_other"] = st.sidebar.checkbox(
         "Include Other acquisition-cost pockets",
         value=True,
@@ -235,9 +268,12 @@ def render_risk_code_trend_detection_page():
             "unmapped, or non-classifiable."
         ),
     )
-    acq_display_filters["detection_method"] = detection_method
-    acq_display_filters["selected_ulr_labels"] = [
-        ULR_LABELS.get(col, col) for col in selected_ulr_columns
+    acq_display_filters["selected_ulr_label"] = selected_ulr_view
+    acq_display_filters["selected_ulr_labels"] = [selected_ulr_view]
+    acq_display_filters["selected_premium_column"] = selected_premium_column
+    acq_display_filters["selected_premium_label"] = selected_ulr_config["premium_label"]
+    acq_display_filters["selected_premium_short_label"] = selected_ulr_config[
+        "premium_short_label"
     ]
 
     filtered_scope_df = scope_period_df.copy()
@@ -250,8 +286,8 @@ def render_risk_code_trend_detection_page():
         selected_reserving_segment,
         selected_period,
         lookback_start_period,
-        selected_ulr_columns,
-        detection_method,
+        selected_ulr_column,
+        selected_premium_column,
     )
     if selected_risk_codes and not trend_df.empty:
         trend_df = trend_df[trend_df[RISK_CODE_COLUMN].isin(selected_risk_codes)].copy()
@@ -283,14 +319,39 @@ def render_risk_code_trend_detection_page():
                 filtered_acq_scope_df[RISK_CODE_COLUMN].isin(selected_risk_codes)
             ].copy()
         if not acq_scope_period_df.empty:
-            acq_trend_df = _acq_trend_result_from_cache(
-                include_unmapped,
-                selected_reserving_segment,
-                selected_period,
-                lookback_start_period,
-                selected_ulr_columns,
-                detection_method,
-            )
+            acq_missing_selected_columns = [
+                col
+                for col in [selected_ulr_column, selected_premium_column]
+                if col not in acq_scope_period_df.columns
+            ]
+            acq_unusable_selected_columns = [
+                col
+                for col in [selected_ulr_column, selected_premium_column]
+                if col in acq_scope_period_df.columns
+                and pd.to_numeric(acq_scope_period_df[col], errors="coerce")
+                .notna()
+                .sum()
+                == 0
+            ]
+            if acq_missing_selected_columns or acq_unusable_selected_columns:
+                st.warning(
+                    f"{selected_ulr_view} acquisition-cost movement requires usable "
+                    + " and ".join([selected_premium_column, selected_ulr_column])
+                    + ". Missing or empty column(s): "
+                    + ", ".join(
+                        acq_missing_selected_columns + acq_unusable_selected_columns
+                    )
+                    + "."
+                )
+            else:
+                acq_trend_df = _acq_trend_result_from_cache(
+                    include_unmapped,
+                    selected_reserving_segment,
+                    selected_period,
+                    lookback_start_period,
+                    selected_ulr_column,
+                    selected_premium_column,
+                )
             if selected_risk_codes and not acq_trend_df.empty:
                 acq_trend_df = acq_trend_df[
                     acq_trend_df[RISK_CODE_COLUMN].isin(selected_risk_codes)
@@ -298,7 +359,9 @@ def render_risk_code_trend_detection_page():
 
     latest_scope = _period_or_latest_before(scope_period_df, selected_period)
     display_filters["selected_scope_current_gwp"] = (
-        latest_scope[PREMIUM_COLUMN].sum() if not latest_scope.empty else 0.0
+        latest_scope[selected_premium_column].sum()
+        if not latest_scope.empty and selected_premium_column in latest_scope.columns
+        else 0.0
     )
     display_trend_df = _apply_display_filters(trend_df, display_filters)
     categorized_df = _categorized_trends(display_trend_df)
@@ -373,12 +436,12 @@ def render_risk_code_trend_detection_page():
             include_unmapped,
             selected_reserving_segment,
             lookback_start_period,
-            selected_period,
-            selected_ulr_columns,
-            detection_method,
-            display_filters,
-            selected_risk_codes=selected_risk_codes,
-        )
+                selected_period,
+                selected_ulr_columns,
+                selected_premium_column,
+                display_filters,
+                selected_risk_codes=selected_risk_codes,
+            )
         if len(map_frames) < 2:
             st.info("Select at least two accounting periods for trend detection and portfolio-map animation.")
         else:
@@ -400,12 +463,12 @@ def render_risk_code_trend_detection_page():
             include_unmapped,
             selected_reserving_segment,
             lookback_start_period,
-            selected_period,
-            selected_ulr_columns,
-            detection_method,
-            acq_display_filters,
-            selected_risk_codes=selected_risk_codes,
-        )
+                selected_period,
+                selected_ulr_columns,
+                selected_premium_column,
+                acq_display_filters,
+                selected_risk_codes=selected_risk_codes,
+            )
         if len(map_frames) < 2:
             st.info("Acquisition-cost movement map needs at least two available accounting periods from the acquisition-cost diagnostic dataset.")
         else:
@@ -570,16 +633,16 @@ def _trend_result_from_cache(
     selected_reserving_segment,
     selected_period,
     lookback_start_period,
-    selected_ulr_columns,
-    detection_method,
+    selected_ulr_column,
+    selected_premium_column,
 ):
     return _cached_build_risk_code_trend_detection(
         include_unmapped,
         selected_reserving_segment or "",
         selected_period,
         lookback_start_period,
-        tuple(selected_ulr_columns),
-        detection_method,
+        selected_ulr_column,
+        selected_premium_column,
     )
 
 
@@ -588,16 +651,16 @@ def _acq_trend_result_from_cache(
     selected_reserving_segment,
     selected_period,
     lookback_start_period,
-    selected_ulr_columns,
-    detection_method,
+    selected_ulr_column,
+    selected_premium_column,
 ):
     return _cached_build_acq_cost_trend_detection(
         include_unmapped,
         selected_reserving_segment or "",
         selected_period,
         lookback_start_period,
-        tuple(selected_ulr_columns),
-        detection_method,
+        selected_ulr_column,
+        selected_premium_column,
     )
 
 
@@ -607,8 +670,8 @@ def _cached_build_risk_code_trend_detection(
     selected_reserving_segment,
     selected_period,
     lookback_start_period,
-    selected_ulr_columns,
-    detection_method,
+    selected_ulr_column,
+    selected_premium_column,
 ):
     _, all_scope_period_df = _load_trend_base_analysis(include_unmapped)
     scope_period_df = _filter_reserving_segment(
@@ -619,8 +682,8 @@ def _cached_build_risk_code_trend_detection(
         scope_period_df,
         selected_period=selected_period,
         lookback_start_period=lookback_start_period,
-        selected_ulr_columns=list(selected_ulr_columns),
-        detection_method=detection_method,
+        selected_ulr_column=selected_ulr_column,
+        selected_premium_column=selected_premium_column,
         thresholds={},
     )
 
@@ -631,8 +694,8 @@ def _cached_build_acq_cost_trend_detection(
     selected_reserving_segment,
     selected_period,
     lookback_start_period,
-    selected_ulr_columns,
-    detection_method,
+    selected_ulr_column,
+    selected_premium_column,
 ):
     _, all_scope_period_df = _load_acq_cost_trend_base_analysis(include_unmapped)
     scope_period_df = _filter_reserving_segment(
@@ -643,8 +706,8 @@ def _cached_build_acq_cost_trend_detection(
         scope_period_df,
         selected_period=selected_period,
         lookback_start_period=lookback_start_period,
-        selected_ulr_columns=list(selected_ulr_columns),
-        detection_method=detection_method,
+        selected_ulr_column=selected_ulr_column,
+        selected_premium_column=selected_premium_column,
     )
 
 
@@ -695,7 +758,12 @@ def prepare_trend_risk_code_data(df, include_unmapped=False, dataset_label="risk
         cleaned[PREMIUM_COLUMN] = cleaned[premium_source]
 
     _standardise_ulr_columns(cleaned)
-    numeric_cols = [PREMIUM_COLUMN, POLICY_COUNT_COLUMN, ROW_COUNT_COLUMN] + ULR_COLUMNS
+    numeric_cols = [
+        PREMIUM_COLUMN,
+        EARNED_PREMIUM_COLUMN,
+        POLICY_COUNT_COLUMN,
+        ROW_COUNT_COLUMN,
+    ] + ULR_COLUMNS
     for col in numeric_cols:
         if col in cleaned.columns:
             cleaned[col] = pd.to_numeric(cleaned[col], errors="coerce")
@@ -724,6 +792,9 @@ def prepare_trend_risk_code_data(df, include_unmapped=False, dataset_label="risk
     cleaned = cleaned[
         ~_invalid_risk_code_mask(cleaned[RISK_CODE_COLUMN], include_unmapped)
     ].copy()
+    if EARNED_PREMIUM_COLUMN not in cleaned.columns:
+        cleaned[EARNED_PREMIUM_COLUMN] = np.nan
+
     cleaned = cleaned[pd.to_numeric(cleaned[PREMIUM_COLUMN], errors="coerce") > 0].copy()
     if cleaned.empty:
         return cleaned
@@ -768,6 +839,8 @@ def prepare_acq_cost_trend_data(
     numeric_cols = [
         ACQ_WEIGHTED_GWP_COLUMN,
         ULR_WEIGHTED_GWP_COLUMN,
+        PREMIUM_COLUMN,
+        EARNED_PREMIUM_COLUMN,
         ACQ_COST_SPEND_COLUMN,
         ACQ_COST_RATIO_COLUMN,
         ACQ_COST_RAW_COLUMN,
@@ -785,6 +858,9 @@ def prepare_acq_cost_trend_data(
     for col in numeric_cols:
         if col in cleaned.columns:
             cleaned[col] = pd.to_numeric(cleaned[col], errors="coerce")
+
+    if PREMIUM_COLUMN not in cleaned.columns:
+        cleaned[PREMIUM_COLUMN] = cleaned[ACQ_WEIGHTED_GWP_COLUMN]
 
     for flag_col in [HAS_ULR_MATCH_COLUMN, CAN_CLASSIFY_COLUMN]:
         if flag_col in cleaned.columns:
@@ -821,6 +897,8 @@ def prepare_acq_cost_trend_data(
     for col in [
         ACQ_WEIGHTED_GWP_COLUMN,
         ULR_WEIGHTED_GWP_COLUMN,
+        PREMIUM_COLUMN,
+        EARNED_PREMIUM_COLUMN,
         ACQ_COST_SPEND_COLUMN,
         ACQ_COST_RATIO_COLUMN,
     ]:
@@ -853,8 +931,8 @@ def build_risk_code_trend_detection(
     scope_period_df,
     selected_period,
     lookback_start_period,
-    selected_ulr_columns,
-    detection_method,
+    selected_ulr_column,
+    selected_premium_column,
     thresholds,
 ):
     if scope_period_df.empty:
@@ -887,6 +965,13 @@ def build_risk_code_trend_detection(
     if paired.empty:
         return pd.DataFrame()
 
+    baseline_premium = _paired_numeric_column(paired, selected_premium_column, "BASELINE")
+    latest_premium = _paired_numeric_column(paired, selected_premium_column, "LATEST")
+    baseline_share_col = _segment_share_column(selected_premium_column)
+    latest_share_col = _segment_share_column(selected_premium_column)
+    baseline_portfolio_share_col = _portfolio_share_column(selected_premium_column)
+    latest_portfolio_share_col = _portfolio_share_column(selected_premium_column)
+
     trend_df = pd.DataFrame(
         {
             RESERVING_SEGMENT_COLUMN: paired[RESERVING_SEGMENT_COLUMN],
@@ -899,30 +984,32 @@ def build_risk_code_trend_detection(
             "BASELINE_PERIOD_LABEL": paired[f"{PERIOD_LABEL_COLUMN}_BASELINE"],
             "LATEST_PERIOD": paired[f"{PERIOD_STR_COLUMN}_LATEST"],
             "LATEST_PERIOD_LABEL": paired[f"{PERIOD_LABEL_COLUMN}_LATEST"],
-            "BASELINE_GWP": pd.to_numeric(
-                paired[f"{PREMIUM_COLUMN}_BASELINE"], errors="coerce"
-            ),
-            "LATEST_GWP": pd.to_numeric(
-                paired[f"{PREMIUM_COLUMN}_LATEST"], errors="coerce"
-            ),
+            "BASELINE_GWP": baseline_premium,
+            "LATEST_GWP": latest_premium,
             "BASELINE_SEGMENT_SHARE": pd.to_numeric(
-                paired[f"{SEGMENT_RISK_CODE_SHARE_COLUMN}_BASELINE"],
+                paired.get(
+                    f"{baseline_share_col}_BASELINE",
+                    pd.Series(np.nan, index=paired.index),
+                ),
                 errors="coerce",
             ),
             "LATEST_SEGMENT_SHARE": pd.to_numeric(
-                paired[f"{SEGMENT_RISK_CODE_SHARE_COLUMN}_LATEST"],
+                paired.get(
+                    f"{latest_share_col}_LATEST",
+                    pd.Series(np.nan, index=paired.index),
+                ),
                 errors="coerce",
             ),
             "BASELINE_PORTFOLIO_SHARE": pd.to_numeric(
                 paired.get(
-                    f"{PORTFOLIO_RISK_CODE_SHARE_COLUMN}_BASELINE",
+                    f"{baseline_portfolio_share_col}_BASELINE",
                     pd.Series(np.nan, index=paired.index),
                 ),
                 errors="coerce",
             ),
             "LATEST_PORTFOLIO_SHARE": pd.to_numeric(
                 paired.get(
-                    f"{PORTFOLIO_RISK_CODE_SHARE_COLUMN}_LATEST",
+                    f"{latest_portfolio_share_col}_LATEST",
                     pd.Series(np.nan, index=paired.index),
                 ),
                 errors="coerce",
@@ -951,12 +1038,13 @@ def build_risk_code_trend_detection(
     trend_df["BASELINE_SHARE"] = trend_df["BASELINE_SEGMENT_SHARE"]
     trend_df["LATEST_SHARE"] = trend_df["LATEST_SEGMENT_SHARE"]
     trend_df["SHARE_CHANGE_PTS"] = trend_df[SEGMENT_SHARE_CHANGE_COLUMN]
-
-    trigger_df = _select_trigger_ulr_frame(
-        paired,
-        selected_ulr_columns,
-        detection_method,
+    trend_df["PREMIUM_BASIS_COLUMN"] = selected_premium_column
+    trend_df["PREMIUM_BASIS_LABEL"] = _premium_basis_label(selected_premium_column)
+    trend_df["PREMIUM_BASIS_SHORT_LABEL"] = _premium_basis_short_label(
+        selected_premium_column
     )
+
+    trigger_df = _select_trigger_ulr_frame(paired, selected_ulr_column)
     if trigger_df.empty:
         return pd.DataFrame()
     trend_df = pd.concat([trend_df, trigger_df], axis=1)
@@ -964,25 +1052,17 @@ def build_risk_code_trend_detection(
     if trend_df.empty:
         return pd.DataFrame()
 
-    for col in selected_ulr_columns:
-        baseline_col = f"{col}_BASELINE"
-        latest_col = f"{col}_LATEST"
-        trend_df[f"BASELINE_{col}"] = (
-            paired[baseline_col] if baseline_col in paired.columns else np.nan
-        )
-        trend_df[f"LATEST_{col}"] = (
-            paired[latest_col] if latest_col in paired.columns else np.nan
-        )
-        if baseline_col in paired.columns and latest_col in paired.columns:
-            baseline_values = pd.to_numeric(paired[baseline_col], errors="coerce")
-            latest_values = pd.to_numeric(paired[latest_col], errors="coerce")
-            trend_df[f"{col}_CHANGE_PTS"] = latest_values - baseline_values
-            trend_df.loc[
-                baseline_values.isna() | latest_values.isna(),
-                f"{col}_CHANGE_PTS",
-            ] = np.nan
-        else:
-            trend_df[f"{col}_CHANGE_PTS"] = np.nan
+    baseline_col = f"{selected_ulr_column}_BASELINE"
+    latest_col = f"{selected_ulr_column}_LATEST"
+    trend_df[f"BASELINE_{selected_ulr_column}"] = (
+        paired[baseline_col] if baseline_col in paired.columns else np.nan
+    )
+    trend_df[f"LATEST_{selected_ulr_column}"] = (
+        paired[latest_col] if latest_col in paired.columns else np.nan
+    )
+    trend_df[f"{selected_ulr_column}_CHANGE_PTS"] = trend_df[
+        "TRIGGER_ULR_CHANGE_PTS"
+    ]
 
     trend_df["DETECTION_CATEGORY"] = _detection_category_frame(trend_df)
     trend_df["TREND_SCORE"] = _trend_score_frame(trend_df)
@@ -998,8 +1078,8 @@ def build_acq_cost_trend_detection(
     scope_period_df,
     selected_period,
     lookback_start_period,
-    selected_ulr_columns,
-    detection_method,
+    selected_ulr_column,
+    selected_premium_column,
 ):
     if scope_period_df.empty:
         return pd.DataFrame()
@@ -1033,8 +1113,13 @@ def build_acq_cost_trend_detection(
 
     baseline_spend = _paired_numeric_column(paired, ACQ_COST_SPEND_COLUMN, "BASELINE")
     latest_spend = _paired_numeric_column(paired, ACQ_COST_SPEND_COLUMN, "LATEST")
-    baseline_gwp = _paired_numeric_column(paired, ACQ_WEIGHTED_GWP_COLUMN, "BASELINE")
-    latest_gwp = _paired_numeric_column(paired, ACQ_WEIGHTED_GWP_COLUMN, "LATEST")
+    basis_premium_column = (
+        selected_premium_column
+        if selected_premium_column in scope_period_df.columns
+        else ACQ_WEIGHTED_GWP_COLUMN
+    )
+    baseline_gwp = _paired_numeric_column(paired, basis_premium_column, "BASELINE")
+    latest_gwp = _paired_numeric_column(paired, basis_premium_column, "LATEST")
     baseline_ratio = _paired_numeric_column(paired, ACQ_COST_RATIO_COLUMN, "BASELINE")
     latest_ratio = _paired_numeric_column(paired, ACQ_COST_RATIO_COLUMN, "LATEST")
 
@@ -1087,17 +1172,18 @@ def build_acq_cost_trend_detection(
     trend_df["BASELINE_GWP"] = baseline_gwp
     trend_df["LATEST_GWP"] = latest_gwp
     trend_df["GWP_CHANGE"] = trend_df[ACQ_GWP_CHANGE_COLUMN]
+    trend_df["PREMIUM_BASIS_COLUMN"] = selected_premium_column
+    trend_df["PREMIUM_BASIS_LABEL"] = _premium_basis_label(selected_premium_column)
+    trend_df["PREMIUM_BASIS_SHORT_LABEL"] = _premium_basis_short_label(
+        selected_premium_column
+    )
     trend_df["GWP_GROWTH_PCT"] = np.where(
         baseline_gwp > 0,
         trend_df[ACQ_GWP_CHANGE_COLUMN] / baseline_gwp,
         np.nan,
     )
 
-    trigger_df = _select_trigger_ulr_frame(
-        paired,
-        selected_ulr_columns,
-        detection_method,
-    )
+    trigger_df = _select_trigger_ulr_frame(paired, selected_ulr_column)
     if trigger_df.empty:
         trigger_df = pd.DataFrame(
             {
@@ -1112,25 +1198,17 @@ def build_acq_cost_trend_detection(
         )
     trend_df = pd.concat([trend_df, trigger_df], axis=1)
 
-    for col in selected_ulr_columns:
-        baseline_col = f"{col}_BASELINE"
-        latest_col = f"{col}_LATEST"
-        trend_df[f"BASELINE_{col}"] = (
-            paired[baseline_col] if baseline_col in paired.columns else np.nan
-        )
-        trend_df[f"LATEST_{col}"] = (
-            paired[latest_col] if latest_col in paired.columns else np.nan
-        )
-        if baseline_col in paired.columns and latest_col in paired.columns:
-            baseline_values = pd.to_numeric(paired[baseline_col], errors="coerce")
-            latest_values = pd.to_numeric(paired[latest_col], errors="coerce")
-            trend_df[f"{col}_CHANGE_PTS"] = latest_values - baseline_values
-            trend_df.loc[
-                baseline_values.isna() | latest_values.isna(),
-                f"{col}_CHANGE_PTS",
-            ] = np.nan
-        else:
-            trend_df[f"{col}_CHANGE_PTS"] = np.nan
+    baseline_col = f"{selected_ulr_column}_BASELINE"
+    latest_col = f"{selected_ulr_column}_LATEST"
+    trend_df[f"BASELINE_{selected_ulr_column}"] = (
+        paired[baseline_col] if baseline_col in paired.columns else np.nan
+    )
+    trend_df[f"LATEST_{selected_ulr_column}"] = (
+        paired[latest_col] if latest_col in paired.columns else np.nan
+    )
+    trend_df[f"{selected_ulr_column}_CHANGE_PTS"] = trend_df[
+        "TRIGGER_ULR_CHANGE_PTS"
+    ]
 
     trend_df["DETECTION_CATEGORY"] = _acq_cost_detection_category_frame(trend_df)
     trend_df["TREND_SCORE"] = _acq_cost_trend_score_frame(trend_df)
@@ -1197,6 +1275,7 @@ def _computed_acq_cost_reason(row):
     code = row.get(RISK_CODE_POCKET_COLUMN, row.get(RISK_CODE_COLUMN, "Risk code"))
     category = row.get("DETECTION_CATEGORY")
     display_category = _display_category(category)
+    premium_label = row.get("PREMIUM_BASIS_LABEL", "weighted GWP")
     if category in CATEGORY_ORDER:
         ulr_direction, ratio_direction = _acq_movement_reason_words(category)
         return (
@@ -1205,7 +1284,8 @@ def _computed_acq_cost_reason(row):
             f"{format_ulr(row.get('TRIGGER_LATEST_ULR'))} and acquisition-cost ratio "
             f"{ratio_direction} from {_format_pct(row.get('BASELINE_ACQ_COST_RATIO'))} "
             f"to {_format_pct(row.get('LATEST_ACQ_COST_RATIO'))}. Current weighted "
-            f"acquisition-cost spend is {format_currency(row.get('LATEST_ACQ_COST_SPEND'))}."
+            f"acquisition-cost spend is {format_currency(row.get('LATEST_ACQ_COST_SPEND'))}; "
+            f"current {premium_label} is {format_currency(row.get('LATEST_ACQ_WEIGHTED_GWP'))}."
         )
     return (
         f"{code} is Other for acquisition-cost movement because it does not meet one "
@@ -1409,17 +1489,18 @@ def _build_portfolio_map_animation_frames(
     lookback_start_period,
     selected_period,
     selected_ulr_columns,
-    detection_method,
+    selected_premium_column,
     thresholds,
     selected_risk_codes=None,
 ):
+    selected_ulr_column = selected_ulr_columns[0] if selected_ulr_columns else None
     trend_frames = _cached_build_portfolio_map_trend_frames(
         include_unmapped,
         selected_reserving_segment or "",
         lookback_start_period,
         selected_period,
-        tuple(selected_ulr_columns),
-        detection_method,
+        selected_ulr_column,
+        selected_premium_column,
     )
     frames = []
     selected_risk_codes = set(selected_risk_codes or [])
@@ -1448,8 +1529,8 @@ def _cached_build_portfolio_map_trend_frames(
     selected_reserving_segment,
     lookback_start_period,
     selected_period,
-    selected_ulr_columns,
-    detection_method,
+    selected_ulr_column,
+    selected_premium_column,
 ):
     _, all_scope_period_df = _load_trend_base_analysis(include_unmapped)
     filtered_scope_df = _filter_reserving_segment(
@@ -1468,8 +1549,8 @@ def _cached_build_portfolio_map_trend_frames(
             filtered_scope_df,
             selected_period=frame_period,
             lookback_start_period=lookback_start_period,
-            selected_ulr_columns=list(selected_ulr_columns),
-            detection_method=detection_method,
+            selected_ulr_column=selected_ulr_column,
+            selected_premium_column=selected_premium_column,
             thresholds={},
         )
         start_label = periods[0][PERIOD_LABEL_COLUMN]
@@ -1874,17 +1955,18 @@ def _build_acq_cost_map_animation_frames(
     lookback_start_period,
     selected_period,
     selected_ulr_columns,
-    detection_method,
+    selected_premium_column,
     thresholds,
     selected_risk_codes=None,
 ):
+    selected_ulr_column = selected_ulr_columns[0] if selected_ulr_columns else None
     trend_frames = _cached_build_acq_cost_map_trend_frames(
         include_unmapped,
         selected_reserving_segment or "",
         lookback_start_period,
         selected_period,
-        tuple(selected_ulr_columns),
-        detection_method,
+        selected_ulr_column,
+        selected_premium_column,
     )
     frames = []
     selected_risk_codes = set(selected_risk_codes or [])
@@ -1913,8 +1995,8 @@ def _cached_build_acq_cost_map_trend_frames(
     selected_reserving_segment,
     lookback_start_period,
     selected_period,
-    selected_ulr_columns,
-    detection_method,
+    selected_ulr_column,
+    selected_premium_column,
 ):
     _, all_scope_period_df = _load_acq_cost_trend_base_analysis(include_unmapped)
     filtered_scope_df = _filter_reserving_segment(
@@ -1933,8 +2015,8 @@ def _cached_build_acq_cost_map_trend_frames(
             filtered_scope_df,
             selected_period=frame_period,
             lookback_start_period=lookback_start_period,
-            selected_ulr_columns=list(selected_ulr_columns),
-            detection_method=detection_method,
+            selected_ulr_column=selected_ulr_column,
+            selected_premium_column=selected_premium_column,
         )
         start_label = periods[0][PERIOD_LABEL_COLUMN]
         frame_label = period_row[PERIOD_LABEL_COLUMN]
@@ -3486,16 +3568,16 @@ def _render_risk_code_filter(risk_code_options, selected_reserving_segment):
         )
 
 
-def _render_display_filter_controls():
+def _render_display_filter_controls(premium_short_label="GWP"):
     with st.sidebar.expander("Risk-code movement display filters", expanded=True):
         min_current_gwp_m = st.number_input(
-            "Minimum current weighted GWP ($m)",
+            f"Minimum current weighted {premium_short_label} ($m)",
             min_value=0.0,
             max_value=250.0,
             value=0.0,
             step=1.0,
             key="risk_code_trend_min_current_gwp_m",
-            help="Enter the minimum current weighted GWP in millions.",
+            help=f"Enter the minimum current weighted {premium_short_label} in millions.",
         )
         min_abs_ulr_change_pts = st.number_input(
             "Minimum absolute ULR change (percentage points)",
@@ -3526,7 +3608,7 @@ def _render_display_filter_controls():
     }
 
 
-def _render_acq_cost_display_filter_controls():
+def _render_acq_cost_display_filter_controls(premium_short_label="GWP"):
     with st.sidebar.expander("Acquisition-cost movement display filters", expanded=True):
         min_current_acq_cost_spend_m = st.number_input(
             "Minimum current acq cost spend ($m)",
@@ -3548,13 +3630,16 @@ def _render_acq_cost_display_filter_controls():
             help="Percentage points. For example, 1.00 means a 1 percentage-point acquisition-cost ratio movement.",
         )
         min_abs_acq_gwp_change_m = st.number_input(
-            "Minimum absolute GWP movement ($m)",
+            f"Minimum absolute {premium_short_label} movement ($m)",
             min_value=0.0,
             max_value=500.0,
             value=0.0,
             step=1.0,
             key="risk_code_trend_min_abs_acq_gwp_change_m",
-            help="Enter the minimum absolute weighted GWP movement in millions.",
+            help=(
+                f"Enter the minimum absolute weighted {premium_short_label} movement "
+                "in millions."
+            ),
         )
     return {
         "min_current_acq_cost_spend": float(min_current_acq_cost_spend_m) * 1_000_000,
@@ -3969,6 +4054,19 @@ def _acq_cost_detection_display_columns():
     ]
 
 
+def _detection_table_premium_column_renames(filters):
+    short_label = (filters or {}).get("selected_premium_short_label", "GWP")
+    return {
+        "Latest weighted GWP detail": f"Latest weighted {short_label}",
+        "Baseline weighted GWP": f"Baseline weighted {short_label}",
+        "Latest weighted GWP": f"Latest weighted {short_label}",
+        "Current weighted GWP": f"Current weighted {short_label}",
+        "GWP change": f"{short_label} change",
+        "GWP movement": f"{short_label} movement",
+        "Weighted GWP growth %": f"Weighted {short_label} growth %",
+    }
+
+
 def _render_detection_summary(
     detection_df,
     thresholds,
@@ -3993,9 +4091,7 @@ def _render_detection_summary(
         return
 
     display_df = table_df[display_columns].rename(
-        columns={
-            "Latest weighted GWP detail": "Latest weighted GWP",
-        }
+        columns=_detection_table_premium_column_renames(thresholds)
     )
     unfiltered_row_count = len(display_df)
     display_df = _render_detection_table_filters(display_df)
@@ -4044,6 +4140,9 @@ def _render_acq_cost_movement_summary(
     table_df = detection_df.copy()
     display_columns = _acq_cost_detection_display_columns()
     display_df = table_df[display_columns]
+    display_df = display_df.rename(
+        columns=_detection_table_premium_column_renames(thresholds)
+    )
     unfiltered_row_count = len(display_df)
     display_df = _render_detection_table_filters(
         display_df,
@@ -4172,6 +4271,12 @@ def _detection_table_numeric_filter_columns():
         "GWP change",
         "GWP movement",
         "Weighted GWP growth %",
+        "Baseline weighted GEP",
+        "Latest weighted GEP",
+        "Current weighted GEP",
+        "GEP change",
+        "GEP movement",
+        "Weighted GEP growth %",
         "Baseline acq cost ratio",
         "Current acq cost ratio",
         "Acq cost ratio movement",
@@ -4304,6 +4409,11 @@ def _is_detection_table_currency_filter_column(column):
         "Current weighted GWP",
         "GWP change",
         "GWP movement",
+        "Baseline weighted GEP",
+        "Latest weighted GEP",
+        "Current weighted GEP",
+        "GEP change",
+        "GEP movement",
         "Baseline acq cost spend",
         "Current acq cost spend",
         "Acq cost spend movement",
@@ -4358,7 +4468,13 @@ def _format_detection_filter_numeric_value(column, value):
         return "N/A"
     value = float(value)
     if _is_detection_table_currency_filter_column(column):
-        if column in {"GWP change", "GWP movement", "Acq cost spend movement"}:
+        if column in {
+            "GWP change",
+            "GWP movement",
+            "GEP change",
+            "GEP movement",
+            "Acq cost spend movement",
+        }:
             return _format_signed_display_currency(value)
         return _format_display_currency(value)
     if column in {"ULR movement"}:
@@ -4369,6 +4485,7 @@ def _format_detection_filter_numeric_value(column, value):
         "Baseline ULR",
         "Current ULR",
         "Weighted GWP growth %",
+        "Weighted GEP growth %",
         "Baseline acq cost ratio",
         "Current acq cost ratio",
     }:
@@ -4443,6 +4560,14 @@ def _detection_table_formatters():
         "GWP change": _format_signed_display_currency,
         "GWP movement": _format_signed_display_currency,
         "Weighted GWP growth %": lambda value: _format_adaptive_percent(
+            value, min_decimals=4, max_decimals=6
+        ),
+        "Baseline weighted GEP": _format_display_currency,
+        "Latest weighted GEP": _format_display_currency,
+        "Current weighted GEP": _format_display_currency,
+        "GEP change": _format_signed_display_currency,
+        "GEP movement": _format_signed_display_currency,
+        "Weighted GEP growth %": lambda value: _format_adaptive_percent(
             value, min_decimals=4, max_decimals=6
         ),
         "Baseline acq cost ratio": lambda value: _format_adaptive_percent(
@@ -4533,6 +4658,12 @@ def _detection_table_column_widths():
         "GWP change": 110,
         "GWP movement": 112,
         "Weighted GWP growth %": 120,
+        "Baseline weighted GEP": 142,
+        "Latest weighted GEP": 130,
+        "Current weighted GEP": 138,
+        "GEP change": 110,
+        "GEP movement": 112,
+        "Weighted GEP growth %": 120,
         "Baseline acq cost ratio": 142,
         "Current acq cost ratio": 136,
         "Acq cost ratio movement": 128,
@@ -4556,9 +4687,11 @@ def _detection_table_cell_style(column, value):
         "ULR movement",
         "Share movement inside segment",
         "GWP change",
+        "GEP change",
         "Acq cost ratio movement",
         "Acq cost spend movement",
         "GWP movement",
+        "GEP movement",
     }:
         return style + _points_table_cell_style(value)
     if column in {
@@ -5081,14 +5214,15 @@ def _evidence_pointer_text(row, category):
     latest_share = _format_pct(row.get("LATEST_SHARE"))
     share_movement = _format_signed_share_pts(row.get("SHARE_CHANGE_PTS"))
     latest_gwp = format_currency(row.get("LATEST_GWP"))
+    premium_label = row.get("PREMIUM_BASIS_LABEL", "weighted GWP")
     if category == CATEGORY_OTHER:
         return (
             f"{risk_code} in {reserving_segment} is Other because it does not meet "
             "one of the four movement-bucket direction rules. "
             f"{trigger_type} moved from {baseline_ulr} to {latest_ulr} "
-            f"({ulr_movement}), while share inside segment moved from "
+            f"({ulr_movement}), while {premium_label} share inside the segment moved from "
             f"{baseline_share} to {latest_share} ({share_movement}). "
-            f"Current weighted GWP is {latest_gwp}."
+            f"Current {premium_label} is {latest_gwp}."
         )
     ulr_direction, share_direction = _movement_reason_words(category)
     base = (
@@ -5096,9 +5230,9 @@ def _evidence_pointer_text(row, category):
     )
     return (
         f"{base}{trigger_type} {ulr_direction} from {baseline_ulr} to {latest_ulr} "
-        f"({ulr_movement}), while share inside segment {share_direction} from "
+        f"({ulr_movement}), while {premium_label} share inside the segment {share_direction} from "
         f"{baseline_share} to {latest_share} ({share_movement}). "
-        f"Current weighted GWP is {latest_gwp}."
+        f"Current {premium_label} is {latest_gwp}."
     )
 
 
@@ -5329,6 +5463,7 @@ def _acq_evidence_pointer_text(row, category):
     ratio_movement = _format_signed_share_pts(row.get(ACQ_COST_RATIO_CHANGE_COLUMN))
     latest_spend = format_currency(row.get("LATEST_ACQ_COST_SPEND"))
     latest_gwp = format_currency(row.get("LATEST_ACQ_WEIGHTED_GWP"))
+    premium_label = row.get("PREMIUM_BASIS_LABEL", "weighted GWP")
     status = row.get("CLASSIFICATION_STATUS", "N/A")
     if category == CATEGORY_OTHER:
         return (
@@ -5339,7 +5474,7 @@ def _acq_evidence_pointer_text(row, category):
             f"({ulr_movement}), while acquisition-cost ratio moved from "
             f"{baseline_ratio} to {latest_ratio} ({ratio_movement}). "
             f"Current weighted acquisition-cost spend is {latest_spend}; current "
-            f"weighted GWP is {latest_gwp}. Classification status: {status}."
+            f"{premium_label} is {latest_gwp}. Classification status: {status}."
         )
     ulr_direction, ratio_direction = _acq_movement_reason_words(category)
     return (
@@ -5347,7 +5482,7 @@ def _acq_evidence_pointer_text(row, category):
         f"{trigger_type} {ulr_direction} from {baseline_ulr} to {latest_ulr} "
         f"({ulr_movement}), while acquisition-cost ratio {ratio_direction} from "
         f"{baseline_ratio} to {latest_ratio} ({ratio_movement}). Current weighted "
-        f"acquisition-cost spend is {latest_spend}; current weighted GWP is {latest_gwp}."
+        f"acquisition-cost spend is {latest_spend}; current {premium_label} is {latest_gwp}."
     )
 
 
@@ -5434,6 +5569,8 @@ def _aggregate_acq_cost_scope_period_risk(scoped_source):
     sum_columns = [
         ACQ_WEIGHTED_GWP_COLUMN,
         ULR_WEIGHTED_GWP_COLUMN,
+        PREMIUM_COLUMN,
+        EARNED_PREMIUM_COLUMN,
         ACQ_COST_SPEND_COLUMN,
         ACQ_COST_RAW_COLUMN,
         ACQ_COST_MAGNITUDE_COLUMN,
@@ -5503,19 +5640,20 @@ def _aggregate_acq_cost_scope_period_risk(scoped_source):
     else:
         aggregated[CLASSIFICATION_STATUS_COLUMN] = "N/A"
 
-    weight_col = (
-        ULR_WEIGHTED_GWP_COLUMN
-        if ULR_WEIGHTED_GWP_COLUMN in scoped_source.columns
-        else ACQ_WEIGHTED_GWP_COLUMN
-    )
-    if weight_col in scoped_source.columns:
-        weights = pd.to_numeric(scoped_source[weight_col], errors="coerce").fillna(0)
-    else:
-        weights = pd.Series(0.0, index=scoped_source.index)
     for col in ULR_COLUMNS:
         if col not in scoped_source.columns:
             aggregated[col] = np.nan
             continue
+        weight_col = _trend_ulr_weight_columns().get(
+            col,
+            ULR_WEIGHTED_GWP_COLUMN
+            if ULR_WEIGHTED_GWP_COLUMN in scoped_source.columns
+            else ACQ_WEIGHTED_GWP_COLUMN,
+        )
+        if weight_col in scoped_source.columns:
+            weights = pd.to_numeric(scoped_source[weight_col], errors="coerce").fillna(0)
+        else:
+            weights = pd.Series(0.0, index=scoped_source.index)
         values = pd.to_numeric(scoped_source[col], errors="coerce")
         valid = values.notna() & weights.gt(0)
         if not valid.any():
@@ -5580,6 +5718,75 @@ def _weighted_average_series(values, weights):
     return float((value_series[valid] * weight_series[valid]).sum() / total_weight)
 
 
+def _trend_premium_columns():
+    return _dedupe_preserve_order(
+        config["premium_column"] for config in TREND_ULR_VIEW_OPTIONS.values()
+    )
+
+
+def _trend_ulr_weight_columns():
+    return {
+        config["ulr_column"]: config["premium_column"]
+        for config in TREND_ULR_VIEW_OPTIONS.values()
+    }
+
+
+def _premium_basis_suffix(premium_column):
+    return "GEP" if premium_column == EARNED_PREMIUM_COLUMN else "GWP"
+
+
+def _premium_basis_config(premium_column):
+    for config in TREND_ULR_VIEW_OPTIONS.values():
+        if config["premium_column"] == premium_column:
+            return config
+    return TREND_ULR_VIEW_OPTIONS["Gross Written ULR"]
+
+
+def _premium_basis_label(premium_column):
+    return _premium_basis_config(premium_column)["premium_label"]
+
+
+def _premium_basis_short_label(premium_column):
+    return _premium_basis_config(premium_column)["premium_short_label"]
+
+
+def _scope_total_column(premium_column):
+    suffix = _premium_basis_suffix(premium_column)
+    return f"SCOPE_MAPPED_{suffix}"
+
+
+def _segment_total_column(premium_column):
+    suffix = _premium_basis_suffix(premium_column)
+    return SEGMENT_TOTAL_GWP_COLUMN if suffix == "GWP" else f"SEGMENT_TOTAL_{suffix}"
+
+
+def _portfolio_total_column(premium_column):
+    suffix = _premium_basis_suffix(premium_column)
+    return (
+        PORTFOLIO_TOTAL_GWP_COLUMN
+        if suffix == "GWP"
+        else f"TOTAL_MAPPED_{suffix}_FOR_ACCOUNTING_PERIOD"
+    )
+
+
+def _segment_share_column(premium_column):
+    suffix = _premium_basis_suffix(premium_column)
+    return (
+        SEGMENT_RISK_CODE_SHARE_COLUMN
+        if suffix == "GWP"
+        else f"SEGMENT_RISK_CODE_{suffix}_SHARE"
+    )
+
+
+def _portfolio_share_column(premium_column):
+    suffix = _premium_basis_suffix(premium_column)
+    return (
+        PORTFOLIO_RISK_CODE_SHARE_COLUMN
+        if suffix == "GWP"
+        else f"PORTFOLIO_RISK_CODE_{suffix}_SHARE"
+    )
+
+
 
 def _aggregate_scope_period_risk(scoped_source, portfolio_source=None):
     if scoped_source.empty:
@@ -5591,8 +5798,73 @@ def _aggregate_scope_period_risk(scoped_source, portfolio_source=None):
         RESERVING_SEGMENT_COLUMN,
         RISK_CODE_COLUMN,
     ]
-    aggregated = _aggregate_weighted_metrics(scoped_source, group_columns)
-    aggregated = _normalise_prepared_ulrs(aggregated)
+    sum_columns = [
+        PREMIUM_COLUMN,
+        EARNED_PREMIUM_COLUMN,
+        POLICY_COUNT_COLUMN,
+        ROW_COUNT_COLUMN,
+    ]
+    source = scoped_source.copy()
+    for col in sum_columns:
+        if col not in source.columns:
+            source[col] = 0 if col in {POLICY_COUNT_COLUMN, ROW_COUNT_COLUMN} else np.nan
+        source[col] = pd.to_numeric(source[col], errors="coerce")
+
+    aggregated = (
+        source.groupby(group_columns, dropna=False, as_index=False)[sum_columns]
+        .sum(min_count=1)
+        .copy()
+    )
+
+    for ulr_col, premium_col in _trend_ulr_weight_columns().items():
+        if ulr_col not in source.columns:
+            aggregated[ulr_col] = np.nan
+            continue
+        if premium_col not in source.columns:
+            aggregated[ulr_col] = np.nan
+            continue
+        values = pd.to_numeric(source[ulr_col], errors="coerce")
+        weights = pd.to_numeric(source[premium_col], errors="coerce")
+        valid = values.notna() & weights.gt(0)
+        if not valid.any():
+            aggregated[ulr_col] = np.nan
+            continue
+        weighted_source = source.loc[valid, group_columns].copy()
+        weighted_source["_ULR_NUMERATOR"] = values[valid] * weights[valid]
+        weighted_source["_ULR_DENOMINATOR"] = weights[valid]
+        ulr_grouped = (
+            weighted_source.groupby(group_columns, dropna=False, as_index=False)
+            .agg(
+                _ULR_NUMERATOR=("_ULR_NUMERATOR", "sum"),
+                _ULR_DENOMINATOR=("_ULR_DENOMINATOR", "sum"),
+            )
+            .copy()
+        )
+        ulr_grouped[ulr_col] = (
+            ulr_grouped["_ULR_NUMERATOR"]
+            / ulr_grouped["_ULR_DENOMINATOR"].replace({0: np.nan})
+        )
+        aggregated = aggregated.merge(
+            ulr_grouped[group_columns + [ulr_col]],
+            on=group_columns,
+            how="left",
+        )
+
+    for col in ULR_COLUMNS:
+        if col not in aggregated.columns:
+            aggregated[col] = np.nan
+
+    aggregated[PREMIUM_COLUMN] = pd.to_numeric(
+        aggregated[PREMIUM_COLUMN], errors="coerce"
+    )
+    aggregated[EARNED_PREMIUM_COLUMN] = pd.to_numeric(
+        aggregated[EARNED_PREMIUM_COLUMN], errors="coerce"
+    )
+    aggregated["WEIGHTED_GWP_BN"] = aggregated[PREMIUM_COLUMN] / 1_000_000_000
+    aggregated["WEIGHTED_GWP_LABEL"] = aggregated[PREMIUM_COLUMN].map(format_currency)
+    aggregated = aggregated.sort_values(
+        [PERIOD_DATE_COLUMN, PREMIUM_COLUMN], ascending=[True, False]
+    )
     aggregated[RESERVING_SEGMENT_DISPLAY_COLUMN] = (
         aggregated[RESERVING_SEGMENT_COLUMN]
         .astype("string")
@@ -5610,56 +5882,81 @@ def _aggregate_scope_period_risk(scoped_source, portfolio_source=None):
     period_columns = [PERIOD_STR_COLUMN, PERIOD_DATE_COLUMN, PERIOD_LABEL_COLUMN]
     segment_period_columns = period_columns + [RESERVING_SEGMENT_COLUMN]
 
-    period_totals = (
-        aggregated.groupby(
-            period_columns,
-            dropna=False,
-            as_index=False,
-        )[PREMIUM_COLUMN]
-        .sum()
-        .rename(columns={PREMIUM_COLUMN: "SCOPE_MAPPED_GWP"})
-    )
-    aggregated = aggregated.merge(
-        period_totals,
-        on=period_columns,
-        how="left",
-    )
-
-    segment_totals = (
-        aggregated.groupby(segment_period_columns, dropna=False, as_index=False)[
-            PREMIUM_COLUMN
-        ]
-        .sum()
-        .rename(columns={PREMIUM_COLUMN: SEGMENT_TOTAL_GWP_COLUMN})
-    )
-    aggregated = aggregated.merge(
-        segment_totals,
-        on=segment_period_columns,
-        how="left",
-    )
-
     portfolio_source = portfolio_source if portfolio_source is not None else scoped_source
-    portfolio_period_totals = (
-        portfolio_source.groupby(period_columns, dropna=False, as_index=False)[
-            PREMIUM_COLUMN
-        ]
-        .sum()
-        .rename(columns={PREMIUM_COLUMN: PORTFOLIO_TOTAL_GWP_COLUMN})
-    )
-    aggregated = aggregated.merge(
-        portfolio_period_totals,
-        on=period_columns,
-        how="left",
-    )
-    aggregated[SEGMENT_RISK_CODE_SHARE_COLUMN] = (
-        aggregated[PREMIUM_COLUMN]
-        / aggregated[SEGMENT_TOTAL_GWP_COLUMN].replace({0: np.nan})
-    )
-    aggregated[PORTFOLIO_RISK_CODE_SHARE_COLUMN] = (
-        aggregated[PREMIUM_COLUMN]
-        / aggregated[PORTFOLIO_TOTAL_GWP_COLUMN].replace({0: np.nan})
-    )
+    for premium_col in _trend_premium_columns():
+        if premium_col not in aggregated.columns:
+            aggregated[premium_col] = np.nan
+        scope_total_col = _scope_total_column(premium_col)
+        segment_total_col = _segment_total_column(premium_col)
+        portfolio_total_col = _portfolio_total_column(premium_col)
+        segment_share_col = _segment_share_column(premium_col)
+        portfolio_share_col = _portfolio_share_column(premium_col)
+
+        period_totals_for_col = (
+            aggregated.groupby(period_columns, dropna=False, as_index=False)[premium_col]
+            .sum()
+            .rename(columns={premium_col: scope_total_col})
+        )
+        aggregated = aggregated.merge(
+            period_totals_for_col,
+            on=period_columns,
+            how="left",
+        )
+
+        segment_totals = (
+            aggregated.groupby(segment_period_columns, dropna=False, as_index=False)[
+                premium_col
+            ]
+            .sum()
+            .rename(columns={premium_col: segment_total_col})
+        )
+        aggregated = aggregated.merge(
+            segment_totals,
+            on=segment_period_columns,
+            how="left",
+        )
+
+        if premium_col in portfolio_source.columns:
+            portfolio_totals = (
+                portfolio_source.groupby(period_columns, dropna=False, as_index=False)[
+                    premium_col
+                ]
+                .sum()
+                .rename(columns={premium_col: portfolio_total_col})
+            )
+        else:
+            portfolio_totals = period_totals_for_col.rename(
+                columns={scope_total_col: portfolio_total_col}
+            )
+        aggregated = aggregated.merge(
+            portfolio_totals,
+            on=period_columns,
+            how="left",
+        )
+        aggregated[segment_share_col] = (
+            aggregated[premium_col]
+            / aggregated[segment_total_col].replace({0: np.nan})
+        )
+        aggregated[portfolio_share_col] = (
+            aggregated[premium_col]
+            / aggregated[portfolio_total_col].replace({0: np.nan})
+        )
+
+    aggregated["SCOPE_MAPPED_GWP"] = aggregated[_scope_total_column(PREMIUM_COLUMN)]
+    aggregated[SEGMENT_TOTAL_GWP_COLUMN] = aggregated[_segment_total_column(PREMIUM_COLUMN)]
+    aggregated[PORTFOLIO_TOTAL_GWP_COLUMN] = aggregated[
+        _portfolio_total_column(PREMIUM_COLUMN)
+    ]
+    aggregated[SEGMENT_RISK_CODE_SHARE_COLUMN] = aggregated[
+        _segment_share_column(PREMIUM_COLUMN)
+    ]
+    aggregated[PORTFOLIO_RISK_CODE_SHARE_COLUMN] = aggregated[
+        _portfolio_share_column(PREMIUM_COLUMN)
+    ]
     aggregated["RISK_CODE_SHARE"] = aggregated[SEGMENT_RISK_CODE_SHARE_COLUMN]
+    period_totals = aggregated[
+        period_columns + ["SCOPE_MAPPED_GWP", _scope_total_column(EARNED_PREMIUM_COLUMN)]
+    ].drop_duplicates()
     return aggregated, period_totals
 
 
@@ -5775,142 +6072,36 @@ def _invalid_risk_code_mask(series, include_unmapped):
     return values.isna() | values.isin(invalid_codes)
 
 
-def _selected_ulr_columns(df, selected_ulr_types):
-    selected_labels = set(selected_ulr_types or [])
-    return [
-        col
-        for col in ULR_COLUMNS
-        if col in df.columns and ULR_LABELS.get(col, col) in selected_labels
-    ]
-
-
-def _select_trigger_ulr(baseline, latest, selected_ulr_columns, detection_method):
-    available = []
-    for col in selected_ulr_columns:
-        if (
-            col in baseline.index
-            and col in latest.index
-            and pd.notna(baseline[col])
-            and pd.notna(latest[col])
-        ):
-            available.append(
-                {
-                    "column": col,
-                    "label": ULR_LABELS.get(col, col),
-                    "baseline": float(baseline[col]),
-                    "latest": float(latest[col]),
-                    "change": float(latest[col] - baseline[col]),
-                }
-            )
-    if not available:
-        return None
-
-    if detection_method in {
-        "Average selected ULR change",
-        "Average selected ULR deterioration",
-    } and len(available) > 1:
-        baseline_value = float(np.mean([item["baseline"] for item in available]))
-        latest_value = float(np.mean([item["latest"] for item in available]))
-        return {
-            "TRIGGER_ULR_COLUMN": AVERAGE_ULR_COLUMN,
-            "TRIGGER_ULR_TYPE": "Average selected ULR",
-            "BASELINE_ULR": baseline_value,
-            "TRIGGER_BASELINE_ULR": baseline_value,
-            "TRIGGER_LATEST_ULR": latest_value,
-            "TRIGGER_ULR_CHANGE_PTS": latest_value - baseline_value,
-        }
-
-    selected = max(available, key=lambda item: item["change"])
-
-    return {
-        "TRIGGER_ULR_COLUMN": selected["column"],
-        "TRIGGER_ULR_TYPE": selected["label"],
-        "BASELINE_ULR": selected["baseline"],
-        "TRIGGER_BASELINE_ULR": selected["baseline"],
-        "TRIGGER_LATEST_ULR": selected["latest"],
-        "TRIGGER_ULR_CHANGE_PTS": selected["change"],
-    }
-
-
-def _select_trigger_ulr_frame(paired, selected_ulr_columns, detection_method):
-    available_cols = [
-        col
-        for col in selected_ulr_columns
-        if f"{col}_BASELINE" in paired.columns and f"{col}_LATEST" in paired.columns
-    ]
-    if not available_cols:
+def _select_trigger_ulr_frame(paired, selected_ulr_column):
+    if (
+        f"{selected_ulr_column}_BASELINE" not in paired.columns
+        or f"{selected_ulr_column}_LATEST" not in paired.columns
+    ):
         return pd.DataFrame(index=paired.index)
 
-    baseline_values = np.column_stack(
-        [
-            pd.to_numeric(paired[f"{col}_BASELINE"], errors="coerce").to_numpy()
-            for col in available_cols
-        ]
+    baseline_trigger = pd.to_numeric(
+        paired[f"{selected_ulr_column}_BASELINE"], errors="coerce"
     )
-    latest_values = np.column_stack(
-        [
-            pd.to_numeric(paired[f"{col}_LATEST"], errors="coerce").to_numpy()
-            for col in available_cols
-        ]
+    latest_trigger = pd.to_numeric(
+        paired[f"{selected_ulr_column}_LATEST"], errors="coerce"
     )
-    valid = ~np.isnan(baseline_values) & ~np.isnan(latest_values)
-    changes = latest_values - baseline_values
-    changes = np.where(valid, changes, np.nan)
-    valid_count = valid.sum(axis=1)
-    has_valid = valid_count > 0
-
-    safe_changes = np.where(np.isnan(changes), -np.inf, changes)
-    worst_positions = np.argmax(safe_changes, axis=1)
-    row_positions = np.arange(len(paired))
-
-    baseline_trigger = baseline_values[row_positions, worst_positions]
-    latest_trigger = latest_values[row_positions, worst_positions]
-    change_trigger = changes[row_positions, worst_positions]
-    trigger_columns = np.array(available_cols, dtype=object)[worst_positions]
-    trigger_labels = np.array(
-        [ULR_LABELS.get(col, col) for col in available_cols],
+    valid = baseline_trigger.notna() & latest_trigger.notna()
+    change_trigger = latest_trigger - baseline_trigger
+    trigger_columns = pd.Series(selected_ulr_column, index=paired.index, dtype=object)
+    trigger_labels = pd.Series(
+        ULR_LABELS.get(selected_ulr_column, selected_ulr_column),
+        index=paired.index,
         dtype=object,
-    )[worst_positions]
-
-    average_method = detection_method in {
-        "Average selected ULR change",
-        "Average selected ULR deterioration",
-    }
-    average_mask = average_method & (valid_count > 1)
-    if average_mask.any():
-        baseline_trigger = baseline_trigger.astype(float, copy=True)
-        latest_trigger = latest_trigger.astype(float, copy=True)
-        change_trigger = change_trigger.astype(float, copy=True)
-        baseline_trigger[average_mask] = np.nanmean(
-            np.where(valid, baseline_values, np.nan),
-            axis=1,
-        )[average_mask]
-        latest_trigger[average_mask] = np.nanmean(
-            np.where(valid, latest_values, np.nan),
-            axis=1,
-        )[average_mask]
-        change_trigger[average_mask] = (
-            latest_trigger[average_mask] - baseline_trigger[average_mask]
-        )
-        trigger_columns = trigger_columns.astype(object, copy=True)
-        trigger_labels = trigger_labels.astype(object, copy=True)
-        trigger_columns[average_mask] = AVERAGE_ULR_COLUMN
-        trigger_labels[average_mask] = "Average selected ULR"
-
-    baseline_trigger = np.where(has_valid, baseline_trigger, np.nan)
-    latest_trigger = np.where(has_valid, latest_trigger, np.nan)
-    change_trigger = np.where(has_valid, change_trigger, np.nan)
-    trigger_columns = np.where(has_valid, trigger_columns, None)
-    trigger_labels = np.where(has_valid, trigger_labels, None)
+    )
 
     return pd.DataFrame(
         {
-            "TRIGGER_ULR_COLUMN": trigger_columns,
-            "TRIGGER_ULR_TYPE": trigger_labels,
-            "BASELINE_ULR": baseline_trigger,
-            "TRIGGER_BASELINE_ULR": baseline_trigger,
-            "TRIGGER_LATEST_ULR": latest_trigger,
-            "TRIGGER_ULR_CHANGE_PTS": change_trigger,
+            "TRIGGER_ULR_COLUMN": trigger_columns.where(valid, None),
+            "TRIGGER_ULR_TYPE": trigger_labels.where(valid, None),
+            "BASELINE_ULR": baseline_trigger.where(valid, np.nan),
+            "TRIGGER_BASELINE_ULR": baseline_trigger.where(valid, np.nan),
+            "TRIGGER_LATEST_ULR": latest_trigger.where(valid, np.nan),
+            "TRIGGER_ULR_CHANGE_PTS": change_trigger.where(valid, np.nan),
         },
         index=paired.index,
     )
@@ -5980,6 +6171,7 @@ def _computed_reason(row, thresholds):
     code = row.get(RISK_CODE_POCKET_COLUMN, row[RISK_CODE_COLUMN])
     category = row.get("DETECTION_CATEGORY")
     display_category = _display_category(category)
+    premium_label = row.get("PREMIUM_BASIS_LABEL", "weighted GWP")
     if category in CATEGORY_ORDER:
         ulr_direction, share_direction = _movement_reason_words(category)
         ulr_text = (
@@ -5987,17 +6179,17 @@ def _computed_reason(row, thresholds):
             f"{format_ulr(row['BASELINE_ULR'])} to {format_ulr(row['TRIGGER_LATEST_ULR'])}"
         )
         share_text = (
-            f"share inside segment {share_direction} from "
+            f"{premium_label} share inside the segment {share_direction} from "
             f"{_format_pct(row['BASELINE_SHARE'])} to {_format_pct(row['LATEST_SHARE'])}"
         )
         return (
             f"{code} is {display_category} because {ulr_text} and {share_text}. "
-            f"Current weighted GWP is {format_currency(row.get('LATEST_GWP'))}."
+            f"Current {premium_label} is {format_currency(row.get('LATEST_GWP'))}."
         )
     return (
         f"{code} is Other because it does not meet one of the four direction rules. "
         "ULR movement or share movement is zero, missing, or unavailable. "
-        f"Current weighted GWP is {format_currency(row.get('LATEST_GWP'))}."
+        f"Current {premium_label} is {format_currency(row.get('LATEST_GWP'))}."
     )
 
 
@@ -6336,8 +6528,6 @@ def _period_or_latest_before(df, selected_period):
 
 
 def _series_trigger_ulr(df, selected_ulr_columns, trigger_ulr_column):
-    if trigger_ulr_column == AVERAGE_ULR_COLUMN:
-        return df[selected_ulr_columns].mean(axis=1, skipna=True)
     if trigger_ulr_column in df.columns:
         return df[trigger_ulr_column]
     return df[selected_ulr_columns[0]]
@@ -6512,9 +6702,6 @@ def _build_pocket_table(
 
 
 def _row_trigger_ulr(row, selected_ulr_columns, trigger_ulr_column):
-    if trigger_ulr_column == AVERAGE_ULR_COLUMN:
-        values = [row[col] for col in selected_ulr_columns if col in row.index and pd.notna(row[col])]
-        return float(np.mean(values)) if values else np.nan
     if trigger_ulr_column in row.index:
         return row[trigger_ulr_column]
     return row[selected_ulr_columns[0]] if selected_ulr_columns[0] in row.index else np.nan
