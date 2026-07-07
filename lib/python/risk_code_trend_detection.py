@@ -3629,11 +3629,15 @@ def plot_premium_movement_history(
             x=chart_df[PERIOD_DATE_COLUMN],
             y=chart_df[selected_premium_column],
             name=premium_label,
-            text=_sparse_history_labels(
-                chart_df[selected_premium_column],
-                _format_display_currency,
-            ),
-            textposition="outside",
+            text=[
+                _format_display_currency(value)
+                for value in chart_df[selected_premium_column]
+            ],
+            textposition="auto",
+            textfont=dict(size=12),
+            insidetextfont=dict(color="white", size=12),
+            outsidetextfont=dict(color="#000000", size=12),
+            cliponaxis=False,
             marker=dict(
                 color="#5B6CFF",
                 line=dict(color="rgba(255,255,255,0.9)", width=1),
@@ -3654,9 +3658,7 @@ def plot_premium_movement_history(
             x=chart_df[PERIOD_DATE_COLUMN],
             y=chart_df["ULR_PCT"],
             name=ulr_label,
-            mode="lines+markers+text",
-            text=_sparse_history_labels(chart_df["ULR_PCT"], _format_history_percent),
-            textposition="top center",
+            mode="lines+markers",
             yaxis="y2",
             line=dict(color="#EF4444", width=3),
             marker=dict(size=8, color="#EF4444"),
@@ -3730,11 +3732,15 @@ def plot_acq_cost_movement_history(
             x=chart_df[PERIOD_DATE_COLUMN],
             y=chart_df[ACQ_COST_SPEND_COLUMN],
             name="Acquisition Cost Spend",
-            text=_sparse_history_labels(
-                chart_df[ACQ_COST_SPEND_COLUMN],
-                _format_display_currency,
-            ),
-            textposition="outside",
+            text=[
+                _format_display_currency(value)
+                for value in chart_df[ACQ_COST_SPEND_COLUMN]
+            ],
+            textposition="auto",
+            textfont=dict(size=12),
+            insidetextfont=dict(color="white", size=12),
+            outsidetextfont=dict(color="#000000", size=12),
+            cliponaxis=False,
             marker=dict(
                 color="#5B6CFF",
                 line=dict(color="rgba(255,255,255,0.9)", width=1),
@@ -3756,12 +3762,7 @@ def plot_acq_cost_movement_history(
             x=chart_df[PERIOD_DATE_COLUMN],
             y=chart_df["ACQ_COST_RATIO_PCT"],
             name="Acquisition Cost Ratio",
-            mode="lines+markers+text",
-            text=_sparse_history_labels(
-                chart_df["ACQ_COST_RATIO_PCT"],
-                _format_history_percent,
-            ),
-            textposition="top center",
+            mode="lines+markers",
             yaxis="y2",
             line=dict(color="#F59E0B", width=3),
             marker=dict(size=8, color="#F59E0B"),
@@ -3782,9 +3783,7 @@ def plot_acq_cost_movement_history(
             x=chart_df[PERIOD_DATE_COLUMN],
             y=chart_df["ULR_PCT"],
             name=ulr_label,
-            mode="lines+markers+text",
-            text=_sparse_history_labels(chart_df["ULR_PCT"], _format_history_percent),
-            textposition="bottom center",
+            mode="lines+markers",
             yaxis="y2",
             line=dict(color="#EF4444", width=3),
             marker=dict(size=8, color="#EF4444"),
@@ -4084,7 +4083,7 @@ def _apply_history_chart_layout(
     max_money = pd.to_numeric(money_values, errors="coerce").max(skipna=True)
     if pd.isna(max_money) or max_money <= 0:
         max_money = 1
-    money_axis_max = max_money * 1.25
+    money_axis_max = max_money * 1.35
     tick_vals, tick_text = _history_money_tick_values(money_axis_max)
     percent_axis_min, percent_axis_max = _history_percent_axis_range(percent_values)
     tick_angle = -45 if len(chart_df) > 8 else 0
@@ -4104,6 +4103,7 @@ def _apply_history_chart_layout(
         paper_bgcolor="white",
         font=dict(color="#000000", size=13),
         margin=dict(l=90, r=120, t=105, b=115),
+        uniformtext=dict(minsize=10, mode="show"),
         xaxis=dict(
             title=dict(
                 text="Accounting Period",
@@ -4178,7 +4178,7 @@ def _apply_history_chart_layout(
 
 
 def _history_money_tick_values(axis_max):
-    max_value = axis_max / 1.25 if axis_max else 0
+    max_value = axis_max / 1.35 if axis_max else 0
     if max_value <= 10_000_000:
         tick_step = 1_000_000
     elif max_value <= 50_000_000:
@@ -4215,8 +4215,8 @@ def _history_percent_axis_range(percent_values):
     axis_max = combined.max()
     if pd.isna(axis_min) or pd.isna(axis_max):
         return 0, 10
-    padding = max((axis_max - axis_min) * 0.30, 1.0)
-    return min(0, axis_min - padding), axis_max + padding
+    padding = max((axis_max - axis_min) * 0.30, 5.0)
+    return max(0, axis_min - padding), axis_max + padding
 
 
 def _sparse_history_labels(values, formatter, max_labels=14):
@@ -4293,14 +4293,13 @@ def _render_risk_code_filter(risk_code_options, selected_reserving_segment):
             help=help_text,
         )
 
-    with st.sidebar.expander("Filter risk codes", expanded=False):
-        return st.multiselect(
-            "Filter risk codes",
-            options=risk_code_options,
-            default=[],
-            key="risk_code_trend_risk_codes_all_segments",
-            help=help_text,
-        )
+    return st.sidebar.multiselect(
+        "Filter risk codes",
+        options=risk_code_options,
+        default=[],
+        key="risk_code_trend_risk_codes_all_segments",
+        help=help_text,
+    )
 
 
 def _render_display_filter_controls(premium_short_label="GWP"):
