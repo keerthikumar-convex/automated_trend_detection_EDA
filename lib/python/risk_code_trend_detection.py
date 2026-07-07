@@ -407,9 +407,7 @@ def render_risk_code_trend_detection_page():
         acq_categorized_df=acq_categorized_df,
     )
 
-    movement_view = _render_movement_view_selector()
-
-    st.subheader("2. Premium Movement Summary")
+    st.subheader("Premium Movement Summary")
     st.caption(
         "Premium / Share movement. This table remains premium/share only and uses ULR movement against risk-code share movement inside each reserving segment."
     )
@@ -417,52 +415,45 @@ def render_risk_code_trend_detection_page():
         display_trend_df,
         display_filters,
     )
-    _render_detection_summary(
+    premium_visible_df, premium_selected_index = _render_detection_summary(
         detection_results_df,
         display_filters,
         start_period_label,
         selected_period_label,
     )
+    _render_premium_movement_history(
+        scope_period_df,
+        premium_visible_df,
+        premium_selected_index,
+        selected_reserving_segment,
+        selected_period,
+        lookback_start_period,
+        selected_ulr_column,
+        selected_ulr_view,
+        selected_premium_column,
+    )
 
-    st.subheader("3. Acquisition Cost Movement Summary")
+    st.subheader("Acquisition Cost Movement Summary")
     st.caption(
         f"Acquisition Cost movement. This separate table uses {ACQ_COST_RISK_CODE_ULR_DATASET} and does not mix premium/share columns with acquisition-cost movement columns."
     )
-    _render_acq_cost_movement_summary(
+    acq_visible_df, acq_selected_index = _render_acq_cost_movement_summary(
         acq_detection_results_df,
         acq_display_filters,
         start_period_label,
         selected_period_label,
         source_available=not acq_source.empty,
     )
-
-    st.subheader("4. Why this risk-code pocket was flagged")
-    if movement_view == MOVEMENT_VIEW_PREMIUM:
-        st.caption(
-            "Premium / Share movement. Select a classified risk-code pocket to see how ULR, segment share, and GWP moved from the lookback period to the selected period."
-        )
-        _render_selected_risk_code_evidence(
-            scope_period_df,
-            display_trend_df,
-            detection_results_df,
-            selected_ulr_columns,
-            selected_period,
-            lookback_start_period,
-            display_filters,
-        )
-    else:
-        st.caption(
-            "Acquisition Cost movement. Select a classified risk-code pocket to see how ULR, acquisition-cost ratio, acquisition-cost spend, and weighted GWP moved over time."
-        )
-        _render_selected_acq_cost_evidence(
-            acq_scope_period_df,
-            acq_display_trend_df,
-            acq_detection_results_df,
-            selected_ulr_columns,
-            selected_period,
-            lookback_start_period,
-            acq_display_filters,
-        )
+    _render_acq_cost_movement_history(
+        acq_scope_period_df,
+        acq_visible_df,
+        acq_selected_index,
+        selected_reserving_segment,
+        selected_period,
+        lookback_start_period,
+        selected_ulr_column,
+        selected_ulr_view,
+    )
 
 
 @st.cache_data(show_spinner=False, ttl=600)
@@ -3397,6 +3388,736 @@ def plot_selected_acq_cost_evidence(
 
 
 
+def _render_premium_movement_history(
+    scope_period_df,
+    visible_detection_df,
+    selected_index,
+    selected_reserving_segment,
+    selected_period,
+    lookback_start_period,
+    selected_ulr_column,
+    selected_ulr_view,
+    selected_premium_column,
+):
+    st.markdown("**Premium Movement History**")
+    if selected_ulr_view == "Gross Earned ULR":
+        st.caption("Bars show weighted GEP; line shows Gross Earned ULR.")
+    else:
+        st.caption("Bars show weighted GWP; line shows Gross Written ULR.")
+
+    subject = _history_subject_from_visible_table(visible_detection_df, selected_index)
+    if subject is None:
+        st.info("No premium movement history is available for the selected risk-code pocket.")
+        return
+
+    fig = plot_premium_movement_history(
+        scope_period_df,
+        subject["risk_code"],
+        selected_reserving_segment,
+        selected_period,
+        lookback_start_period,
+        selected_premium_column,
+        selected_ulr_column,
+        selected_ulr_view,
+    )
+    if fig is None:
+        st.info("No premium movement history is available for the selected risk-code pocket.")
+        return
+    st.plotly_chart(fig, use_container_width=True, theme=None)
+
+
+def _render_acq_cost_movement_history(
+    scope_period_df,
+    visible_detection_df,
+    selected_index,
+    selected_reserving_segment,
+    selected_period,
+    lookback_start_period,
+    selected_ulr_column,
+    selected_ulr_view,
+):
+    st.markdown("**Acquisition Cost Movement History**")
+    st.caption(
+        "Bars show acquisition-cost spend; lines show acquisition-cost ratio and selected ULR."
+    )
+
+    subject = _history_subject_from_visible_table(visible_detection_df, selected_index)
+    if subject is None:
+        st.info(
+            "No acquisition-cost movement history is available for the selected risk-code pocket."
+        )
+        return
+
+    fig = plot_acq_cost_movement_history(
+        scope_period_df,
+        subject["risk_code"],
+        selected_reserving_segment,
+        selected_period,
+        lookback_start_period,
+        selected_ulr_column,
+        selected_ulr_view,
+    )
+    if fig is None:
+        st.info(
+            "No acquisition-cost movement history is available for the selected risk-code pocket."
+        )
+        return
+    st.plotly_chart(fig, use_container_width=True, theme=None)
+
+
+def _history_subject_from_visible_table(visible_detection_df, selected_index):
+    if visible_detection_df is None or visible_detection_df.empty:
+        return None
+    if selected_index not in visible_detection_df.index:
+        selected_index = visible_detection_df.index[0]
+    row = visible_detection_df.loc[selected_index]
+    risk_code = row.get("_risk_code", row.get("Risk code"))
+    if risk_code is None or pd.isna(risk_code) or str(risk_code).strip() == "":
+        return None
+    return {
+        "risk_code": str(risk_code).strip(),
+        "reserving_segment": str(row.get("_reserving_segment", "")).strip(),
+    }
+
+
+def plot_premium_movement_history(
+    scope_period_df,
+    selected_risk_code,
+    selected_reserving_segment,
+    selected_period,
+    lookback_start_period,
+    selected_premium_column,
+    selected_ulr_column,
+    selected_ulr_view,
+):
+    chart_df = _premium_movement_history_frame(
+        scope_period_df,
+        selected_risk_code,
+        selected_reserving_segment,
+        selected_period,
+        lookback_start_period,
+        selected_premium_column,
+        selected_ulr_column,
+    )
+    if chart_df.empty:
+        return None
+
+    premium_label = (
+        "Weighted GEP"
+        if selected_premium_column == EARNED_PREMIUM_COLUMN
+        else "Weighted GWP"
+    )
+    ulr_label = ULR_LABELS.get(selected_ulr_column, selected_ulr_view)
+    scope_label = selected_reserving_segment or ALL_RESERVING_SEGMENTS
+    chart_df["PREMIUM_LABEL"] = chart_df[selected_premium_column].map(
+        _format_display_currency
+    )
+    chart_df["ULR_PCT"] = chart_df[selected_ulr_column] * 100
+    chart_df["ULR_LABEL"] = chart_df["ULR_PCT"].map(_format_history_percent)
+    chart_df["SCOPE_LABEL"] = scope_label
+
+    customdata = np.column_stack(
+        [
+            chart_df[PERIOD_LABEL_COLUMN].astype(str),
+            chart_df[RISK_CODE_COLUMN].astype(str),
+            chart_df["SCOPE_LABEL"].astype(str),
+            chart_df["PREMIUM_LABEL"].astype(str),
+            chart_df["ULR_LABEL"].astype(str),
+        ]
+    )
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=chart_df[PERIOD_DATE_COLUMN],
+            y=chart_df[selected_premium_column],
+            name=premium_label,
+            text=_sparse_history_labels(
+                chart_df[selected_premium_column],
+                _format_display_currency,
+            ),
+            textposition="outside",
+            marker=dict(
+                color="#5B6CFF",
+                line=dict(color="rgba(255,255,255,0.9)", width=1),
+            ),
+            customdata=customdata,
+            hovertemplate=(
+                "Accounting period: %{customdata[0]}<br>"
+                "Risk code: %{customdata[1]}<br>"
+                "Reserving segment: %{customdata[2]}<br>"
+                f"{premium_label}: %{{customdata[3]}}<br>"
+                f"{ulr_label}: %{{customdata[4]}}"
+                "<extra></extra>"
+            ),
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=chart_df[PERIOD_DATE_COLUMN],
+            y=chart_df["ULR_PCT"],
+            name=ulr_label,
+            mode="lines+markers+text",
+            text=_sparse_history_labels(chart_df["ULR_PCT"], _format_history_percent),
+            textposition="top center",
+            yaxis="y2",
+            line=dict(color="#EF4444", width=3),
+            marker=dict(size=8, color="#EF4444"),
+            customdata=customdata,
+            hovertemplate=(
+                "Accounting period: %{customdata[0]}<br>"
+                "Risk code: %{customdata[1]}<br>"
+                "Reserving segment: %{customdata[2]}<br>"
+                f"{premium_label}: %{{customdata[3]}}<br>"
+                f"{ulr_label}: %{{customdata[4]}}"
+                "<extra></extra>"
+            ),
+        )
+    )
+    return _apply_history_chart_layout(
+        fig,
+        chart_df,
+        title="Premium Movement History",
+        money_axis_title=premium_label,
+        percent_axis_title=ulr_label,
+        money_values=chart_df[selected_premium_column],
+        percent_values=[chart_df["ULR_PCT"]],
+    )
+
+
+def plot_acq_cost_movement_history(
+    scope_period_df,
+    selected_risk_code,
+    selected_reserving_segment,
+    selected_period,
+    lookback_start_period,
+    selected_ulr_column,
+    selected_ulr_view,
+):
+    chart_df = _acq_cost_movement_history_frame(
+        scope_period_df,
+        selected_risk_code,
+        selected_reserving_segment,
+        selected_period,
+        lookback_start_period,
+        selected_ulr_column,
+    )
+    if chart_df.empty:
+        return None
+
+    ulr_label = ULR_LABELS.get(selected_ulr_column, selected_ulr_view)
+    scope_label = selected_reserving_segment or ALL_RESERVING_SEGMENTS
+    chart_df["ACQ_SPEND_LABEL"] = chart_df[ACQ_COST_SPEND_COLUMN].map(
+        _format_display_currency
+    )
+    chart_df["ACQ_COST_RATIO_PCT"] = chart_df[ACQ_COST_RATIO_COLUMN] * 100
+    chart_df["ULR_PCT"] = chart_df[selected_ulr_column] * 100
+    chart_df["ACQ_COST_RATIO_LABEL"] = chart_df["ACQ_COST_RATIO_PCT"].map(
+        _format_history_percent
+    )
+    chart_df["ULR_LABEL"] = chart_df["ULR_PCT"].map(_format_history_percent)
+    chart_df["SCOPE_LABEL"] = scope_label
+
+    customdata = np.column_stack(
+        [
+            chart_df[PERIOD_LABEL_COLUMN].astype(str),
+            chart_df[RISK_CODE_COLUMN].astype(str),
+            chart_df["SCOPE_LABEL"].astype(str),
+            chart_df["ACQ_SPEND_LABEL"].astype(str),
+            chart_df["ACQ_COST_RATIO_LABEL"].astype(str),
+            chart_df["ULR_LABEL"].astype(str),
+        ]
+    )
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=chart_df[PERIOD_DATE_COLUMN],
+            y=chart_df[ACQ_COST_SPEND_COLUMN],
+            name="Acquisition Cost Spend",
+            text=_sparse_history_labels(
+                chart_df[ACQ_COST_SPEND_COLUMN],
+                _format_display_currency,
+            ),
+            textposition="outside",
+            marker=dict(
+                color="#5B6CFF",
+                line=dict(color="rgba(255,255,255,0.9)", width=1),
+            ),
+            customdata=customdata,
+            hovertemplate=(
+                "Accounting period: %{customdata[0]}<br>"
+                "Risk code: %{customdata[1]}<br>"
+                "Reserving segment: %{customdata[2]}<br>"
+                "Acquisition Cost Spend: %{customdata[3]}<br>"
+                "Acquisition Cost Ratio: %{customdata[4]}<br>"
+                f"{ulr_label}: %{{customdata[5]}}"
+                "<extra></extra>"
+            ),
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=chart_df[PERIOD_DATE_COLUMN],
+            y=chart_df["ACQ_COST_RATIO_PCT"],
+            name="Acquisition Cost Ratio",
+            mode="lines+markers+text",
+            text=_sparse_history_labels(
+                chart_df["ACQ_COST_RATIO_PCT"],
+                _format_history_percent,
+            ),
+            textposition="top center",
+            yaxis="y2",
+            line=dict(color="#F59E0B", width=3),
+            marker=dict(size=8, color="#F59E0B"),
+            customdata=customdata,
+            hovertemplate=(
+                "Accounting period: %{customdata[0]}<br>"
+                "Risk code: %{customdata[1]}<br>"
+                "Reserving segment: %{customdata[2]}<br>"
+                "Acquisition Cost Spend: %{customdata[3]}<br>"
+                "Acquisition Cost Ratio: %{customdata[4]}<br>"
+                f"{ulr_label}: %{{customdata[5]}}"
+                "<extra></extra>"
+            ),
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=chart_df[PERIOD_DATE_COLUMN],
+            y=chart_df["ULR_PCT"],
+            name=ulr_label,
+            mode="lines+markers+text",
+            text=_sparse_history_labels(chart_df["ULR_PCT"], _format_history_percent),
+            textposition="bottom center",
+            yaxis="y2",
+            line=dict(color="#EF4444", width=3),
+            marker=dict(size=8, color="#EF4444"),
+            customdata=customdata,
+            hovertemplate=(
+                "Accounting period: %{customdata[0]}<br>"
+                "Risk code: %{customdata[1]}<br>"
+                "Reserving segment: %{customdata[2]}<br>"
+                "Acquisition Cost Spend: %{customdata[3]}<br>"
+                "Acquisition Cost Ratio: %{customdata[4]}<br>"
+                f"{ulr_label}: %{{customdata[5]}}"
+                "<extra></extra>"
+            ),
+        )
+    )
+    return _apply_history_chart_layout(
+        fig,
+        chart_df,
+        title="Acquisition Cost Movement History",
+        money_axis_title="Acquisition Cost Spend",
+        percent_axis_title="Acquisition Cost Ratio / ULR",
+        money_values=chart_df[ACQ_COST_SPEND_COLUMN],
+        percent_values=[chart_df["ACQ_COST_RATIO_PCT"], chart_df["ULR_PCT"]],
+    )
+
+
+def _premium_movement_history_frame(
+    scope_period_df,
+    selected_risk_code,
+    selected_reserving_segment,
+    selected_period,
+    lookback_start_period,
+    selected_premium_column,
+    selected_ulr_column,
+):
+    required_columns = [
+        PERIOD_DATE_COLUMN,
+        RESERVING_SEGMENT_COLUMN,
+        RISK_CODE_COLUMN,
+        selected_premium_column,
+        selected_ulr_column,
+    ]
+    if _missing_history_columns(scope_period_df, required_columns):
+        return pd.DataFrame()
+
+    source = _history_source_slice(
+        scope_period_df,
+        selected_risk_code,
+        selected_reserving_segment,
+        selected_period,
+        lookback_start_period,
+    )
+    if source.empty:
+        return pd.DataFrame()
+
+    source[selected_premium_column] = pd.to_numeric(
+        source[selected_premium_column],
+        errors="coerce",
+    )
+    source[selected_ulr_column] = pd.to_numeric(
+        source[selected_ulr_column],
+        errors="coerce",
+    )
+    source["_ULR_WEIGHT"] = source[selected_premium_column].fillna(0)
+    source["_ULR_NUMERATOR"] = source[selected_ulr_column] * source["_ULR_WEIGHT"]
+    group_columns = [PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN, PERIOD_LABEL_COLUMN]
+    grouped = (
+        source.groupby(group_columns, dropna=False, as_index=False)
+        .agg(
+            **{
+                selected_premium_column: (selected_premium_column, "sum"),
+                "_ULR_NUMERATOR": ("_ULR_NUMERATOR", "sum"),
+                "_ULR_WEIGHT": ("_ULR_WEIGHT", "sum"),
+            }
+        )
+        .copy()
+    )
+    grouped[selected_ulr_column] = (
+        grouped["_ULR_NUMERATOR"] / grouped["_ULR_WEIGHT"].replace({0: np.nan})
+    )
+    return _complete_history_months(
+        grouped[
+            [
+                PERIOD_DATE_COLUMN,
+                PERIOD_STR_COLUMN,
+                PERIOD_LABEL_COLUMN,
+                selected_premium_column,
+                selected_ulr_column,
+            ]
+        ],
+        scope_period_df,
+        selected_period,
+        lookback_start_period,
+        selected_risk_code,
+        [selected_premium_column, selected_ulr_column],
+    )
+
+
+def _acq_cost_movement_history_frame(
+    scope_period_df,
+    selected_risk_code,
+    selected_reserving_segment,
+    selected_period,
+    lookback_start_period,
+    selected_ulr_column,
+):
+    required_columns = [
+        PERIOD_DATE_COLUMN,
+        RESERVING_SEGMENT_COLUMN,
+        RISK_CODE_COLUMN,
+        ACQ_WEIGHTED_GWP_COLUMN,
+        ACQ_COST_SPEND_COLUMN,
+        ACQ_COST_RATIO_COLUMN,
+        selected_ulr_column,
+    ]
+    if _missing_history_columns(scope_period_df, required_columns):
+        return pd.DataFrame()
+
+    source = _history_source_slice(
+        scope_period_df,
+        selected_risk_code,
+        selected_reserving_segment,
+        selected_period,
+        lookback_start_period,
+    )
+    if source.empty:
+        return pd.DataFrame()
+
+    for col in [ACQ_WEIGHTED_GWP_COLUMN, ACQ_COST_SPEND_COLUMN, selected_ulr_column]:
+        source[col] = pd.to_numeric(source[col], errors="coerce")
+    weight_col = _acq_cost_ulr_weight_column(source, selected_ulr_column)
+    if weight_col is not None and weight_col in source.columns:
+        source["_ULR_WEIGHT"] = pd.to_numeric(source[weight_col], errors="coerce").fillna(0)
+    else:
+        source["_ULR_WEIGHT"] = 0.0
+    source["_ULR_NUMERATOR"] = source[selected_ulr_column] * source["_ULR_WEIGHT"]
+
+    group_columns = [PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN, PERIOD_LABEL_COLUMN]
+    grouped = (
+        source.groupby(group_columns, dropna=False, as_index=False)
+        .agg(
+            **{
+                ACQ_WEIGHTED_GWP_COLUMN: (ACQ_WEIGHTED_GWP_COLUMN, "sum"),
+                ACQ_COST_SPEND_COLUMN: (ACQ_COST_SPEND_COLUMN, "sum"),
+                "_ULR_NUMERATOR": ("_ULR_NUMERATOR", "sum"),
+                "_ULR_WEIGHT": ("_ULR_WEIGHT", "sum"),
+            }
+        )
+        .copy()
+    )
+    grouped[ACQ_COST_RATIO_COLUMN] = np.where(
+        pd.to_numeric(grouped[ACQ_WEIGHTED_GWP_COLUMN], errors="coerce") != 0,
+        grouped[ACQ_COST_SPEND_COLUMN] / grouped[ACQ_WEIGHTED_GWP_COLUMN],
+        np.nan,
+    )
+    grouped[selected_ulr_column] = (
+        grouped["_ULR_NUMERATOR"] / grouped["_ULR_WEIGHT"].replace({0: np.nan})
+    )
+    return _complete_history_months(
+        grouped[
+            [
+                PERIOD_DATE_COLUMN,
+                PERIOD_STR_COLUMN,
+                PERIOD_LABEL_COLUMN,
+                ACQ_COST_SPEND_COLUMN,
+                ACQ_COST_RATIO_COLUMN,
+                selected_ulr_column,
+            ]
+        ],
+        scope_period_df,
+        selected_period,
+        lookback_start_period,
+        selected_risk_code,
+        [ACQ_COST_SPEND_COLUMN, ACQ_COST_RATIO_COLUMN, selected_ulr_column],
+    )
+
+
+def _history_source_slice(
+    scope_period_df,
+    selected_risk_code,
+    selected_reserving_segment,
+    selected_period,
+    lookback_start_period,
+):
+    if scope_period_df is None or scope_period_df.empty:
+        return pd.DataFrame()
+    date_lookup = _period_date_lookup(scope_period_df)
+    selected_date = date_lookup.get(selected_period)
+    start_date = date_lookup.get(lookback_start_period)
+    if selected_date is None or start_date is None:
+        return pd.DataFrame()
+    source = scope_period_df[
+        (scope_period_df[RISK_CODE_COLUMN].astype(str) == str(selected_risk_code))
+        & (scope_period_df[PERIOD_DATE_COLUMN] >= start_date)
+        & (scope_period_df[PERIOD_DATE_COLUMN] <= selected_date)
+    ].copy()
+    if selected_reserving_segment is not None:
+        source = source[
+            source[RESERVING_SEGMENT_COLUMN].astype(str)
+            == str(selected_reserving_segment)
+        ].copy()
+    return source
+
+
+def _complete_history_months(
+    grouped_df,
+    period_source_df,
+    selected_period,
+    lookback_start_period,
+    selected_risk_code,
+    value_columns,
+):
+    months = _history_month_frame(period_source_df, lookback_start_period, selected_period)
+    if months.empty:
+        return pd.DataFrame()
+    output = months.merge(
+        grouped_df.drop(columns=[PERIOD_STR_COLUMN, PERIOD_LABEL_COLUMN], errors="ignore"),
+        on=PERIOD_DATE_COLUMN,
+        how="left",
+    )
+    output[RISK_CODE_COLUMN] = selected_risk_code
+    output = output.sort_values(PERIOD_DATE_COLUMN).reset_index(drop=True)
+    has_values = False
+    for col in value_columns:
+        if col in output.columns and pd.to_numeric(output[col], errors="coerce").notna().any():
+            has_values = True
+            break
+    return output if has_values else pd.DataFrame()
+
+
+def _history_month_frame(period_source_df, lookback_start_period, selected_period):
+    date_lookup = _period_date_lookup(period_source_df)
+    start_date = date_lookup.get(lookback_start_period)
+    selected_date = date_lookup.get(selected_period)
+    if start_date is None or selected_date is None:
+        return pd.DataFrame()
+    start_month = pd.to_datetime(start_date).to_period("M")
+    selected_month = pd.to_datetime(selected_date).to_period("M")
+    if selected_month < start_month:
+        return pd.DataFrame()
+    month_periods = pd.period_range(start_month, selected_month, freq="M")
+    month_dates = month_periods.to_timestamp()
+    return pd.DataFrame(
+        {
+            PERIOD_DATE_COLUMN: month_dates,
+            PERIOD_STR_COLUMN: [period.strftime("%Y%m") for period in month_periods],
+            PERIOD_LABEL_COLUMN: [date.strftime("%b %Y") for date in month_dates],
+        }
+    )
+
+
+def _missing_history_columns(df, columns):
+    return (
+        df is None
+        or df.empty
+        or any(col not in df.columns for col in columns)
+    )
+
+
+def _apply_history_chart_layout(
+    fig,
+    chart_df,
+    title,
+    money_axis_title,
+    percent_axis_title,
+    money_values,
+    percent_values,
+):
+    max_money = pd.to_numeric(money_values, errors="coerce").max(skipna=True)
+    if pd.isna(max_money) or max_money <= 0:
+        max_money = 1
+    money_axis_max = max_money * 1.25
+    tick_vals, tick_text = _history_money_tick_values(money_axis_max)
+    percent_axis_min, percent_axis_max = _history_percent_axis_range(percent_values)
+    tick_angle = -45 if len(chart_df) > 8 else 0
+
+    fig.update_layout(
+        title=dict(
+            text=title,
+            x=0.01,
+            y=0.97,
+            xanchor="left",
+            yanchor="top",
+            font=dict(size=18, color="#000000"),
+        ),
+        autosize=True,
+        height=560,
+        plot_bgcolor="#f3f6fb",
+        paper_bgcolor="white",
+        font=dict(color="#000000", size=13),
+        margin=dict(l=90, r=120, t=105, b=115),
+        xaxis=dict(
+            title=dict(
+                text="Accounting Period",
+                font=dict(size=14, color="#000000"),
+                standoff=18,
+            ),
+            tickmode="array",
+            tickvals=chart_df[PERIOD_DATE_COLUMN],
+            ticktext=chart_df[PERIOD_LABEL_COLUMN],
+            tickangle=tick_angle,
+            range=[
+                chart_df[PERIOD_DATE_COLUMN].min() - pd.DateOffset(days=20),
+                chart_df[PERIOD_DATE_COLUMN].max() + pd.DateOffset(days=20),
+            ],
+            showline=True,
+            linecolor="#000000",
+            linewidth=1.5,
+            mirror=False,
+            showgrid=False,
+            tickfont=dict(size=12, color="#000000"),
+            tickcolor="#000000",
+        ),
+        yaxis=dict(
+            title=dict(
+                text=money_axis_title,
+                font=dict(size=14, color="#000000"),
+                standoff=18,
+            ),
+            tickvals=tick_vals,
+            ticktext=tick_text,
+            range=[0, money_axis_max],
+            showgrid=True,
+            gridcolor="white",
+            zeroline=True,
+            zerolinecolor="#000000",
+            showline=True,
+            linecolor="#000000",
+            linewidth=1.5,
+            tickfont=dict(size=12, color="#000000"),
+            tickcolor="#000000",
+        ),
+        yaxis2=dict(
+            title=dict(
+                text=percent_axis_title,
+                font=dict(size=14, color="#000000"),
+                standoff=18,
+            ),
+            overlaying="y",
+            side="right",
+            ticksuffix="%",
+            range=[percent_axis_min, percent_axis_max],
+            showgrid=False,
+            zeroline=False,
+            showline=True,
+            linecolor="#000000",
+            linewidth=1.5,
+            tickfont=dict(size=12, color="#000000"),
+            tickcolor="#000000",
+        ),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.03,
+            xanchor="right",
+            x=1,
+            font=dict(size=12, color="#000000"),
+            bgcolor="rgba(255,255,255,0.85)",
+        ),
+        bargap=0.25,
+    )
+    return fig
+
+
+def _history_money_tick_values(axis_max):
+    max_value = axis_max / 1.25 if axis_max else 0
+    if max_value <= 10_000_000:
+        tick_step = 1_000_000
+    elif max_value <= 50_000_000:
+        tick_step = 5_000_000
+    elif max_value <= 100_000_000:
+        tick_step = 10_000_000
+    elif max_value <= 500_000_000:
+        tick_step = 50_000_000
+    elif max_value <= 1_000_000_000:
+        tick_step = 100_000_000
+    elif max_value <= 5_000_000_000:
+        tick_step = 250_000_000
+    else:
+        tick_step = 2_500_000_000
+
+    tick_vals = np.arange(0, axis_max + tick_step, tick_step)
+    tick_text = [
+        "0" if value == 0 else _format_display_currency(value)
+        for value in tick_vals
+    ]
+    return tick_vals, tick_text
+
+
+def _history_percent_axis_range(percent_values):
+    values = []
+    for series in percent_values:
+        numeric = pd.to_numeric(series, errors="coerce").dropna()
+        if not numeric.empty:
+            values.append(numeric)
+    if not values:
+        return 0, 10
+    combined = pd.concat(values, ignore_index=True)
+    axis_min = combined.min()
+    axis_max = combined.max()
+    if pd.isna(axis_min) or pd.isna(axis_max):
+        return 0, 10
+    padding = max((axis_max - axis_min) * 0.30, 1.0)
+    return min(0, axis_min - padding), axis_max + padding
+
+
+def _sparse_history_labels(values, formatter, max_labels=14):
+    total = len(values)
+    if total == 0:
+        return []
+    step = max(int(np.ceil(total / max_labels)), 1) if total > max_labels else 1
+    labels = []
+    for idx, value in enumerate(values):
+        if pd.isna(value):
+            labels.append("")
+        elif step == 1 or idx % step == 0 or idx == total - 1:
+            labels.append(formatter(value))
+        else:
+            labels.append("")
+    return labels
+
+
+def _format_history_percent(value):
+    if value is None or pd.isna(value):
+        return "N/A"
+    return f"{float(value):.1f}%"
+
+
 def _render_period_selector(period_options, period_labels):
     period_values = [period for period, _ in period_options]
     default_period = _default_accounting_period(period_options)
@@ -3968,7 +4689,7 @@ def _render_detection_summary(
         _render_headline_detection_cards(detection_df, thresholds)
         st.markdown("**Premium movement table**")
         st.info("No segment/risk-code pocket movements match the selected display filters.")
-        return
+        return pd.DataFrame(), None
 
     _render_headline_detection_cards(detection_df, thresholds)
     st.markdown("**Premium movement table**")
@@ -3979,7 +4700,7 @@ def _render_detection_summary(
 
     if table_df.empty:
         st.info("No movement rows match the visible display filters.")
-        return
+        return pd.DataFrame(), None
 
     display_df = table_df[display_columns].rename(
         columns=_detection_table_premium_column_renames(thresholds)
@@ -3988,8 +4709,9 @@ def _render_detection_summary(
     display_df = _render_detection_table_filters(display_df)
     if display_df.empty:
         st.info("No detection rows match the selected table filters.")
-        return
+        return pd.DataFrame(), None
 
+    selected_row_position = None
     with st.container():
         st.caption(
             "Showing 10 visible rows at a time; use the visible scrollbars to review "
@@ -3999,14 +4721,21 @@ def _render_detection_summary(
             '<div class="trend-detection-table-shell">',
             unsafe_allow_html=True,
         )
-        st.dataframe(
+        selected_row_position = _render_selectable_detection_dataframe(
             _style_detection_display_table(display_df),
-            hide_index=True,
-            use_container_width=True,
+            display_df,
             height=_detection_table_height(display_df),
             column_config=_detection_table_column_config(),
+            key="risk_code_trend_premium_movement_table",
         )
         st.markdown("</div>", unsafe_allow_html=True)
+
+    visible_detection_df = table_df.loc[display_df.index].copy()
+    selected_index = _selected_visible_row_index(
+        visible_detection_df,
+        selected_row_position,
+    )
+    return visible_detection_df, selected_index
 
 
 def _render_acq_cost_movement_summary(
@@ -4023,10 +4752,10 @@ def _render_acq_cost_movement_summary(
             f"{ACQ_COST_RISK_CODE_ULR_DATASET} is not available in this local/offline context. "
             "Live Dataiku can load the dataset by name when connected."
         )
-        return
+        return pd.DataFrame(), None
     if detection_df.empty:
         st.info("No acquisition-cost movement rows match the selected display filters.")
-        return
+        return pd.DataFrame(), None
 
     table_df = detection_df.copy()
     display_columns = _acq_cost_detection_display_columns()
@@ -4042,8 +4771,9 @@ def _render_acq_cost_movement_summary(
     )
     if display_df.empty:
         st.info("No acquisition-cost detection rows match the selected table filters.")
-        return
+        return pd.DataFrame(), None
 
+    selected_row_position = None
     with st.container():
         st.caption(
             "Showing 10 visible rows at a time; use the visible scrollbars to review "
@@ -4053,14 +4783,80 @@ def _render_acq_cost_movement_summary(
             '<div class="trend-detection-table-shell">',
             unsafe_allow_html=True,
         )
-        st.dataframe(
+        selected_row_position = _render_selectable_detection_dataframe(
             _style_detection_display_table(display_df),
-            hide_index=True,
-            use_container_width=True,
+            display_df,
             height=_detection_table_height(display_df),
             column_config=_detection_table_column_config(),
+            key="risk_code_trend_acq_movement_table",
         )
         st.markdown("</div>", unsafe_allow_html=True)
+
+    visible_detection_df = table_df.loc[display_df.index].copy()
+    selected_index = _selected_visible_row_index(
+        visible_detection_df,
+        selected_row_position,
+    )
+    return visible_detection_df, selected_index
+
+
+def _render_selectable_detection_dataframe(
+    styled_df,
+    display_df,
+    height,
+    column_config,
+    key,
+):
+    kwargs = dict(
+        hide_index=True,
+        use_container_width=True,
+        height=height,
+        column_config=column_config,
+    )
+    try:
+        event = st.dataframe(
+            styled_df,
+            key=key,
+            on_select="rerun",
+            selection_mode="single-row",
+            **kwargs,
+        )
+    except TypeError:
+        st.dataframe(styled_df, **kwargs)
+        return None
+
+    selected_rows = _dataframe_selected_rows(event)
+    if not selected_rows:
+        return None
+    selected_position = selected_rows[0]
+    if selected_position is None or selected_position < 0:
+        return None
+    if selected_position >= len(display_df):
+        return None
+    return int(selected_position)
+
+
+def _dataframe_selected_rows(event):
+    if event is None:
+        return []
+    selection = getattr(event, "selection", None)
+    if selection is None and isinstance(event, dict):
+        selection = event.get("selection")
+    if selection is None:
+        return []
+    if isinstance(selection, dict):
+        return selection.get("rows", []) or []
+    return getattr(selection, "rows", []) or []
+
+
+def _selected_visible_row_index(visible_df, selected_row_position):
+    if visible_df is None or visible_df.empty:
+        return None
+    if selected_row_position is None:
+        return visible_df.index[0]
+    if selected_row_position < 0 or selected_row_position >= len(visible_df):
+        return visible_df.index[0]
+    return visible_df.index[selected_row_position]
 
 
 def _render_detection_table_filters(
