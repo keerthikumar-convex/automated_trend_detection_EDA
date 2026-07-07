@@ -409,7 +409,7 @@ def render_risk_code_trend_detection_page():
 
     movement_view = _render_movement_view_selector()
 
-    st.subheader("2. Risk Code Detection Summary")
+    st.subheader("2. Premium Movement Summary")
     st.caption(
         "Premium / Share movement. This table remains premium/share only and uses ULR movement against risk-code share movement inside each reserving segment."
     )
@@ -439,7 +439,7 @@ def render_risk_code_trend_detection_page():
     st.subheader("4. Risk Code Movement Map")
     if movement_view == MOVEMENT_VIEW_PREMIUM:
         st.caption(
-            "Premium / Share movement. Each bubble is one reserving-segment/risk-code pocket. X-axis shows ULR change, Y-axis shows share change inside the reserving segment, and bubble size shows current weighted GWP."
+            "Premium / Share movement. Each bubble is one reserving-segment/risk-code pocket. X-axis shows ULR movement, Y-axis shows share movement inside the reserving segment, and bubble size shows current weighted GWP."
         )
         map_frames = _build_portfolio_map_animation_frames(
             include_unmapped,
@@ -466,7 +466,7 @@ def render_risk_code_trend_detection_page():
                 st.info("No premium/share movement-bucket rows match the current display filters.")
     else:
         st.caption(
-            "Acquisition Cost movement. Each bubble is one reserving-segment/risk-code pocket. X-axis shows ULR change, Y-axis shows acquisition-cost ratio movement, and bubble size shows current weighted acquisition-cost spend."
+            "Acquisition Cost movement. Each bubble is one reserving-segment/risk-code pocket. X-axis shows ULR movement, Y-axis shows acquisition-cost ratio movement, and bubble size shows current weighted acquisition-cost spend."
         )
         map_frames = _build_acq_cost_map_animation_frames(
             include_unmapped,
@@ -1693,15 +1693,15 @@ def _portfolio_map_trace(
             "Trigger ULR: %{customdata[4]}<br>"
             "Baseline ULR: %{customdata[5]}<br>"
             "Current ULR: %{customdata[6]}<br>"
-            "ULR change: %{customdata[7]}<br>"
+            "ULR movement: %{customdata[7]}<br>"
             "Baseline share inside segment: %{customdata[8]}<br>"
             "Current share inside segment: %{customdata[9]}<br>"
-            "Share change inside segment: %{customdata[10]}<br>"
+            "Share movement inside segment: %{customdata[10]}<br>"
             "Baseline share of total portfolio: %{customdata[11]}<br>"
             "Current share of total portfolio: %{customdata[12]}<br>"
             "Baseline weighted GWP: %{customdata[13]}<br>"
             "Current weighted GWP: %{customdata[14]}<br>"
-            "GWP change: %{customdata[15]}<br>"
+            "GWP movement: %{customdata[15]}<br>"
             "Weighted GWP growth: %{customdata[18]}<br>"
             f"Scope: {html.escape(str(scope_label))}<br>"
             "Period range: %{customdata[17]}"
@@ -1727,7 +1727,7 @@ def _apply_portfolio_map_layout(
         line_dash="dash",
         line_color="#334155",
         line_width=2,
-        annotation_text="No ULR change",
+        annotation_text="No ULR movement",
         annotation_position="top",
         annotation_font_size=12,
         annotation_font_color="#111827",
@@ -1742,7 +1742,7 @@ def _apply_portfolio_map_layout(
     fig.add_annotation(
         x=x_range[1],
         y=0,
-        text="No share change",
+        text="No share movement",
         showarrow=False,
         xanchor="right",
         yanchor="bottom",
@@ -1778,8 +1778,8 @@ def _apply_portfolio_map_layout(
             x=0,
             font=dict(color="#111827", size=12),
         ),
-        xaxis_title="ULR change from baseline to current, percentage points",
-        yaxis_title="Change in risk-code share inside segment, percentage points",
+        xaxis_title="ULR movement from baseline to current (%)",
+        yaxis_title="Movement in risk-code share inside segment (%)",
         **layout_kwargs,
     )
     fig.update_xaxes(
@@ -2166,7 +2166,7 @@ def _apply_acq_cost_map_layout(
         line_dash="dash",
         line_color="#334155",
         line_width=2,
-        annotation_text="No ULR change",
+        annotation_text="No ULR movement",
         annotation_position="top",
         annotation_font_size=12,
         annotation_font_color="#111827",
@@ -2181,7 +2181,7 @@ def _apply_acq_cost_map_layout(
     fig.add_annotation(
         x=x_range[1],
         y=0,
-        text="No acquisition-cost ratio change",
+        text="No acquisition-cost ratio movement",
         showarrow=False,
         xanchor="right",
         yanchor="bottom",
@@ -2217,8 +2217,8 @@ def _apply_acq_cost_map_layout(
             x=0,
             font=dict(color="#111827", size=12),
         ),
-        xaxis_title="ULR change from baseline to current, percentage points",
-        yaxis_title="Change in acquisition-cost ratio, percentage points",
+        xaxis_title="ULR movement from baseline to current (%)",
+        yaxis_title="Movement in acquisition-cost ratio (%)",
         **layout_kwargs,
     )
     fig.update_xaxes(
@@ -3578,7 +3578,7 @@ def _render_risk_code_filter(risk_code_options, selected_reserving_segment):
 
 
 def _render_display_filter_controls(premium_short_label="GWP"):
-    with st.sidebar.expander("Risk-code movement display filters", expanded=True):
+    with st.sidebar.expander("Premium movement display filters", expanded=True):
         min_current_gwp_m = st.number_input(
             f"Minimum current weighted {premium_short_label} ($m)",
             min_value=0.0,
@@ -3589,24 +3589,24 @@ def _render_display_filter_controls(premium_short_label="GWP"):
             help=f"Enter the minimum current weighted {premium_short_label} in millions.",
         )
         min_abs_ulr_change_pts = st.number_input(
-            "Minimum absolute ULR change (percentage points)",
+            "Minimum absolute ULR movement (%)",
             min_value=0.0,
             max_value=100.0,
             value=0.0,
             step=1.0,
             format="%.2f",
             key="risk_code_trend_min_abs_ulr_change_pts",
-            help="Percentage points. For example, 1.00 means a 1 percentage-point ULR movement.",
+            help="For example, 1.00 means a 1% ULR movement.",
         )
         min_abs_share_change_pts = st.number_input(
-            "Minimum absolute share change (percentage points)",
+            "Minimum absolute share movement inside segment (%)",
             min_value=0.0,
             max_value=100.0,
             value=0.0,
             step=1.0,
             format="%.2f",
             key="risk_code_trend_min_abs_share_change_pts",
-            help="Percentage points. For example, 0.10 means a 0.10 percentage-point movement, not 10%. The +/- buttons move by 1.00.",
+            help="For example, 0.10 means a 0.10% movement. The +/- buttons move by 1.00%.",
         )
     return {
         "min_current_gwp": float(min_current_gwp_m) * 1_000_000,
@@ -3629,14 +3629,14 @@ def _render_acq_cost_display_filter_controls(premium_short_label="GWP"):
             help="Enter the minimum current acquisition-cost spend in millions.",
         )
         min_abs_acq_cost_ratio_change_pts = st.number_input(
-            "Minimum absolute acq cost ratio change (percentage points)",
+            "Minimum absolute acq cost ratio movement (%)",
             min_value=0.0,
             max_value=100.0,
             value=0.0,
             step=1.0,
             format="%.2f",
             key="risk_code_trend_min_abs_acq_cost_ratio_change_pts",
-            help="Percentage points. For example, 1.00 means a 1 percentage-point acquisition-cost ratio movement.",
+            help="For example, 1.00 means a 1% acquisition-cost ratio movement.",
         )
         min_abs_acq_gwp_change_m = st.number_input(
             f"Minimum absolute {premium_short_label} movement ($m)",
@@ -3778,7 +3778,7 @@ def _render_header_kpis(
             "detail": largest_review_detail,
         },
         {
-            "label": "Average Review ULR change",
+            "label": "Average Review ULR movement",
             "value": _format_signed_pts(average_review_change),
             "detail": "Review rows only",
         },
@@ -3806,7 +3806,7 @@ def _render_header_kpis(
             "detail": "Current acquisition-cost spend for Review rows",
         },
         {
-            "label": "Average Review Acq Cost Ratio Change",
+            "label": "Average Review Acq Cost Ratio Movement",
             "value": _format_signed_share_pts(average_review_acq_ratio_change),
             "detail": "Review rows only",
         },
@@ -4070,7 +4070,7 @@ def _detection_table_premium_column_renames(filters):
         "Baseline weighted GWP": f"Baseline weighted {short_label}",
         "Latest weighted GWP": f"Latest weighted {short_label}",
         "Current weighted GWP": f"Current weighted {short_label}",
-        "GWP change": f"{short_label} change",
+        "GWP change": f"{short_label} movement",
         "GWP movement": f"{short_label} movement",
         "Weighted GWP growth %": f"Weighted {short_label} growth %",
     }
@@ -4084,12 +4084,12 @@ def _render_detection_summary(
 ):
     if detection_df.empty:
         _render_headline_detection_cards(detection_df, thresholds)
-        st.markdown("**Combined detection table**")
+        st.markdown("**Premium movement table**")
         st.info("No segment/risk-code pocket movements match the selected display filters.")
         return
 
     _render_headline_detection_cards(detection_df, thresholds)
-    st.markdown("**Combined detection table**")
+    st.markdown("**Premium movement table**")
 
     table_df = detection_df.copy()
 
@@ -4451,7 +4451,7 @@ def _numeric_filter_help_text(column):
         or "growth" in column.lower()
         or "ratio" in column.lower()
     ):
-        return "Use displayed percentage-point or percent values. Example: enter 15 for 15 pts or 15%."
+        return "Use displayed percent values. Example: enter 15 for 15%."
     return "Enter a numeric threshold using the same units shown in the table."
 
 
@@ -4487,9 +4487,9 @@ def _format_detection_filter_numeric_value(column, value):
             return _format_signed_display_currency(value)
         return _format_display_currency(value)
     if column in {"ULR movement"}:
-        return _format_adaptive_points(value, min_decimals=3, max_decimals=6)
+        return _format_adaptive_points(value, min_decimals=2, max_decimals=2)
     if column in {"Share movement inside segment", "Acq cost ratio movement"}:
-        return _format_adaptive_points(value, min_decimals=4, max_decimals=6)
+        return _format_adaptive_points(value, min_decimals=2, max_decimals=2)
     if column in {
         "Baseline ULR",
         "Current ULR",
@@ -4546,7 +4546,7 @@ def _detection_table_formatters():
             value, min_decimals=4, max_decimals=6
         ),
         "ULR movement": lambda value: _format_adaptive_points(
-            value, min_decimals=3, max_decimals=6
+            value, min_decimals=2, max_decimals=2
         ),
         "Baseline share inside segment": lambda value: _format_adaptive_percent(
             value, min_decimals=4, max_decimals=6
@@ -4555,7 +4555,7 @@ def _detection_table_formatters():
             value, min_decimals=4, max_decimals=6
         ),
         "Share movement inside segment": lambda value: _format_adaptive_points(
-            value, min_decimals=4, max_decimals=6
+            value, min_decimals=2, max_decimals=2
         ),
         "Baseline portfolio share": lambda value: _format_adaptive_percent(
             value, min_decimals=4, max_decimals=6
@@ -4586,7 +4586,7 @@ def _detection_table_formatters():
             value, min_decimals=4, max_decimals=6
         ),
         "Acq cost ratio movement": lambda value: _format_adaptive_points(
-            value, min_decimals=4, max_decimals=6
+            value, min_decimals=2, max_decimals=2
         ),
         "Baseline acq cost spend": _format_display_currency,
         "Current acq cost spend": _format_display_currency,
@@ -4807,7 +4807,7 @@ def _format_adaptive_points(value, min_decimals=3, max_decimals=6):
             max_decimals=max_decimals,
             signed=True,
         )
-        + " pts"
+        + "%"
     )
 
 
@@ -7140,20 +7140,20 @@ def _format_signed_pts(value):
     if value is None or pd.isna(value):
         return "N/A"
     sign = "+" if value > 0 else ""
-    return f"{sign}{float(value) * 100:.1f} pts"
+    return f"{sign}{float(value) * 100:.2f}%"
 
 
 def _format_signed_share_pts(value):
     if value is None or pd.isna(value):
         return "N/A"
     sign = "+" if value > 0 else ""
-    return f"{sign}{float(value) * 100:.2f} pts"
+    return f"{sign}{float(value) * 100:.2f}%"
 
 
 def _format_abs_pts(value):
     if value is None or pd.isna(value):
         return "N/A"
-    return f"{abs(float(value)) * 100:.1f} pts"
+    return f"{abs(float(value)) * 100:.2f}%"
 
 
 def _format_signed_currency(value):
