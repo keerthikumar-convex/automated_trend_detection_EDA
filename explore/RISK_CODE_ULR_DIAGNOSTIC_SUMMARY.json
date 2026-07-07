@@ -67,7 +67,7 @@
     },
     "sorting": [
       {
-        "column": "GW_ULR_WEIGHTED",
+        "column": "ACCOUNTING_PERIOD",
         "ascending": true
       }
     ],
@@ -137,7 +137,7 @@
           "currentMode": "ALPHANUM",
           "sort": "count",
           "selectedValues": {
-            "6T": true
+            "UA": true
           }
         },
         "alphanumFilter": {
@@ -172,7 +172,7 @@
           "currentMode": "ALPHANUM",
           "sort": "count",
           "selectedValues": {
-            "Crisis Mgmt Ins Terrorism": true
+            "Cas Ins US GL": true
           }
         },
         "alphanumFilter": {
@@ -189,42 +189,6 @@
           "column": "RESERVING_SEGMENT",
           "params": {
             "type": "FreeText",
-            "ok": true,
-            "nok": true,
-            "empty": true
-          }
-        }
-      },
-      {
-        "column": "ACCOUNTING_PERIOD",
-        "type": "columnFilter",
-        "currentMode": "FACET",
-        "active": true,
-        "facet": {
-          "type": "facet",
-          "column": "ACCOUNTING_PERIOD",
-          "columnType": "NUMERICAL",
-          "currentMode": "ALPHANUM",
-          "sort": "count",
-          "selectedValues": {
-            "202501": true,
-            "202605": true
-          }
-        },
-        "alphanumFilter": {
-          "type": "alphanum",
-          "column": "ACCOUNTING_PERIOD",
-          "selectedValues": [],
-          "params": {
-            "mode": "full_string",
-            "normalization": "exact"
-          }
-        },
-        "validityFilter": {
-          "type": "validity",
-          "column": "ACCOUNTING_PERIOD",
-          "params": {
-            "type": "LongMeaning",
             "ok": true,
             "nok": true,
             "empty": true
