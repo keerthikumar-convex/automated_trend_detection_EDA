@@ -436,63 +436,7 @@ def render_risk_code_trend_detection_page():
         source_available=not acq_source.empty,
     )
 
-    st.subheader("4. Risk Code Movement Map")
-    if movement_view == MOVEMENT_VIEW_PREMIUM:
-        st.caption(
-            "Premium / Share movement. Each bubble is one reserving-segment/risk-code pocket. X-axis shows ULR movement, Y-axis shows share movement inside the reserving segment, and bubble size shows current weighted GWP."
-        )
-        map_frames = _build_portfolio_map_animation_frames(
-            include_unmapped,
-            selected_reserving_segment,
-            lookback_start_period,
-                selected_period,
-                selected_ulr_columns,
-                selected_premium_column,
-                display_filters,
-                selected_risk_codes=selected_risk_codes,
-            )
-        if len(map_frames) < 2:
-            st.info("Select at least two accounting periods for trend detection and portfolio-map animation.")
-        else:
-            map_fig = plot_animated_contradiction_map(
-                map_frames,
-                display_filters,
-                scope_label=scope_label,
-                fallback_period_range_label=f"{start_period_label} to {selected_period_label}",
-            )
-            if map_fig is not None:
-                st.plotly_chart(map_fig, use_container_width=True)
-            else:
-                st.info("No premium/share movement-bucket rows match the current display filters.")
-    else:
-        st.caption(
-            "Acquisition Cost movement. Each bubble is one reserving-segment/risk-code pocket. X-axis shows ULR movement, Y-axis shows acquisition-cost ratio movement, and bubble size shows current weighted acquisition-cost spend."
-        )
-        map_frames = _build_acq_cost_map_animation_frames(
-            include_unmapped,
-            selected_reserving_segment,
-            lookback_start_period,
-                selected_period,
-                selected_ulr_columns,
-                acq_selected_premium_column,
-                acq_display_filters,
-                selected_risk_codes=selected_risk_codes,
-            )
-        if len(map_frames) < 2:
-            st.info("Acquisition-cost movement map needs at least two available accounting periods from the acquisition-cost diagnostic dataset.")
-        else:
-            map_fig = plot_animated_acq_cost_movement_map(
-                map_frames,
-                acq_display_filters,
-                scope_label=scope_label,
-                fallback_period_range_label=f"{start_period_label} to {selected_period_label}",
-            )
-            if map_fig is not None:
-                st.plotly_chart(map_fig, use_container_width=True)
-            else:
-                st.info("No acquisition-cost movement-bucket rows match the current display filters.")
-
-    st.subheader("5. Why this risk-code pocket was flagged")
+    st.subheader("4. Why this risk-code pocket was flagged")
     if movement_view == MOVEMENT_VIEW_PREMIUM:
         st.caption(
             "Premium / Share movement. Select a classified risk-code pocket to see how ULR, segment share, and GWP moved from the lookback period to the selected period."
@@ -519,68 +463,6 @@ def render_risk_code_trend_detection_page():
             lookback_start_period,
             acq_display_filters,
         )
-
-    st.subheader("6. Risk Code ULR Diagnostic Bubble Chart")
-    if movement_view == MOVEMENT_VIEW_PREMIUM:
-        st.caption(
-            "Premium / Share movement context. This supporting chart shows selected premium/share movement buckets by weighted ULR and weighted GWP over time."
-        )
-        bubble_chart_categories = _visible_category_order(display_filters)
-        bubble_chart_key = "risk_code_trend_bubble_chart_category"
-        if st.session_state.get(bubble_chart_key) not in bubble_chart_categories:
-            st.session_state[bubble_chart_key] = bubble_chart_categories[0]
-        bubble_chart_category = st.selectbox(
-            "Bubble chart bucket",
-            options=bubble_chart_categories,
-            index=bubble_chart_categories.index(st.session_state[bubble_chart_key]),
-            key=bubble_chart_key,
-        )
-        if selected_period == lookback_start_period:
-            st.info("At least two accounting periods are needed to animate ULR movement.")
-        else:
-            bubble_fig = plot_risk_code_ulr_diagnostic_bubble(
-                filtered_scope_df,
-                display_trend_df,
-                selected_period,
-                lookback_start_period,
-                selected_ulr_columns,
-                bubble_chart_category,
-                top_n=15,
-            )
-            if bubble_fig is not None:
-                st.plotly_chart(bubble_fig, use_container_width=True)
-            else:
-                st.info("No premium/share ULR diagnostic bubble chart is available for the selected filters.")
-    else:
-        st.caption(
-            "Acquisition Cost movement context. This supporting chart ranks pockets by current weighted acquisition-cost spend, sizes bubbles by spend, and colors bubbles by acquisition-cost ratio."
-        )
-        bubble_chart_categories = _visible_acq_category_order(acq_display_filters)
-        bubble_chart_key = "risk_code_trend_acq_bubble_chart_category"
-        if st.session_state.get(bubble_chart_key) not in bubble_chart_categories:
-            st.session_state[bubble_chart_key] = bubble_chart_categories[0]
-        bubble_chart_category = st.selectbox(
-            "Acquisition-cost bubble chart bucket",
-            options=bubble_chart_categories,
-            index=bubble_chart_categories.index(st.session_state[bubble_chart_key]),
-            key=bubble_chart_key,
-        )
-        if selected_period == lookback_start_period:
-            st.info("At least two accounting periods are needed to animate acquisition-cost ULR movement.")
-        else:
-            bubble_fig = plot_acq_cost_ulr_diagnostic_bubble(
-                filtered_acq_scope_df,
-                acq_display_trend_df,
-                selected_period,
-                lookback_start_period,
-                selected_ulr_columns,
-                bubble_chart_category,
-                top_n=15,
-            )
-            if bubble_fig is not None:
-                st.plotly_chart(bubble_fig, use_container_width=True)
-            else:
-                st.info("No acquisition-cost ULR diagnostic bubble chart is available for the selected filters.")
 
 
 @st.cache_data(show_spinner=False, ttl=600)
@@ -3679,7 +3561,7 @@ def _render_movement_view_selector():
             "Summary tables remain separate so premium/share and acquisition-cost columns are not mixed."
         ),
     )
-    st.caption(f"Active movement view for Sections 4-6: {movement_view}.")
+    st.caption(f"Active movement view for Section 4: {movement_view}.")
     return movement_view
 
 
