@@ -209,6 +209,10 @@
           "d": true
         },
         {
+          "name": "TOTAL_GROSS_ACQ_COSTS_ITD_BC",
+          "d": true
+        },
+        {
           "name": "YOA",
           "d": true
         },
@@ -230,6 +234,18 @@
         },
         {
           "name": "PCT",
+          "d": true
+        },
+        {
+          "name": "GROSS_WRITTEN_PREMIUM_ITD_BC_ORIGINAL",
+          "d": true
+        },
+        {
+          "name": "GROSS_EARNED_PREMIUM_ITD_BC_ORIGINAL",
+          "d": true
+        },
+        {
+          "name": "GROSS_EARNED_PREMIUM_ITD_BC_WEIGHTED",
           "d": true
         },
         {
@@ -310,7 +326,11 @@
       "GW_ULR": 176,
       "GE_ULR": 169,
       "NW_ULR": 176,
-      "NE_ULR": 169
+      "NE_ULR": 169,
+      "TOTAL_GROSS_ACQ_COSTS_ITD_BC": 225,
+      "GROSS_WRITTEN_PREMIUM_ITD_BC_ORIGINAL": 293,
+      "GROSS_EARNED_PREMIUM_ITD_BC_ORIGINAL": 285,
+      "GROSS_EARNED_PREMIUM_ITD_BC_WEIGHTED": 285
     },
     "columnUseScientificNotationByName": {},
     "coloring": {
@@ -374,7 +394,41 @@
       "autoRefresh": true
     },
     "globalSearchQuery": "",
-    "explorationFilters": [],
+    "explorationFilters": [
+      {
+        "column": "RESERVING_SEGMENT",
+        "type": "columnFilter",
+        "currentMode": "FACET",
+        "active": true,
+        "facet": {
+          "type": "facet",
+          "column": "RESERVING_SEGMENT",
+          "columnType": "ALPHANUM",
+          "currentMode": "ALPHANUM",
+          "sort": "count",
+          "selectedValues": {}
+        },
+        "alphanumFilter": {
+          "type": "alphanum",
+          "column": "RESERVING_SEGMENT",
+          "selectedValues": [],
+          "params": {
+            "mode": "full_string",
+            "normalization": "exact"
+          }
+        },
+        "validityFilter": {
+          "type": "validity",
+          "column": "RESERVING_SEGMENT",
+          "params": {
+            "type": "Text",
+            "ok": true,
+            "nok": true,
+            "empty": true
+          }
+        }
+      }
+    ],
     "previewMode": "ALL_ROWS"
   },
   "charts": [],
