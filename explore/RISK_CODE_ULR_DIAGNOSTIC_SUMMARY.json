@@ -22,19 +22,15 @@
           "d": true
         },
         {
+          "name": "WEIGHTED_GEP",
+          "d": true
+        },
+        {
           "name": "GW_ULR_WEIGHTED",
           "d": true
         },
         {
           "name": "GE_ULR_WEIGHTED",
-          "d": true
-        },
-        {
-          "name": "NW_ULR_WEIGHTED",
-          "d": true
-        },
-        {
-          "name": "NE_ULR_WEIGHTED",
           "d": true
         },
         {
@@ -58,7 +54,8 @@
       "NW_ULR_WEIGHTED": 162,
       "NE_ULR_WEIGHTED": 169,
       "POLICY_COUNT": 105,
-      "ROW_COUNT": 100
+      "ROW_COUNT": 100,
+      "WEIGHTED_GEP": 155
     },
     "columnUseScientificNotationByName": {},
     "coloring": {
@@ -70,7 +67,7 @@
     },
     "sorting": [
       {
-        "column": "ACCOUNTING_PERIOD",
+        "column": "GW_ULR_WEIGHTED",
         "ascending": true
       }
     ],
@@ -129,6 +126,41 @@
     "globalSearchQuery": "",
     "explorationFilters": [
       {
+        "column": "FINAL_RISK_CODE",
+        "type": "columnFilter",
+        "currentMode": "FACET",
+        "active": true,
+        "facet": {
+          "type": "facet",
+          "column": "FINAL_RISK_CODE",
+          "columnType": "ALPHANUM",
+          "currentMode": "ALPHANUM",
+          "sort": "count",
+          "selectedValues": {
+            "6T": true
+          }
+        },
+        "alphanumFilter": {
+          "type": "alphanum",
+          "column": "FINAL_RISK_CODE",
+          "selectedValues": [],
+          "params": {
+            "mode": "full_string",
+            "normalization": "exact"
+          }
+        },
+        "validityFilter": {
+          "type": "validity",
+          "column": "FINAL_RISK_CODE",
+          "params": {
+            "type": "Text",
+            "ok": true,
+            "nok": true,
+            "empty": true
+          }
+        }
+      },
+      {
         "column": "RESERVING_SEGMENT",
         "type": "columnFilter",
         "currentMode": "FACET",
@@ -140,7 +172,7 @@
           "currentMode": "ALPHANUM",
           "sort": "count",
           "selectedValues": {
-            "Cas Re US FL": true
+            "Crisis Mgmt Ins Terrorism": true
           }
         },
         "alphanumFilter": {
@@ -157,6 +189,42 @@
           "column": "RESERVING_SEGMENT",
           "params": {
             "type": "FreeText",
+            "ok": true,
+            "nok": true,
+            "empty": true
+          }
+        }
+      },
+      {
+        "column": "ACCOUNTING_PERIOD",
+        "type": "columnFilter",
+        "currentMode": "FACET",
+        "active": true,
+        "facet": {
+          "type": "facet",
+          "column": "ACCOUNTING_PERIOD",
+          "columnType": "NUMERICAL",
+          "currentMode": "ALPHANUM",
+          "sort": "count",
+          "selectedValues": {
+            "202501": true,
+            "202605": true
+          }
+        },
+        "alphanumFilter": {
+          "type": "alphanum",
+          "column": "ACCOUNTING_PERIOD",
+          "selectedValues": [],
+          "params": {
+            "mode": "full_string",
+            "normalization": "exact"
+          }
+        },
+        "validityFilter": {
+          "type": "validity",
+          "column": "ACCOUNTING_PERIOD",
+          "params": {
+            "type": "LongMeaning",
             "ok": true,
             "nok": true,
             "empty": true
