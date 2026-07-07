@@ -219,23 +219,23 @@
     "globalSearchQuery": "",
     "explorationFilters": [
       {
-        "column": "POLICY_LINE_REF",
+        "column": "Final_risk_code",
         "type": "columnFilter",
         "currentMode": "FACET",
         "active": true,
         "facet": {
           "type": "facet",
-          "column": "POLICY_LINE_REF",
+          "column": "Final_risk_code",
           "columnType": "ALPHANUM",
           "currentMode": "ALPHANUM",
           "sort": "count",
           "selectedValues": {
-            "AB874V19A000": true
+            "UA": true
           }
         },
         "alphanumFilter": {
           "type": "alphanum",
-          "column": "POLICY_LINE_REF",
+          "column": "Final_risk_code",
           "selectedValues": [],
           "params": {
             "mode": "full_string",
@@ -244,7 +244,7 @@
         },
         "validityFilter": {
           "type": "validity",
-          "column": "POLICY_LINE_REF",
+          "column": "Final_risk_code",
           "params": {
             "type": "Text",
             "ok": true,
