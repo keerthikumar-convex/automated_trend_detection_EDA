@@ -313,10 +313,10 @@
         "mode": "SQL",
         "id": "PLCIRmpn30V2",
         "runOn": 1783458152578,
-        "runIn": 534,
+        "runIn": 1501,
         "runBy": "keerthi.kumar",
         "connection": "ActuarialODS",
-        "state": "RUNNING",
+        "state": "DONE",
         "futureId": "5tvAJXyY",
         "hash": "0c9cb63e48a5ac6f302936e74b291365",
         "querySettings": {
