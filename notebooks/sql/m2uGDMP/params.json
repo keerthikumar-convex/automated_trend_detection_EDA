@@ -6,7 +6,7 @@
       "id": "cyqrnhqarzw",
       "type": "QUERY",
       "name": "Query 1",
-      "code": "SELECT\n    POLICY_LINE_REF,\n    UPPER(TRIM(\"Final_risk_code\")) AS FINAL_RISK_CODE,\n    PCT\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\"\nWHERE UPPER(TRIM(\"Final_risk_code\")) IN (\u0027UA\u0027, \u0027UC\u0027)\nORDER BY\n    FINAL_RISK_CODE,\n    POLICY_LINE_REF\nLIMIT 200;",
+      "code": "SELECT\n    UPPER(TRIM(\"Final_risk_code\")) AS FINAL_RISK_CODE,\n    COUNT(*) AS MAPPING_ROW_COUNT,\n    COUNT(DISTINCT POLICY_LINE_REF) AS POLICY_LINE_COUNT,\n    SUM(PCT) AS TOTAL_PCT\nFROM \"ACTUARIAL_ODS_DB\".\"COMPUTATION_DEV\".\"AUTOMATEDTRENDDETECTION_1_RISKCODE_MAPPING\"\nWHERE UPPER(TRIM(\"Final_risk_code\")) IN (\u0027UA\u0027, \u0027UC\u0027)\nGROUP BY\n    UPPER(TRIM(\"Final_risk_code\"))\nORDER BY\n    FINAL_RISK_CODE;",
       "querySettings": {
         "addLimitToStatement": true,
         "statementsOutOfTransaction": false,
