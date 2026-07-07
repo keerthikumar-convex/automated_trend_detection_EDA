@@ -1,7 +1,22 @@
 {
   "connection": "ActuarialODS",
   "name": "keerthi.kumar\u0027s notebook on ActuarialODS 1",
-  "cells": [],
+  "cells": [
+    {
+      "id": "cyqrnhqarzw",
+      "type": "QUERY",
+      "name": "Query 1",
+      "querySettings": {
+        "addLimitToStatement": true,
+        "statementsOutOfTransaction": false,
+        "inheritConf": "default",
+        "extraConf": [],
+        "addDkuUdf": false,
+        "statementsParseMode": "SPLIT",
+        "statementsExecutionMode": "PREPARED"
+      }
+    }
+  ],
   "automationLocal": false,
   "creationTag": {
     "versionNumber": 0,
