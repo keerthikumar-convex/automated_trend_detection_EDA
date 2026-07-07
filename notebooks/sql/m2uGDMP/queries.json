@@ -159,10 +159,10 @@
         "mode": "SQL",
         "id": "gAIpPAgzyDNL",
         "runOn": 1783440481744,
-        "runIn": 642,
+        "runIn": 1014,
         "runBy": "keerthi.kumar",
         "connection": "ActuarialODS",
-        "state": "RUNNING",
+        "state": "DONE",
         "futureId": "zOsTvprq",
         "hash": "8e6889eb1580beb25a5cc953a04a09cb",
         "querySettings": {
