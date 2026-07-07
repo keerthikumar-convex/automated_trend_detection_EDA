@@ -4209,14 +4209,12 @@ def _history_percent_axis_range(percent_values):
         if not numeric.empty:
             values.append(numeric)
     if not values:
-        return 0, 10
+        return 0, 100
     combined = pd.concat(values, ignore_index=True)
-    axis_min = combined.min()
     axis_max = combined.max()
-    if pd.isna(axis_min) or pd.isna(axis_max):
-        return 0, 10
-    padding = max((axis_max - axis_min) * 0.30, 5.0)
-    return max(0, axis_min - padding), axis_max + padding
+    if pd.isna(axis_max):
+        return 0, 100
+    return 0, max(100.0, float(axis_max) + 5.0)
 
 
 def _sparse_history_labels(values, formatter, max_labels=14):
