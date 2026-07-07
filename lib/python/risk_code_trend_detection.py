@@ -255,9 +255,7 @@ def render_risk_code_trend_detection_page():
         "premium_short_label"
     ]
 
-    acq_display_filters = _render_acq_cost_display_filter_controls(
-        selected_ulr_config["premium_short_label"]
-    )
+    acq_display_filters = _render_acq_cost_display_filter_controls("GWP")
     acq_display_filters["include_acq_other"] = st.sidebar.checkbox(
         "Include Other acquisition-cost pockets",
         value=True,
@@ -270,11 +268,9 @@ def render_risk_code_trend_detection_page():
     )
     acq_display_filters["selected_ulr_label"] = selected_ulr_view
     acq_display_filters["selected_ulr_labels"] = [selected_ulr_view]
-    acq_display_filters["selected_premium_column"] = selected_premium_column
-    acq_display_filters["selected_premium_label"] = selected_ulr_config["premium_label"]
-    acq_display_filters["selected_premium_short_label"] = selected_ulr_config[
-        "premium_short_label"
-    ]
+    acq_display_filters["selected_premium_column"] = PREMIUM_COLUMN
+    acq_display_filters["selected_premium_label"] = "weighted GWP"
+    acq_display_filters["selected_premium_short_label"] = "GWP"
 
     filtered_scope_df = scope_period_df.copy()
     if selected_risk_codes:
@@ -308,6 +304,7 @@ def render_risk_code_trend_detection_page():
     acq_display_trend_df = pd.DataFrame()
     acq_categorized_df = pd.DataFrame()
     acq_detection_results_df = pd.DataFrame()
+    acq_selected_premium_column = PREMIUM_COLUMN
     if not all_acq_scope_period_df.empty:
         acq_scope_period_df = _filter_reserving_segment(
             all_acq_scope_period_df,
@@ -319,24 +316,36 @@ def render_risk_code_trend_detection_page():
                 filtered_acq_scope_df[RISK_CODE_COLUMN].isin(selected_risk_codes)
             ].copy()
         if not acq_scope_period_df.empty:
+            acq_selected_premium_column = _acq_cost_premium_basis_column(
+                acq_scope_period_df
+            )
+            acq_required_columns = [
+                selected_ulr_column,
+                acq_selected_premium_column,
+            ]
+            acq_required_columns = [
+                col for col in acq_required_columns if col is not None
+            ]
             acq_missing_selected_columns = [
                 col
-                for col in [selected_ulr_column, selected_premium_column]
+                for col in acq_required_columns
                 if col not in acq_scope_period_df.columns
             ]
             acq_unusable_selected_columns = [
                 col
-                for col in [selected_ulr_column, selected_premium_column]
+                for col in acq_required_columns
                 if col in acq_scope_period_df.columns
                 and pd.to_numeric(acq_scope_period_df[col], errors="coerce")
                 .notna()
                 .sum()
                 == 0
             ]
+            if acq_selected_premium_column is None:
+                acq_missing_selected_columns.append(ACQ_WEIGHTED_GWP_COLUMN)
             if acq_missing_selected_columns or acq_unusable_selected_columns:
                 st.warning(
                     f"{selected_ulr_view} acquisition-cost movement requires usable "
-                    + " and ".join([selected_premium_column, selected_ulr_column])
+                    + " and ".join(acq_required_columns or [selected_ulr_column])
                     + ". Missing or empty column(s): "
                     + ", ".join(
                         acq_missing_selected_columns + acq_unusable_selected_columns
@@ -350,7 +359,7 @@ def render_risk_code_trend_detection_page():
                     selected_period,
                     lookback_start_period,
                     selected_ulr_column,
-                    selected_premium_column,
+                    acq_selected_premium_column,
                 )
             if selected_risk_codes and not acq_trend_df.empty:
                 acq_trend_df = acq_trend_df[
@@ -465,7 +474,7 @@ def render_risk_code_trend_detection_page():
             lookback_start_period,
                 selected_period,
                 selected_ulr_columns,
-                selected_premium_column,
+                acq_selected_premium_column,
                 acq_display_filters,
                 selected_risk_codes=selected_risk_codes,
             )
@@ -1115,9 +1124,11 @@ def build_acq_cost_trend_detection(
     latest_spend = _paired_numeric_column(paired, ACQ_COST_SPEND_COLUMN, "LATEST")
     basis_premium_column = (
         selected_premium_column
-        if selected_premium_column in scope_period_df.columns
-        else ACQ_WEIGHTED_GWP_COLUMN
+        if _column_has_numeric_values(scope_period_df, selected_premium_column)
+        else _acq_cost_premium_basis_column(scope_period_df)
     )
+    if basis_premium_column is None:
+        basis_premium_column = ACQ_WEIGHTED_GWP_COLUMN
     baseline_gwp = _paired_numeric_column(paired, basis_premium_column, "BASELINE")
     latest_gwp = _paired_numeric_column(paired, basis_premium_column, "LATEST")
     baseline_ratio = _paired_numeric_column(paired, ACQ_COST_RATIO_COLUMN, "BASELINE")
@@ -1172,11 +1183,9 @@ def build_acq_cost_trend_detection(
     trend_df["BASELINE_GWP"] = baseline_gwp
     trend_df["LATEST_GWP"] = latest_gwp
     trend_df["GWP_CHANGE"] = trend_df[ACQ_GWP_CHANGE_COLUMN]
-    trend_df["PREMIUM_BASIS_COLUMN"] = selected_premium_column
-    trend_df["PREMIUM_BASIS_LABEL"] = _premium_basis_label(selected_premium_column)
-    trend_df["PREMIUM_BASIS_SHORT_LABEL"] = _premium_basis_short_label(
-        selected_premium_column
-    )
+    trend_df["PREMIUM_BASIS_COLUMN"] = basis_premium_column
+    trend_df["PREMIUM_BASIS_LABEL"] = "weighted GWP"
+    trend_df["PREMIUM_BASIS_SHORT_LABEL"] = "GWP"
     trend_df["GWP_GROWTH_PCT"] = np.where(
         baseline_gwp > 0,
         trend_df[ACQ_GWP_CHANGE_COLUMN] / baseline_gwp,
@@ -5644,13 +5653,8 @@ def _aggregate_acq_cost_scope_period_risk(scoped_source):
         if col not in scoped_source.columns:
             aggregated[col] = np.nan
             continue
-        weight_col = _trend_ulr_weight_columns().get(
-            col,
-            ULR_WEIGHTED_GWP_COLUMN
-            if ULR_WEIGHTED_GWP_COLUMN in scoped_source.columns
-            else ACQ_WEIGHTED_GWP_COLUMN,
-        )
-        if weight_col in scoped_source.columns:
+        weight_col = _acq_cost_ulr_weight_column(scoped_source, col)
+        if weight_col is not None and weight_col in scoped_source.columns:
             weights = pd.to_numeric(scoped_source[weight_col], errors="coerce").fillna(0)
         else:
             weights = pd.Series(0.0, index=scoped_source.index)
@@ -5748,6 +5752,33 @@ def _premium_basis_label(premium_column):
 
 def _premium_basis_short_label(premium_column):
     return _premium_basis_config(premium_column)["premium_short_label"]
+
+
+def _column_has_numeric_values(df, column):
+    return (
+        column in df.columns
+        and pd.to_numeric(df[column], errors="coerce").notna().sum() > 0
+    )
+
+
+def _acq_cost_premium_basis_column(df):
+    for col in [PREMIUM_COLUMN, ACQ_WEIGHTED_GWP_COLUMN, ULR_WEIGHTED_GWP_COLUMN]:
+        if _column_has_numeric_values(df, col):
+            return col
+    return None
+
+
+def _acq_cost_ulr_weight_column(df, ulr_column):
+    preferred_col = _trend_ulr_weight_columns().get(ulr_column)
+    fallback_cols = [
+        ULR_WEIGHTED_GWP_COLUMN,
+        PREMIUM_COLUMN,
+        ACQ_WEIGHTED_GWP_COLUMN,
+    ]
+    for col in _dedupe_preserve_order([preferred_col, *fallback_cols]):
+        if col is not None and _column_has_numeric_values(df, col):
+            return col
+    return None
 
 
 def _scope_total_column(premium_column):
