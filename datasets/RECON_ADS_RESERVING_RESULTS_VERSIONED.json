@@ -46,7 +46,29 @@
     "writeDataTypeMismatchBehavior": "DISCARD_WARNING"
   },
   "schema": {
-    "columns": [],
+    "columns": [
+      {"name":"processing_run_id","type":"bigint","originalType":"NUMBER"},
+      {"name":"SNAPSHOT_DATE","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"ACCOUNTING_PERIOD","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"FINAL_FOR_ACCOUNTING_PERIOD","type":"bigint","originalType":"NUMBER"},
+      {"name":"SOURCE","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"STATUS_CODE","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"UNDERWRITING_PERIOD","type":"bigint","originalType":"NUMBER"},
+      {"name":"ACCIDENT_PERIOD","type":"bigint","originalType":"NUMBER"},
+      {"name":"ENTITY","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"RESERVING_SEGMENT","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"WRITTEN_STATUS","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"EARNED_STATUS","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"RI_TYPE","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"CLAIM_SIZE","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"CLAIM_TYPE","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"OBJECT","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"SETTLEMENT_CURRENCY_CODE","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"CONVERSION_DATE","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"VALUE_USD","type":"double","originalType":"DOUBLE"},
+      {"name":"VALUE","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"SPECIFIC_IBNR_FLAG","type":"bigint","originalType":"NUMBER"}
+    ],
     "userModified": true
   },
   "typeSystemVersion": "V2",
