@@ -344,14 +344,14 @@
                         "input": "ACCOUNTING_PERIOD",
                         "operator": "\u003d\u003d [number]",
                         "col": "ASSURED_COUNTRY",
-                        "num": 202501.0,
+                        "num": 202506.0,
                         "num2": 0.0
                       },
                       {
                         "input": "ACCOUNTING_PERIOD",
                         "operator": "\u003d\u003d [number]",
                         "col": "ASSURED_COUNTRY",
-                        "num": 202502.0,
+                        "num": 202507.0,
                         "num2": 0.0
                       }
                     ]
@@ -375,7 +375,7 @@
         "maxReadUncompressedBytes": -1
       },
       "autoRefreshSample": false,
-      "_refreshTrigger": 1783680513432
+      "_refreshTrigger": 1783680590141
     },
     "vizSampling": {
       "selection": {
