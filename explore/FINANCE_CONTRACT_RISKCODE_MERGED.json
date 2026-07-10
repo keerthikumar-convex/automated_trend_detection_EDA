@@ -209,6 +209,14 @@
           "d": true
         },
         {
+          "name": "TOTAL_GROSS_ACQ_COSTS_ITD_BC",
+          "d": true
+        },
+        {
+          "name": "YOA",
+          "d": true
+        },
+        {
           "name": "CURRENCY",
           "d": true
         },
@@ -225,7 +233,19 @@
           "d": true
         },
         {
+          "name": "GROSS_WRITTEN_PREMIUM_ITD_BC_ORIGINAL",
+          "d": true
+        },
+        {
+          "name": "GROSS_EARNED_PREMIUM_ITD_BC_ORIGINAL",
+          "d": true
+        },
+        {
           "name": "GROSS_WRITTEN_PREMIUM_ITD_BC_WEIGHTED",
+          "d": true
+        },
+        {
+          "name": "GROSS_EARNED_PREMIUM_ITD_BC_WEIGHTED",
           "d": true
         }
       ]
@@ -275,7 +295,12 @@
       "MAX_SNAPSHOT_DATE": 169,
       "Final_risk_code": 128,
       "PCT": 134,
-      "GROSS_WRITTEN_PREMIUM_ITD_BC_WEIGHTED": 293
+      "GROSS_WRITTEN_PREMIUM_ITD_BC_WEIGHTED": 293,
+      "TOTAL_GROSS_ACQ_COSTS_ITD_BC": 225,
+      "YOA": 100,
+      "GROSS_WRITTEN_PREMIUM_ITD_BC_ORIGINAL": 293,
+      "GROSS_EARNED_PREMIUM_ITD_BC_ORIGINAL": 285,
+      "GROSS_EARNED_PREMIUM_ITD_BC_WEIGHTED": 285
     },
     "columnUseScientificNotationByName": {},
     "coloring": {
@@ -294,7 +319,47 @@
         "timeout": -1,
         "filter": {
           "distinct": false,
-          "enabled": false
+          "enabled": true,
+          "uiData": {
+            "mode": "\u0026\u0026",
+            "conditions": [
+              {
+                "input": "POLICY_REF",
+                "operator": "\u003d\u003d [string]",
+                "col": "ASSURED_COUNTRY",
+                "string": "AL735V21C000",
+                "num": 0.0,
+                "num2": 0.0
+              },
+              {
+                "num": 0.0,
+                "num2": 0.0,
+                "subCondition": {
+                  "distinct": false,
+                  "enabled": true,
+                  "uiData": {
+                    "mode": "||",
+                    "conditions": [
+                      {
+                        "input": "ACCOUNTING_PERIOD",
+                        "operator": "\u003d\u003d [number]",
+                        "col": "ASSURED_COUNTRY",
+                        "num": 202501.0,
+                        "num2": 0.0
+                      },
+                      {
+                        "input": "ACCOUNTING_PERIOD",
+                        "operator": "\u003d\u003d [number]",
+                        "col": "ASSURED_COUNTRY",
+                        "num": 202502.0,
+                        "num2": 0.0
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
         },
         "partitionSelectionMethod": "ALL",
         "latestPartitionsN": 1,
@@ -310,7 +375,7 @@
         "maxReadUncompressedBytes": -1
       },
       "autoRefreshSample": false,
-      "_refreshTrigger": 1779361777148
+      "_refreshTrigger": 1783680382487
     },
     "vizSampling": {
       "selection": {
