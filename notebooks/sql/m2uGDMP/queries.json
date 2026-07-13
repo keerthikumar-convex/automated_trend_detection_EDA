@@ -803,10 +803,10 @@
         "mode": "SQL",
         "id": "VJZIITE07b3w",
         "runOn": 1783955165758,
-        "runIn": 362,
+        "runIn": 616,
         "runBy": "keerthi.kumar",
         "connection": "ActuarialODS",
-        "state": "RUNNING",
+        "state": "FAILED",
         "futureId": "2M3XmgOH",
         "hash": "574da098052e8117c6f0ddd58a7123ac",
         "querySettings": {
