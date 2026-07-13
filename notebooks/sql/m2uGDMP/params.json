@@ -6,7 +6,7 @@
       "id": "cyqrnhqarzw",
       "type": "QUERY",
       "name": "Query 1",
-      "code": "SELECT\n    RI_TYPE,\n    OBJECT,\n    EARNED_STATUS,\n    CLAIM_SIZE,\n    COUNT(*) AS ROW_COUNT,\n    SUM(VALUE_USD) AS TOTAL_VALUE\nFROM \"ACTUARIAL_ODS_DB\".\"ODS_PROD\".\"RECON_ADS_RESERVING_RESULTS_VERSIONED\"\nWHERE \"processing_run_id\" \u003d 1775652534584\n  AND (\n        UPPER(OBJECT) LIKE \u0027%IBNR%\u0027\n        OR UPPER(OBJECT) LIKE \u0027%IBNER%\u0027\n        OR UPPER(OBJECT) LIKE \u0027%IBNYR%\u0027\n        OR UPPER(OBJECT) LIKE \u0027%SIB%\u0027\n        OR UPPER(OBJECT) LIKE \u0027%GIB%\u0027\n        OR UPPER(CLAIM_SIZE) \u003d \u0027ME\u0027\n      )\nGROUP BY\n    RI_TYPE,\n    OBJECT,\n    EARNED_STATUS,\n    CLAIM_SIZE\nORDER BY\n    OBJECT,\n    CLAIM_SIZE,\n    RI_TYPE,\n    EARNED_STATUS;",
+      "code": "SELECT\n    \"RI_TYPE\",\n    \"OBJECT\",\n    \"EARNED_STATUS\",\n    \"CLAIM_SIZE\",\n    COUNT(*) AS \"ROW_COUNT\",\n    SUM(\"VALUE_USD\") AS \"TOTAL_VALUE\"\nFROM \"ACTUARIAL_ODS_DB\".\"ODS_PROD\".\"RECON_ADS_RESERVING_RESULTS_VERSIONED\"\nWHERE \"processing_run_id\" \u003d 1775652534584\n  AND (\n        UPPER(\"OBJECT\") LIKE \u0027%IBNR%\u0027\n        OR UPPER(\"OBJECT\") LIKE \u0027%IBNER%\u0027\n        OR UPPER(\"OBJECT\") LIKE \u0027%IBNYR%\u0027\n        OR UPPER(\"OBJECT\") LIKE \u0027%SIB%\u0027\n        OR UPPER(\"OBJECT\") LIKE \u0027%GIB%\u0027\n        OR UPPER(\"CLAIM_SIZE\") \u003d \u0027ME\u0027\n      )\nGROUP BY\n    \"RI_TYPE\",\n    \"OBJECT\",\n    \"EARNED_STATUS\",\n    \"CLAIM_SIZE\"\nORDER BY\n    \"OBJECT\",\n    \"CLAIM_SIZE\",\n    \"RI_TYPE\",\n    \"EARNED_STATUS\";",
       "querySettings": {
         "addLimitToStatement": true,
         "statementsOutOfTransaction": false,
