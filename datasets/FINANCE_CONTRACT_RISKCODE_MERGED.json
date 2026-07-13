@@ -84,7 +84,6 @@
       {"name":"ENTITY_NAME","type":"string","originalType":"VARCHAR","maxLength":16777216},
       {"name":"EXPOSURE_REGION","type":"string","originalType":"VARCHAR","maxLength":16777216},
       {"name":"GROSS_CLAIMS_PAID_ITD_BC","type":"double","originalType":"DOUBLE"},
-      {"name":"GROSS_EARNED_PREMIUM_ITD_BC","type":"double","originalType":"DOUBLE"},
       {"name":"GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL","type":"string","originalType":"VARCHAR","maxLength":16777216},
       {"name":"INSURANCE_SEGMENTATION","type":"string","originalType":"VARCHAR","maxLength":16777216},
       {"name":"LIMIT","type":"double","originalType":"DOUBLE"},
@@ -107,14 +106,21 @@
       {"name":"RESERVING_SEGMENT","type":"string","originalType":"VARCHAR","maxLength":16777216},
       {"name":"RESERVING_MAPPING","type":"string","originalType":"VARCHAR","maxLength":16777216},
       {"name":"GROSS_WRITTEN_PREMIUM_ITD_BC","type":"double","originalType":"DOUBLE"},
+      {"name":"GROSS_EARNED_PREMIUM_ITD_BC","type":"double","originalType":"DOUBLE"},
+      {"name":"NET_WRITTEN_PREMIUM_ITD_BC","type":"double","originalType":"DOUBLE"},
+      {"name":"NET_EARNED_PREMIUM_ITD_BC","type":"double","originalType":"DOUBLE"},
       {"name":"Final_risk_code","type":"string","originalType":"VARCHAR","maxLength":4194304},
       {"name":"PCT","type":"double","originalType":"DOUBLE"},
       {"name":"GROSS_WRITTEN_PREMIUM_ITD_BC_ORIGINAL","type":"double","originalType":"DOUBLE"},
       {"name":"GROSS_EARNED_PREMIUM_ITD_BC_ORIGINAL","type":"double","originalType":"DOUBLE"},
+      {"name":"NET_WRITTEN_PREMIUM_ITD_BC_ORIGINAL","type":"double","originalType":"DOUBLE"},
+      {"name":"NET_EARNED_PREMIUM_ITD_BC_ORIGINAL","type":"double","originalType":"DOUBLE"},
       {"name":"GROSS_WRITTEN_PREMIUM_ITD_BC_WEIGHTED","type":"double","originalType":"DOUBLE"},
-      {"name":"GROSS_EARNED_PREMIUM_ITD_BC_WEIGHTED","type":"double","originalType":"DOUBLE"}
+      {"name":"GROSS_EARNED_PREMIUM_ITD_BC_WEIGHTED","type":"double","originalType":"DOUBLE"},
+      {"name":"NET_WRITTEN_PREMIUM_ITD_BC_WEIGHTED","type":"double","originalType":"DOUBLE"},
+      {"name":"NET_EARNED_PREMIUM_ITD_BC_WEIGHTED","type":"double","originalType":"DOUBLE"}
     ],
-    "userModified": false
+    "userModified": true
   },
   "typeSystemVersion": "V2",
   "dkuProperties": [],
