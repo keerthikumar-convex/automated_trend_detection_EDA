@@ -70,12 +70,16 @@
       {"name":"RESERVING_SEGMENT","type":"string","originalType":"VARCHAR","maxLength":16777216},
       {"name":"WEIGHTED_GWP","type":"double","originalType":"DOUBLE"},
       {"name":"WEIGHTED_GEP","type":"double","originalType":"DOUBLE"},
+      {"name":"WEIGHTED_NWP","type":"double","originalType":"DOUBLE"},
+      {"name":"WEIGHTED_NEP","type":"double","originalType":"DOUBLE"},
       {"name":"GW_ULR_WEIGHTED","type":"double","originalType":"DOUBLE"},
       {"name":"GE_ULR_WEIGHTED","type":"double","originalType":"DOUBLE"},
+      {"name":"NW_ULR_WEIGHTED","type":"double","originalType":"DOUBLE"},
+      {"name":"NE_ULR_WEIGHTED","type":"double","originalType":"DOUBLE"},
       {"name":"POLICY_COUNT","type":"bigint","originalType":"NUMBER"},
       {"name":"ROW_COUNT","type":"bigint","originalType":"NUMBER"}
     ],
-    "userModified": false
+    "userModified": true
   },
   "typeSystemVersion": "V2",
   "dkuProperties": [],
