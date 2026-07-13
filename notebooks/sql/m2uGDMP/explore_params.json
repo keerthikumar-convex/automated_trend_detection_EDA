@@ -1,0 +1,135 @@
+{
+  "perCellParams": {
+    "i6whth2t5hd": {
+      "script": {
+        "steps": [],
+        "maxProcessedMemTableBytes": -1,
+        "columnsSelection": {
+          "mode": "ALL",
+          "list": [
+            {
+              "name": "ENTITY",
+              "d": true
+            },
+            {
+              "name": "RESERVING_SEGMENT",
+              "d": true
+            },
+            {
+              "name": "UNDERWRITING_PERIOD",
+              "d": true
+            },
+            {
+              "name": "GW Ult",
+              "d": true
+            },
+            {
+              "name": "GW GIBNR",
+              "d": true
+            },
+            {
+              "name": "GW SIBNR + IBNYR",
+              "d": true
+            },
+            {
+              "name": "GW Difference",
+              "d": true
+            },
+            {
+              "name": "GW Absolute Difference",
+              "d": true
+            },
+            {
+              "name": "GW GIBNR % Ult",
+              "d": true
+            },
+            {
+              "name": "GW SIBNR + IBNYR % Ult",
+              "d": true
+            }
+          ]
+        },
+        "columnOrder": [],
+        "columnWidthsByName": {
+          "ENTITY": 100,
+          "RESERVING_SEGMENT": 204,
+          "UNDERWRITING_PERIOD": 321,
+          "GW Ult": 155,
+          "GW GIBNR": 134,
+          "GW SIBNR + IBNYR": 208,
+          "GW Difference": 162,
+          "GW Absolute Difference": 204,
+          "GW GIBNR % Ult": 134,
+          "GW SIBNR + IBNYR % Ult": 204
+        },
+        "columnUseScientificNotationByName": {},
+        "coloring": {
+          "scheme": "COLORING_GROUPS",
+          "individualColumns": [],
+          "individualColumnsRules": [],
+          "valueColoringMode": "HASH",
+          "coloringGroups": []
+        },
+        "sorting": [],
+        "analysisColumnData": {},
+        "explorationSampling": {
+          "selection": {
+            "maxRecordsForDisplay": -1,
+            "maxStoredBytes": -1,
+            "timeout": -1,
+            "filter": {
+              "distinct": false,
+              "enabled": false
+            },
+            "partitionSelectionMethod": "ALL",
+            "latestPartitionsN": 1,
+            "ordering": {
+              "enabled": false,
+              "rules": []
+            },
+            "samplingMethod": "HEAD_SEQUENTIAL",
+            "maxRecords": 10000,
+            "targetRatio": 0.02,
+            "ascending": true,
+            "withinFirstN": -1,
+            "maxReadUncompressedBytes": -1
+          },
+          "autoRefreshSample": false,
+          "_refreshTrigger": 0
+        },
+        "vizSampling": {
+          "selection": {
+            "useMemTable": false,
+            "filter": {
+              "distinct": false,
+              "enabled": false
+            },
+            "partitionSelectionMethod": "ALL",
+            "latestPartitionsN": 1,
+            "ordering": {
+              "enabled": false,
+              "rules": []
+            },
+            "samplingMethod": "FULL",
+            "maxRecords": -1,
+            "targetRatio": 0.02,
+            "ascending": true,
+            "withinFirstN": -1,
+            "maxReadUncompressedBytes": -1
+          },
+          "autoRefreshSample": false,
+          "_refreshTrigger": 0
+        },
+        "exploreUIParams": {
+          "autoRefresh": true
+        },
+        "globalSearchQuery": "",
+        "explorationFilters": [],
+        "previewMode": "ALL_ROWS"
+      },
+      "chartParams": {
+        "charts": []
+      }
+    }
+  }
+}
