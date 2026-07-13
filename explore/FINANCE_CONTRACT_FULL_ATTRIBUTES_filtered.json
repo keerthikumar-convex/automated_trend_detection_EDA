@@ -217,6 +217,10 @@
           "d": true
         },
         {
+          "name": "TOTAL_GROSS_ACQ_COSTS_ITD_BC",
+          "d": true
+        },
+        {
           "name": "YOA",
           "d": true
         }
@@ -224,7 +228,7 @@
     },
     "columnOrder": [],
     "columnWidthsByName": {
-      "ACCOUNTING_PERIOD": 210,
+      "ACCOUNTING_PERIOD": 123,
       "ASSURED_COUNTRY": 134,
       "ASSURED_NAME": 232,
       "BROKER_NAME": 246,
@@ -265,7 +269,8 @@
       "REINSURANCE_SEGMENTATION": 218,
       "RESERVING_MAPPING": 300,
       "SUM_ASSURED_CONVEX_SHARE": 195,
-      "YOA": 100
+      "YOA": 100,
+      "TOTAL_GROSS_ACQ_COSTS_ITD_BC": 225
     },
     "columnUseScientificNotationByName": {},
     "coloring": {
