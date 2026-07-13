@@ -46,6 +46,21 @@
         "statementsParseMode": "SPLIT",
         "statementsExecutionMode": "PREPARED"
       }
+    },
+    {
+      "id": "i6whth2t5hd",
+      "type": "QUERY",
+      "name": "Query 4",
+      "code": "WITH comparison AS (\n\n    SELECT\n        entity,\n        reserving_segment,\n        underwriting_period,\n\n        /* Existing gross ultimate claims */\n        COALESCE(\n            SUM(\n                CASE\n                    WHEN ri_type \u003d \u0027gross\u0027\n                     AND object IN (\n                         \u0027IBNER\u0027,\n                         \u0027IBNYR\u0027,\n                         \u0027SIBNER\u0027,\n                         \u0027GIBNER\u0027,\n                         \u0027incurred_claims\u0027,\n                         \u0027ENID_loading\u0027\n                     )\n                     AND earned_status IN (\u0027earned\u0027, \u0027unearned\u0027)\n                     AND claim_size IN (\u0027AT\u0027, \u0027LL\u0027, \u0027ME\u0027)\n                    THEN value_usd\n                END\n            ),\n            0\n        ) AS \"GW Ult\",\n\n        /* Current GIBNR approach */\n        COALESCE(\n            SUM(\n                CASE\n                    WHEN ri_type \u003d \u0027gross\u0027\n                     AND object \u003d \u0027GIBNER\u0027\n                     AND earned_status IN (\u0027earned\u0027, \u0027unearned\u0027)\n                     AND claim_size IN (\u0027AT\u0027, \u0027LL\u0027, \u0027ME\u0027)\n                    THEN value_usd\n                END\n            ),\n            0\n        ) AS \"GW GIBNR\",\n\n        /* Alternative approach requested for comparison */\n        COALESCE(\n            SUM(\n                CASE\n                    WHEN ri_type \u003d \u0027gross\u0027\n                     AND object IN (\u0027SIBNER\u0027, \u0027IBNYR\u0027)\n                     AND earned_status IN (\u0027earned\u0027, \u0027unearned\u0027)\n                     AND claim_size IN (\u0027AT\u0027, \u0027LL\u0027, \u0027ME\u0027)\n                    THEN value_usd\n                END\n            ),\n            0\n        ) AS \"GW SIBNR + IBNYR\"\n\n    FROM \"ACTUARIAL_ODS_DB\".\"ODS_PROD\".\"RECON_ADS_RESERVING_RESULTS_VERSIONED\"\n\n    /* Use the same reserving run as the existing LossRatios calculation */\n    WHERE processing_run_id \u003d 1775652534584\n\n    GROUP BY\n        entity,\n        reserving_segment,\n        underwriting_period\n),\n\nfinal_comparison AS (\n\n    SELECT\n        entity,\n        reserving_segment,\n        underwriting_period,\n        \"GW Ult\",\n        \"GW GIBNR\",\n        \"GW SIBNR + IBNYR\",\n\n        /* Difference between both approaches */\n        \"GW GIBNR\" - \"GW SIBNR + IBNYR\"\n            AS \"GW Difference\",\n\n        /* Absolute difference for ranking */\n        ABS(\"GW GIBNR\" - \"GW SIBNR + IBNYR\")\n            AS \"GW Absolute Difference\",\n\n        /* Compare both approaches against the same Ultimate denominator */\n        \"GW GIBNR\" / NULLIF(\"GW Ult\", 0)\n            AS \"GW GIBNR % Ult\",\n\n        \"GW SIBNR + IBNYR\" / NULLIF(\"GW Ult\", 0)\n            AS \"GW SIBNR + IBNYR % Ult\"\n\n    FROM comparison\n)\n\nSELECT\n    *\nFROM final_comparison\n\n/* Show Patricia the largest differences first */\nORDER BY\n    \"GW Absolute Difference\" DESC\n\nLIMIT 20;",
+      "querySettings": {
+        "addLimitToStatement": true,
+        "statementsOutOfTransaction": false,
+        "inheritConf": "default",
+        "extraConf": [],
+        "addDkuUdf": false,
+        "statementsParseMode": "SPLIT",
+        "statementsExecutionMode": "PREPARED"
+      }
     }
   ],
   "automationLocal": false,
