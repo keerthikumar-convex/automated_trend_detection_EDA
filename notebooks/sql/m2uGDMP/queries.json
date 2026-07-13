@@ -847,10 +847,10 @@
         "mode": "SQL",
         "id": "7y09TpgBNYgU",
         "runOn": 1783955296587,
-        "runIn": 783,
+        "runIn": 939,
         "runBy": "keerthi.kumar",
         "connection": "ActuarialODS",
-        "state": "RUNNING",
+        "state": "FAILED",
         "futureId": "BUdfULdc",
         "hash": "e644db48ad8d27f15cd1817337c312b2",
         "querySettings": {
