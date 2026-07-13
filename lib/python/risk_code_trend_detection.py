@@ -46,18 +46,36 @@ MOVEMENT_VIEW_PREMIUM = "Premium / Share movement"
 MOVEMENT_VIEW_ACQ_COST = "Acquisition Cost movement"
 ACQ_COST_RISK_CODE_ULR_DATASET = "ACQ_COST_RISK_CODE_ULR_DIAGNOSTIC_SUMMARY"
 EARNED_PREMIUM_COLUMN = "WEIGHTED_GEP"
+NET_WRITTEN_PREMIUM_COLUMN = "WEIGHTED_NWP"
+NET_EARNED_PREMIUM_COLUMN = "WEIGHTED_NEP"
 TREND_ULR_VIEW_OPTIONS = {
     "Gross Written ULR": {
         "ulr_column": "GW_ULR_WEIGHTED",
         "premium_column": PREMIUM_COLUMN,
         "premium_label": "weighted GWP",
         "premium_short_label": "GWP",
+        "movement_label": "GWP movement",
     },
     "Gross Earned ULR": {
         "ulr_column": "GE_ULR_WEIGHTED",
         "premium_column": EARNED_PREMIUM_COLUMN,
         "premium_label": "weighted GEP",
         "premium_short_label": "GEP",
+        "movement_label": "GEP movement",
+    },
+    "Net Written ULR": {
+        "ulr_column": "NW_ULR_WEIGHTED",
+        "premium_column": NET_WRITTEN_PREMIUM_COLUMN,
+        "premium_label": "weighted NWP",
+        "premium_short_label": "NWP",
+        "movement_label": "NWP movement",
+    },
+    "Net Earned ULR": {
+        "ulr_column": "NE_ULR_WEIGHTED",
+        "premium_column": NET_EARNED_PREMIUM_COLUMN,
+        "premium_label": "weighted NEP",
+        "premium_short_label": "NEP",
+        "movement_label": "NEP movement",
     },
 }
 RESERVING_SEGMENT_DISPLAY_COLUMN = "RESERVING_SEGMENT_DISPLAY"
@@ -71,6 +89,8 @@ PORTFOLIO_SHARE_CHANGE_COLUMN = "PORTFOLIO_SHARE_CHANGE_PTS"
 ACQ_WEIGHTED_GWP_COLUMN = "ACQ_WEIGHTED_GWP"
 ULR_WEIGHTED_GWP_COLUMN = "ULR_WEIGHTED_GWP"
 ULR_WEIGHTED_GEP_COLUMN = "ULR_WEIGHTED_GEP"
+ULR_WEIGHTED_NWP_COLUMN = "ULR_WEIGHTED_NWP"
+ULR_WEIGHTED_NEP_COLUMN = "ULR_WEIGHTED_NEP"
 ACQ_COST_SPEND_COLUMN = "WEIGHTED_ACQ_COST_SPEND"
 ACQ_COST_RATIO_COLUMN = "ACQ_COST_RATIO"
 ACQ_COST_RAW_COLUMN = "WEIGHTED_TOTAL_GROSS_ACQ_COSTS_RAW"
@@ -644,11 +664,10 @@ def prepare_trend_risk_code_data(df, include_unmapped=False, dataset_label="risk
 
     _standardise_ulr_columns(cleaned)
     numeric_cols = [
-        PREMIUM_COLUMN,
-        EARNED_PREMIUM_COLUMN,
+        *_trend_premium_columns(),
         POLICY_COUNT_COLUMN,
         ROW_COUNT_COLUMN,
-    ] + ULR_COLUMNS
+    ] + _trend_ulr_columns()
     for col in numeric_cols:
         if col in cleaned.columns:
             cleaned[col] = pd.to_numeric(cleaned[col], errors="coerce")
@@ -677,15 +696,16 @@ def prepare_trend_risk_code_data(df, include_unmapped=False, dataset_label="risk
     cleaned = cleaned[
         ~_invalid_risk_code_mask(cleaned[RISK_CODE_COLUMN], include_unmapped)
     ].copy()
-    if EARNED_PREMIUM_COLUMN not in cleaned.columns:
-        cleaned[EARNED_PREMIUM_COLUMN] = np.nan
+    for premium_col in _trend_premium_columns():
+        if premium_col not in cleaned.columns:
+            cleaned[premium_col] = np.nan
 
     cleaned = cleaned[pd.to_numeric(cleaned[PREMIUM_COLUMN], errors="coerce") > 0].copy()
     if cleaned.empty:
         return cleaned
 
     _normalise_reserving_segment_column(cleaned)
-    for col in ULR_COLUMNS:
+    for col in _trend_ulr_columns():
         if col in cleaned.columns:
             cleaned[col] = _normalise_ulr_series(cleaned[col])
         else:
@@ -723,9 +743,9 @@ def prepare_acq_cost_trend_data(
 
     numeric_cols = [
         ACQ_WEIGHTED_GWP_COLUMN,
-        ULR_WEIGHTED_GWP_COLUMN,
+        *_acq_cost_ulr_weight_columns(),
         PREMIUM_COLUMN,
-        EARNED_PREMIUM_COLUMN,
+        *_trend_premium_columns(),
         ACQ_COST_SPEND_COLUMN,
         ACQ_COST_RATIO_COLUMN,
         ACQ_COST_RAW_COLUMN,
@@ -739,7 +759,7 @@ def prepare_acq_cost_trend_data(
         "POSITIVE_ACQ_COST_ROW_COUNT",
         "NEGATIVE_ACQ_COST_ROW_COUNT",
         "ZERO_ACQ_COST_ROW_COUNT",
-    ] + ULR_COLUMNS
+    ] + _trend_ulr_columns()
     for col in numeric_cols:
         if col in cleaned.columns:
             cleaned[col] = pd.to_numeric(cleaned[col], errors="coerce")
@@ -774,16 +794,16 @@ def prepare_acq_cost_trend_data(
         return cleaned
 
     _normalise_reserving_segment_column(cleaned)
-    for col in ULR_COLUMNS:
+    for col in _trend_ulr_columns():
         if col in cleaned.columns:
             cleaned[col] = _normalise_ulr_series(cleaned[col])
         else:
             cleaned[col] = np.nan
     for col in [
         ACQ_WEIGHTED_GWP_COLUMN,
-        ULR_WEIGHTED_GWP_COLUMN,
+        *_acq_cost_ulr_weight_columns(),
         PREMIUM_COLUMN,
-        EARNED_PREMIUM_COLUMN,
+        *_trend_premium_columns(),
         ACQ_COST_SPEND_COLUMN,
         ACQ_COST_RATIO_COLUMN,
     ]:
@@ -1575,10 +1595,10 @@ def _portfolio_map_trace(
             "Share movement inside segment: %{customdata[10]}<br>"
             "Baseline share of total portfolio: %{customdata[11]}<br>"
             "Current share of total portfolio: %{customdata[12]}<br>"
-            "Baseline weighted GWP: %{customdata[13]}<br>"
-            "Current weighted GWP: %{customdata[14]}<br>"
-            "GWP movement: %{customdata[15]}<br>"
-            "Weighted GWP growth: %{customdata[18]}<br>"
+            "Baseline selected premium: %{customdata[13]}<br>"
+            "Current selected premium: %{customdata[14]}<br>"
+            "Selected premium movement: %{customdata[15]}<br>"
+            "Selected premium growth: %{customdata[18]}<br>"
             f"Scope: {html.escape(str(scope_label))}<br>"
             "Period range: %{customdata[17]}"
             "<extra></extra>"
@@ -2352,9 +2372,7 @@ def plot_risk_code_ulr_diagnostic_bubble(
 
     long_df["WEIGHTED_ULR"] = _normalise_ulr_series(long_df["WEIGHTED_ULR"])
     long_df["WEIGHTED_ULR_PCT"] = long_df["WEIGHTED_ULR"] * 100
-    long_df["ULR_TYPE"] = (
-        long_df["ULR_COLUMN"].map(ULR_LABELS).fillna(long_df["ULR_COLUMN"])
-    )
+    long_df["ULR_TYPE"] = long_df["ULR_COLUMN"].map(_ulr_view_label_for_column)
 
     max_gwp = max(
         float(pd.to_numeric(long_df[PREMIUM_COLUMN], errors="coerce").max()),
@@ -2369,7 +2387,7 @@ def plot_risk_code_ulr_diagnostic_bubble(
 
     cols = 1 if len(selected_ulr_columns) == 1 else 2
     rows = int(np.ceil(len(selected_ulr_columns) / cols))
-    subplot_titles = [ULR_LABELS.get(col, col) for col in selected_ulr_columns]
+    subplot_titles = [_ulr_view_label_for_column(col) for col in selected_ulr_columns]
     fig = make_subplots(
         rows=rows,
         cols=cols,
@@ -2414,7 +2432,7 @@ def plot_risk_code_ulr_diagnostic_bubble(
             x=plot_df["WEIGHTED_ULR_PCT"],
             y=plot_df["RISK_CODE_FIRST_POCKET_FULL"],
             mode="markers",
-            name=ULR_LABELS.get(ulr_col, ulr_col),
+            name=_ulr_view_label_for_column(ulr_col),
             marker=dict(
                 size=plot_df[PREMIUM_COLUMN],
                 sizemode="area",
@@ -2798,9 +2816,7 @@ def plot_acq_cost_ulr_diagnostic_bubble(
 
     long_df["WEIGHTED_ULR"] = _normalise_ulr_series(long_df["WEIGHTED_ULR"])
     long_df["WEIGHTED_ULR_PCT"] = long_df["WEIGHTED_ULR"] * 100
-    long_df["ULR_TYPE"] = (
-        long_df["ULR_COLUMN"].map(ULR_LABELS).fillna(long_df["ULR_COLUMN"])
-    )
+    long_df["ULR_TYPE"] = long_df["ULR_COLUMN"].map(_ulr_view_label_for_column)
 
     max_spend = max(
         float(pd.to_numeric(long_df[ACQ_COST_SPEND_COLUMN], errors="coerce").max()),
@@ -2818,7 +2834,7 @@ def plot_acq_cost_ulr_diagnostic_bubble(
 
     cols = 1 if len(selected_ulr_columns) == 1 else 2
     rows = int(np.ceil(len(selected_ulr_columns) / cols))
-    subplot_titles = [ULR_LABELS.get(col, col) for col in selected_ulr_columns]
+    subplot_titles = [_ulr_view_label_for_column(col) for col in selected_ulr_columns]
     fig = make_subplots(
         rows=rows,
         cols=cols,
@@ -2865,7 +2881,7 @@ def plot_acq_cost_ulr_diagnostic_bubble(
             x=plot_df["WEIGHTED_ULR_PCT"],
             y=plot_df["RISK_CODE_FIRST_POCKET_FULL"],
             mode="markers",
-            name=ULR_LABELS.get(ulr_col, ulr_col),
+            name=_ulr_view_label_for_column(ulr_col),
             marker=dict(
                 size=plot_df[ACQ_COST_SPEND_COLUMN],
                 sizemode="area",
@@ -3101,14 +3117,24 @@ def plot_selected_risk_code_evidence(
     if df.empty:
         return None
 
+    selected_premium_column = thresholds.get("selected_premium_column", PREMIUM_COLUMN)
+    selected_premium_label = thresholds.get(
+        "selected_premium_label",
+        _premium_basis_label(selected_premium_column),
+    )
+    segment_share_column = _segment_share_column(selected_premium_column)
+    portfolio_share_column = _portfolio_share_column(selected_premium_column)
+    if selected_premium_column not in df.columns or segment_share_column not in df.columns:
+        return None
+
     df = df.sort_values([PERIOD_DATE_COLUMN, PERIOD_STR_COLUMN])
     df["TRIGGER_ULR"] = _series_trigger_ulr(df, selected_ulr_columns, trigger_ulr_column)
     df["TRIGGER_ULR_DISPLAY"] = df["TRIGGER_ULR"] * 100
-    df["SHARE_DISPLAY"] = df[SEGMENT_RISK_CODE_SHARE_COLUMN] * 100
-    df["WEIGHTED_GWP_LABEL"] = df[PREMIUM_COLUMN].map(format_currency)
+    df["SHARE_DISPLAY"] = df[segment_share_column] * 100
+    df["PREMIUM_LABEL"] = df[selected_premium_column].map(format_currency)
     df["PORTFOLIO_SHARE_LABEL"] = (
-        df[PORTFOLIO_RISK_CODE_SHARE_COLUMN].map(_format_pct)
-        if PORTFOLIO_RISK_CODE_SHARE_COLUMN in df.columns
+        df[portfolio_share_column].map(_format_pct)
+        if portfolio_share_column in df.columns
         else "N/A"
     )
     df["CATEGORY"] = category
@@ -3123,7 +3149,7 @@ def plot_selected_risk_code_evidence(
             "TRIGGER_ULR_TYPE",
             "TRIGGER_ULR_DISPLAY",
             "SHARE_DISPLAY",
-            "WEIGHTED_GWP_LABEL",
+            "PREMIUM_LABEL",
             "PORTFOLIO_SHARE_LABEL",
         ]
     ].to_numpy()
@@ -3145,7 +3171,7 @@ def plot_selected_risk_code_evidence(
                 "Trigger ULR type: %{customdata[4]}<br>"
                 "Trigger ULR value: %{customdata[5]:.1f}%<br>"
                 "Share inside segment: %{customdata[6]:.2f}%<br>"
-                "Weighted GWP: %{customdata[7]}<br>"
+                f"{selected_premium_label}: %{{customdata[7]}}<br>"
                 "Portfolio share: %{customdata[8]}"
                 "<extra></extra>"
             ),
@@ -3169,7 +3195,7 @@ def plot_selected_risk_code_evidence(
                 "Trigger ULR type: %{customdata[4]}<br>"
                 "Trigger ULR value: %{customdata[5]:.1f}%<br>"
                 "Share inside segment: %{customdata[6]:.2f}%<br>"
-                "Weighted GWP: %{customdata[7]}<br>"
+                f"{selected_premium_label}: %{{customdata[7]}}<br>"
                 "Portfolio share: %{customdata[8]}"
                 "<extra></extra>"
             ),
@@ -3404,10 +3430,8 @@ def _render_premium_movement_history(
     selected_premium_column,
 ):
     st.markdown("**Premium Movement History**")
-    if selected_ulr_view == "Gross Earned ULR":
-        st.caption("Bars show weighted GEP; line shows Gross Earned ULR.")
-    else:
-        st.caption("Bars show weighted GWP; line shows Gross Written ULR.")
+    premium_label = _premium_basis_label(selected_premium_column)
+    st.caption(f"Bars show {premium_label}; line shows {selected_ulr_view}.")
 
     subject = _history_subject_from_visible_table(
         visible_detection_df,
@@ -3599,12 +3623,8 @@ def plot_premium_movement_history(
     if chart_df.empty:
         return None
 
-    premium_label = (
-        "Weighted GEP"
-        if selected_premium_column == EARNED_PREMIUM_COLUMN
-        else "Weighted GWP"
-    )
-    ulr_label = ULR_LABELS.get(selected_ulr_column, selected_ulr_view)
+    premium_label = _premium_basis_title_label(selected_premium_column)
+    ulr_label = _ulr_view_label_for_column(selected_ulr_column)
     chart_df["PREMIUM_LABEL"] = chart_df[selected_premium_column].map(
         _format_display_currency
     )
@@ -3702,7 +3722,7 @@ def plot_acq_cost_movement_history(
     if chart_df.empty:
         return None
 
-    ulr_label = ULR_LABELS.get(selected_ulr_column, selected_ulr_view)
+    ulr_label = _ulr_view_label_for_column(selected_ulr_column)
     chart_df["ACQ_SPEND_LABEL"] = chart_df[ACQ_COST_SPEND_COLUMN].map(
         _format_display_currency
     )
@@ -4418,7 +4438,16 @@ def _render_header_kpis(
     acq_categorized_df=None,
 ):
     latest_scope = _period_or_latest_before(scope_period_df, selected_period)
-    latest_mapped_gwp = latest_scope[PREMIUM_COLUMN].sum() if not latest_scope.empty else 0
+    selected_premium_column = thresholds.get("selected_premium_column", PREMIUM_COLUMN)
+    selected_premium_short_label = thresholds.get(
+        "selected_premium_short_label",
+        _premium_basis_short_label(selected_premium_column),
+    )
+    latest_mapped_premium = (
+        latest_scope[selected_premium_column].sum()
+        if not latest_scope.empty and selected_premium_column in latest_scope.columns
+        else 0
+    )
     valid_pocket_count = len(trend_df) if trend_df is not None and not trend_df.empty else 0
     review_df = categorized_df[
         categorized_df["DETECTION_CATEGORY"] == CATEGORY_REVIEW
@@ -4429,7 +4458,7 @@ def _render_header_kpis(
     largest_review = "N/A"
     largest_review_detail = "No Review pockets"
     average_review_change = np.nan
-    review_gwp = 0.0
+    review_premium = 0.0
     if not review_df.empty:
         highest = _sort_trend_rows(review_df).iloc[0]
         largest_review = highest.get(RISK_CODE_POCKET_COLUMN, highest[RISK_CODE_COLUMN])
@@ -4437,13 +4466,13 @@ def _render_header_kpis(
             f"{highest['TRIGGER_ULR_TYPE']} {_format_signed_pts(highest['TRIGGER_ULR_CHANGE_PTS'])}"
         )
         average_review_change = review_df["TRIGGER_ULR_CHANGE_PTS"].mean()
-        review_gwp = review_df["LATEST_GWP"].sum()
-    opportunity_gwp = opportunity_df["LATEST_GWP"].sum() if not opportunity_df.empty else 0.0
+        review_premium = review_df["LATEST_GWP"].sum()
+    opportunity_premium = opportunity_df["LATEST_GWP"].sum() if not opportunity_df.empty else 0.0
     selected_scope_review_share = (
-        review_gwp / latest_mapped_gwp if latest_mapped_gwp > 0 else np.nan
+        review_premium / latest_mapped_premium if latest_mapped_premium > 0 else np.nan
     )
     selected_scope_opportunity_share = (
-        opportunity_gwp / latest_mapped_gwp if latest_mapped_gwp > 0 else np.nan
+        opportunity_premium / latest_mapped_premium if latest_mapped_premium > 0 else np.nan
     )
     selected_scope_acq_spend = np.nan
     selected_scope_acq_ratio = np.nan
@@ -4478,8 +4507,8 @@ def _render_header_kpis(
             ).mean()
     cards = [
         {
-            "label": "Selected-scope mapped GWP",
-            "value": format_currency(latest_mapped_gwp),
+            "label": f"Selected-scope mapped {selected_premium_short_label}",
+            "value": format_currency(latest_mapped_premium),
             "detail": "Latest selected accounting period",
         },
         {
@@ -4488,11 +4517,11 @@ def _render_header_kpis(
             "detail": "After display filters",
         },
         {
-            "label": "Review share of selected-scope GWP",
+            "label": f"Review share of selected-scope {selected_premium_short_label}",
             "value": _format_pct(selected_scope_review_share),
             "detail": (
-                f"{format_currency(review_gwp)} Review GWP out of "
-                f"{format_currency(latest_mapped_gwp)} selected-scope mapped GWP"
+                f"{format_currency(review_premium)} Review {selected_premium_short_label} out of "
+                f"{format_currency(latest_mapped_premium)} selected-scope mapped {selected_premium_short_label}"
             ),
         },
         {
@@ -4506,11 +4535,11 @@ def _render_header_kpis(
             "detail": "Review rows only",
         },
         {
-            "label": "Opportunity share of selected-scope GWP",
+            "label": f"Opportunity share of selected-scope {selected_premium_short_label}",
             "value": _format_pct(selected_scope_opportunity_share),
             "detail": (
-                f"{format_currency(opportunity_gwp)} Opportunity GWP out of "
-                f"{format_currency(latest_mapped_gwp)} selected-scope mapped GWP"
+                f"{format_currency(opportunity_premium)} Opportunity {selected_premium_short_label} out of "
+                f"{format_currency(latest_mapped_premium)} selected-scope mapped {selected_premium_short_label}"
             ),
         },
         {
@@ -5084,6 +5113,18 @@ def _detection_table_numeric_filter_columns():
         "GEP change",
         "GEP movement",
         "Weighted GEP growth %",
+        "Baseline weighted NWP",
+        "Latest weighted NWP",
+        "Current weighted NWP",
+        "NWP change",
+        "NWP movement",
+        "Weighted NWP growth %",
+        "Baseline weighted NEP",
+        "Latest weighted NEP",
+        "Current weighted NEP",
+        "NEP change",
+        "NEP movement",
+        "Weighted NEP growth %",
         "Baseline acq cost ratio",
         "Current acq cost ratio",
         "Acq cost ratio movement",
@@ -5221,6 +5262,16 @@ def _is_detection_table_currency_filter_column(column):
         "Current weighted GEP",
         "GEP change",
         "GEP movement",
+        "Baseline weighted NWP",
+        "Latest weighted NWP",
+        "Current weighted NWP",
+        "NWP change",
+        "NWP movement",
+        "Baseline weighted NEP",
+        "Latest weighted NEP",
+        "Current weighted NEP",
+        "NEP change",
+        "NEP movement",
         "Baseline acq cost spend",
         "Current acq cost spend",
         "Acq cost spend movement",
@@ -5280,6 +5331,10 @@ def _format_detection_filter_numeric_value(column, value):
             "GWP movement",
             "GEP change",
             "GEP movement",
+            "NWP change",
+            "NWP movement",
+            "NEP change",
+            "NEP movement",
             "Acq cost spend movement",
         }:
             return _format_signed_display_currency(value)
@@ -5293,6 +5348,8 @@ def _format_detection_filter_numeric_value(column, value):
         "Current ULR",
         "Weighted GWP growth %",
         "Weighted GEP growth %",
+        "Weighted NWP growth %",
+        "Weighted NEP growth %",
         "Baseline acq cost ratio",
         "Current acq cost ratio",
     }:
@@ -5375,6 +5432,22 @@ def _detection_table_formatters():
         "GEP change": _format_signed_display_currency,
         "GEP movement": _format_signed_display_currency,
         "Weighted GEP growth %": lambda value: _format_adaptive_percent(
+            value, min_decimals=4, max_decimals=6
+        ),
+        "Baseline weighted NWP": _format_display_currency,
+        "Latest weighted NWP": _format_display_currency,
+        "Current weighted NWP": _format_display_currency,
+        "NWP change": _format_signed_display_currency,
+        "NWP movement": _format_signed_display_currency,
+        "Weighted NWP growth %": lambda value: _format_adaptive_percent(
+            value, min_decimals=4, max_decimals=6
+        ),
+        "Baseline weighted NEP": _format_display_currency,
+        "Latest weighted NEP": _format_display_currency,
+        "Current weighted NEP": _format_display_currency,
+        "NEP change": _format_signed_display_currency,
+        "NEP movement": _format_signed_display_currency,
+        "Weighted NEP growth %": lambda value: _format_adaptive_percent(
             value, min_decimals=4, max_decimals=6
         ),
         "Baseline acq cost ratio": lambda value: _format_adaptive_percent(
@@ -5471,6 +5544,18 @@ def _detection_table_column_widths():
         "GEP change": 110,
         "GEP movement": 112,
         "Weighted GEP growth %": 120,
+        "Baseline weighted NWP": 142,
+        "Latest weighted NWP": 130,
+        "Current weighted NWP": 138,
+        "NWP change": 110,
+        "NWP movement": 112,
+        "Weighted NWP growth %": 120,
+        "Baseline weighted NEP": 142,
+        "Latest weighted NEP": 130,
+        "Current weighted NEP": 138,
+        "NEP change": 110,
+        "NEP movement": 112,
+        "Weighted NEP growth %": 120,
         "Baseline acq cost ratio": 142,
         "Current acq cost ratio": 136,
         "Acq cost ratio movement": 128,
@@ -5495,10 +5580,14 @@ def _detection_table_cell_style(column, value):
         "Share movement inside segment",
         "GWP change",
         "GEP change",
+        "NWP change",
+        "NEP change",
         "Acq cost ratio movement",
         "Acq cost spend movement",
         "GWP movement",
         "GEP movement",
+        "NWP movement",
+        "NEP movement",
     }:
         return style + _points_table_cell_style(value)
     if column in {
@@ -5512,6 +5601,18 @@ def _detection_table_cell_style(column, value):
         "Latest weighted GWP",
         "Current weighted GWP",
         "Weighted GWP growth %",
+        "Baseline weighted GEP",
+        "Latest weighted GEP",
+        "Current weighted GEP",
+        "Weighted GEP growth %",
+        "Baseline weighted NWP",
+        "Latest weighted NWP",
+        "Current weighted NWP",
+        "Weighted NWP growth %",
+        "Baseline weighted NEP",
+        "Latest weighted NEP",
+        "Current weighted NEP",
+        "Weighted NEP growth %",
         "Baseline acq cost ratio",
         "Current acq cost ratio",
         "Baseline acq cost spend",
@@ -5660,7 +5761,9 @@ def _format_currency_scaled_value(value):
 
 
 def _render_headline_detection_cards(detection_df, thresholds):
-    selected_scope_gwp = float(thresholds.get("selected_scope_current_gwp", 0.0) or 0.0)
+    selected_scope_premium = float(thresholds.get("selected_scope_current_gwp", 0.0) or 0.0)
+    premium_short_label = (thresholds or {}).get("selected_premium_short_label", "GWP")
+    premium_label = (thresholds or {}).get("selected_premium_label", "weighted GWP")
     cards = []
     for category in _visible_category_order(thresholds):
         if detection_df.empty or "Category" not in detection_df.columns:
@@ -5679,7 +5782,9 @@ def _render_headline_detection_cards(detection_df, thresholds):
                 "detail_html": _movement_card_detail_html(
                     category,
                     latest_gwp,
-                    selected_scope_gwp,
+                    selected_scope_premium,
+                    premium_label,
+                    premium_short_label,
                 ),
                 "accent": CATEGORY_COLORS[category],
             }
@@ -5687,14 +5792,20 @@ def _render_headline_detection_cards(detection_df, thresholds):
     _render_card_grid(cards)
 
 
-def _movement_card_detail_html(category, latest_gwp, selected_scope_gwp):
+def _movement_card_detail_html(
+    category,
+    latest_premium,
+    selected_scope_premium,
+    premium_label="weighted GWP",
+    premium_short_label="GWP",
+):
     rule, meaning = _movement_card_text(category)
-    share = latest_gwp / selected_scope_gwp if selected_scope_gwp > 0 else np.nan
+    share = latest_premium / selected_scope_premium if selected_scope_premium > 0 else np.nan
     rows = [
         f"<div class='trend-rule-title'>{html.escape(rule)}</div>",
         f"<div>{html.escape(meaning)}</div>",
-        f"<div>Current weighted GWP: <b>{html.escape(format_currency(latest_gwp))}</b></div>",
-        f"<div>Share of selected-scope GWP: <b>{html.escape(_format_pct(share))}</b></div>",
+        f"<div>Current {html.escape(premium_label)}: <b>{html.escape(format_currency(latest_premium))}</b></div>",
+        f"<div>Share of selected-scope {html.escape(premium_short_label)}: <b>{html.escape(_format_pct(share))}</b></div>",
     ]
     return "".join(rows)
 
@@ -5868,7 +5979,7 @@ def _render_selected_risk_code_evidence(
     trigger_type = (
         trend_row["TRIGGER_ULR_TYPE"]
         if trend_row is not None and "TRIGGER_ULR_TYPE" in trend_row.index
-        else ULR_LABELS.get(selected_ulr_columns[0], selected_ulr_columns[0])
+        else _ulr_view_label_for_column(selected_ulr_columns[0])
     )
     fig = plot_selected_risk_code_evidence(
         scope_period_df,
@@ -6112,7 +6223,7 @@ def _render_selected_acq_cost_evidence(
     trigger_type = (
         trend_row["TRIGGER_ULR_TYPE"]
         if trend_row is not None and "TRIGGER_ULR_TYPE" in trend_row.index
-        else ULR_LABELS.get(selected_ulr_columns[0], selected_ulr_columns[0])
+        else _ulr_view_label_for_column(selected_ulr_columns[0])
     )
     fig = plot_selected_acq_cost_evidence(
         scope_period_df,
@@ -6318,7 +6429,7 @@ def _render_drilldown_section(
     trigger_label = (
         trend_row["TRIGGER_ULR_TYPE"]
         if trend_row is not None and "TRIGGER_ULR_TYPE" in trend_row.index
-        else ULR_LABELS.get(selected_ulr_columns[0], selected_ulr_columns[0])
+        else _ulr_view_label_for_column(selected_ulr_columns[0])
     )
 
     broker_scope = _filter_reserving_segment(broker_df, selected_reserving_segment)
@@ -6375,9 +6486,8 @@ def _aggregate_acq_cost_scope_period_risk(scoped_source):
     ]
     sum_columns = [
         ACQ_WEIGHTED_GWP_COLUMN,
-        ULR_WEIGHTED_GWP_COLUMN,
-        PREMIUM_COLUMN,
-        EARNED_PREMIUM_COLUMN,
+        *_acq_cost_ulr_weight_columns(),
+        *_trend_premium_columns(),
         ACQ_COST_SPEND_COLUMN,
         ACQ_COST_RAW_COLUMN,
         ACQ_COST_MAGNITUDE_COLUMN,
@@ -6447,7 +6557,7 @@ def _aggregate_acq_cost_scope_period_risk(scoped_source):
     else:
         aggregated[CLASSIFICATION_STATUS_COLUMN] = "N/A"
 
-    for col in ULR_COLUMNS:
+    for col in _trend_ulr_columns():
         if col not in scoped_source.columns:
             aggregated[col] = np.nan
             continue
@@ -6533,8 +6643,24 @@ def _trend_ulr_weight_columns():
     }
 
 
+def _trend_ulr_columns():
+    return _dedupe_preserve_order(
+        [*ULR_COLUMNS, *(config["ulr_column"] for config in TREND_ULR_VIEW_OPTIONS.values())]
+    )
+
+
+def _acq_cost_ulr_weight_columns():
+    return [
+        ULR_WEIGHTED_GWP_COLUMN,
+        ULR_WEIGHTED_GEP_COLUMN,
+        ULR_WEIGHTED_NWP_COLUMN,
+        ULR_WEIGHTED_NEP_COLUMN,
+    ]
+
+
 def _premium_basis_suffix(premium_column):
-    return "GEP" if premium_column == EARNED_PREMIUM_COLUMN else "GWP"
+    config = _premium_basis_config(premium_column)
+    return config["premium_short_label"]
 
 
 def _premium_basis_config(premium_column):
@@ -6552,6 +6678,24 @@ def _premium_basis_short_label(premium_column):
     return _premium_basis_config(premium_column)["premium_short_label"]
 
 
+def _premium_basis_title_label(premium_column):
+    return _premium_basis_label(premium_column).replace("weighted", "Weighted", 1)
+
+
+def _premium_basis_movement_label(premium_column):
+    return _premium_basis_config(premium_column).get(
+        "movement_label",
+        f"{_premium_basis_short_label(premium_column)} movement",
+    )
+
+
+def _ulr_view_label_for_column(ulr_column):
+    for view_label, config in TREND_ULR_VIEW_OPTIONS.items():
+        if config["ulr_column"] == ulr_column:
+            return view_label
+    return ULR_LABELS.get(ulr_column, ulr_column)
+
+
 def _column_has_numeric_values(df, column):
     return (
         column in df.columns
@@ -6567,7 +6711,13 @@ def _acq_cost_premium_basis_column(df):
 
 
 def _acq_cost_ulr_weight_column(df, ulr_column):
-    preferred_col = _trend_ulr_weight_columns().get(ulr_column)
+    preferred_premium_col = _trend_ulr_weight_columns().get(ulr_column)
+    preferred_col = {
+        PREMIUM_COLUMN: ULR_WEIGHTED_GWP_COLUMN,
+        EARNED_PREMIUM_COLUMN: ULR_WEIGHTED_GEP_COLUMN,
+        NET_WRITTEN_PREMIUM_COLUMN: ULR_WEIGHTED_NWP_COLUMN,
+        NET_EARNED_PREMIUM_COLUMN: ULR_WEIGHTED_NEP_COLUMN,
+    }.get(preferred_premium_col)
     fallback_cols = [
         ULR_WEIGHTED_GWP_COLUMN,
         PREMIUM_COLUMN,
@@ -6580,19 +6730,20 @@ def _acq_cost_ulr_weight_column(df, ulr_column):
 
 
 def _acq_cost_history_ulr_weight_column(df, ulr_column):
-    if ulr_column == "GE_ULR_WEIGHTED":
-        fallback_cols = [
-            ULR_WEIGHTED_GEP_COLUMN,
-            ULR_WEIGHTED_GWP_COLUMN,
-            ACQ_WEIGHTED_GWP_COLUMN,
-        ]
-    else:
-        fallback_cols = [
-            ULR_WEIGHTED_GWP_COLUMN,
-            ACQ_WEIGHTED_GWP_COLUMN,
-        ]
-    for col in fallback_cols:
-        if _column_has_numeric_values(df, col):
+    preferred_col = _trend_ulr_weight_columns().get(ulr_column)
+    acq_weight_col = {
+        PREMIUM_COLUMN: ULR_WEIGHTED_GWP_COLUMN,
+        EARNED_PREMIUM_COLUMN: ULR_WEIGHTED_GEP_COLUMN,
+        NET_WRITTEN_PREMIUM_COLUMN: ULR_WEIGHTED_NWP_COLUMN,
+        NET_EARNED_PREMIUM_COLUMN: ULR_WEIGHTED_NEP_COLUMN,
+    }.get(preferred_col)
+    fallback_cols = [
+        acq_weight_col,
+        ULR_WEIGHTED_GWP_COLUMN,
+        ACQ_WEIGHTED_GWP_COLUMN,
+    ]
+    for col in _dedupe_preserve_order(fallback_cols):
+        if col is not None and _column_has_numeric_values(df, col):
             return col
     return None
 
@@ -6646,8 +6797,7 @@ def _aggregate_scope_period_risk(scoped_source, portfolio_source=None):
         RISK_CODE_COLUMN,
     ]
     sum_columns = [
-        PREMIUM_COLUMN,
-        EARNED_PREMIUM_COLUMN,
+        *_trend_premium_columns(),
         POLICY_COUNT_COLUMN,
         ROW_COUNT_COLUMN,
     ]
@@ -6697,16 +6847,14 @@ def _aggregate_scope_period_risk(scoped_source, portfolio_source=None):
             how="left",
         )
 
-    for col in ULR_COLUMNS:
+    for col in _trend_ulr_columns():
         if col not in aggregated.columns:
             aggregated[col] = np.nan
 
-    aggregated[PREMIUM_COLUMN] = pd.to_numeric(
-        aggregated[PREMIUM_COLUMN], errors="coerce"
-    )
-    aggregated[EARNED_PREMIUM_COLUMN] = pd.to_numeric(
-        aggregated[EARNED_PREMIUM_COLUMN], errors="coerce"
-    )
+    for premium_col in _trend_premium_columns():
+        aggregated[premium_col] = pd.to_numeric(
+            aggregated[premium_col], errors="coerce"
+        )
     aggregated["WEIGHTED_GWP_BN"] = aggregated[PREMIUM_COLUMN] / 1_000_000_000
     aggregated["WEIGHTED_GWP_LABEL"] = aggregated[PREMIUM_COLUMN].map(format_currency)
     aggregated = aggregated.sort_values(
@@ -6801,9 +6949,10 @@ def _aggregate_scope_period_risk(scoped_source, portfolio_source=None):
         _portfolio_share_column(PREMIUM_COLUMN)
     ]
     aggregated["RISK_CODE_SHARE"] = aggregated[SEGMENT_RISK_CODE_SHARE_COLUMN]
-    period_totals = aggregated[
-        period_columns + ["SCOPE_MAPPED_GWP", _scope_total_column(EARNED_PREMIUM_COLUMN)]
-    ].drop_duplicates()
+    period_total_columns = _dedupe_preserve_order(
+        ["SCOPE_MAPPED_GWP", *(_scope_total_column(col) for col in _trend_premium_columns())]
+    )
+    period_totals = aggregated[period_columns + period_total_columns].drop_duplicates()
     return aggregated, period_totals
 
 
@@ -6936,7 +7085,7 @@ def _select_trigger_ulr_frame(paired, selected_ulr_column):
     change_trigger = latest_trigger - baseline_trigger
     trigger_columns = pd.Series(selected_ulr_column, index=paired.index, dtype=object)
     trigger_labels = pd.Series(
-        ULR_LABELS.get(selected_ulr_column, selected_ulr_column),
+        _ulr_view_label_for_column(selected_ulr_column),
         index=paired.index,
         dtype=object,
     )
@@ -7558,7 +7707,7 @@ def _selected_ulr_text(row, selected_ulr_columns):
     parts = []
     for col in selected_ulr_columns:
         if col in row.index and pd.notna(row[col]):
-            parts.append(f"{ULR_LABELS.get(col, col)} {format_ulr(row[col])}")
+            parts.append(f"{_ulr_view_label_for_column(col)} {format_ulr(row[col])}")
     return "; ".join(parts) if parts else "N/A"
 
 
