@@ -26,11 +26,27 @@
           "d": true
         },
         {
+          "name": "WEIGHTED_NWP",
+          "d": true
+        },
+        {
+          "name": "WEIGHTED_NEP",
+          "d": true
+        },
+        {
           "name": "GW_ULR_WEIGHTED",
           "d": true
         },
         {
           "name": "GE_ULR_WEIGHTED",
+          "d": true
+        },
+        {
+          "name": "NW_ULR_WEIGHTED",
+          "d": true
+        },
+        {
+          "name": "NE_ULR_WEIGHTED",
           "d": true
         },
         {
@@ -55,7 +71,9 @@
       "NE_ULR_WEIGHTED": 169,
       "POLICY_COUNT": 105,
       "ROW_COUNT": 100,
-      "WEIGHTED_GEP": 155
+      "WEIGHTED_GEP": 155,
+      "WEIGHTED_NWP": 155,
+      "WEIGHTED_NEP": 155
     },
     "columnUseScientificNotationByName": {},
     "coloring": {
@@ -124,78 +142,7 @@
       "autoRefresh": true
     },
     "globalSearchQuery": "",
-    "explorationFilters": [
-      {
-        "column": "FINAL_RISK_CODE",
-        "type": "columnFilter",
-        "currentMode": "FACET",
-        "active": true,
-        "facet": {
-          "type": "facet",
-          "column": "FINAL_RISK_CODE",
-          "columnType": "ALPHANUM",
-          "currentMode": "ALPHANUM",
-          "sort": "count",
-          "selectedValues": {
-            "UA": true
-          }
-        },
-        "alphanumFilter": {
-          "type": "alphanum",
-          "column": "FINAL_RISK_CODE",
-          "selectedValues": [],
-          "params": {
-            "mode": "full_string",
-            "normalization": "exact"
-          }
-        },
-        "validityFilter": {
-          "type": "validity",
-          "column": "FINAL_RISK_CODE",
-          "params": {
-            "type": "Text",
-            "ok": true,
-            "nok": true,
-            "empty": true
-          }
-        }
-      },
-      {
-        "column": "RESERVING_SEGMENT",
-        "type": "columnFilter",
-        "currentMode": "FACET",
-        "active": true,
-        "facet": {
-          "type": "facet",
-          "column": "RESERVING_SEGMENT",
-          "columnType": "ALPHANUM",
-          "currentMode": "ALPHANUM",
-          "sort": "count",
-          "selectedValues": {
-            "Cas Ins Intl GL": true
-          }
-        },
-        "alphanumFilter": {
-          "type": "alphanum",
-          "column": "RESERVING_SEGMENT",
-          "selectedValues": [],
-          "params": {
-            "mode": "full_string",
-            "normalization": "exact"
-          }
-        },
-        "validityFilter": {
-          "type": "validity",
-          "column": "RESERVING_SEGMENT",
-          "params": {
-            "type": "FreeText",
-            "ok": true,
-            "nok": true,
-            "empty": true
-          }
-        }
-      }
-    ],
+    "explorationFilters": [],
     "previewMode": "ALL_ROWS"
   },
   "charts": [],
