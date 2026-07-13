@@ -16,6 +16,38 @@
       },
       {
         "d": true,
+        "name": "CEDED_EARNED_PREMIUM_FAC_ITD_BC"
+      },
+      {
+        "d": true,
+        "name": "CEDED_EARNED_PREMIUM_TREATY_QS_ITD_BC"
+      },
+      {
+        "d": true,
+        "name": "CEDED_EARNED_PREMIUM_WAQS_ITD_BC"
+      },
+      {
+        "d": true,
+        "name": "CEDED_EARNED_PREMIUM_XOL_ITD_BC"
+      },
+      {
+        "d": true,
+        "name": "CEDED_WRITTEN_PREMIUM_FAC_ITD_BC"
+      },
+      {
+        "d": true,
+        "name": "CEDED_WRITTEN_PREMIUM_TREATY_QS_ITD_BC"
+      },
+      {
+        "d": true,
+        "name": "CEDED_WRITTEN_PREMIUM_WAQS_ITD_BC"
+      },
+      {
+        "d": true,
+        "name": "CEDED_WRITTEN_PREMIUM_XOL_ITD_BC"
+      },
+      {
+        "d": true,
         "name": "CLASS"
       },
       {
@@ -253,7 +285,15 @@
           "GROSS_CLAIMS_PAID_ITD_BC",
           "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
           "YOA",
-          "TOTAL_GROSS_ACQ_COSTS_ITD_BC"
+          "TOTAL_GROSS_ACQ_COSTS_ITD_BC",
+          "CEDED_WRITTEN_PREMIUM_XOL_ITD_BC",
+          "CEDED_WRITTEN_PREMIUM_FAC_ITD_BC",
+          "CEDED_WRITTEN_PREMIUM_TREATY_QS_ITD_BC",
+          "CEDED_WRITTEN_PREMIUM_WAQS_ITD_BC",
+          "CEDED_EARNED_PREMIUM_XOL_ITD_BC",
+          "CEDED_EARNED_PREMIUM_FAC_ITD_BC",
+          "CEDED_EARNED_PREMIUM_TREATY_QS_ITD_BC",
+          "CEDED_EARNED_PREMIUM_WAQS_ITD_BC"
         ],
         "keep": true,
         "appliesTo": "COLUMNS"
