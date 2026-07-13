@@ -39,17 +39,44 @@ one_row_per_period AS (
             ORDER BY POLICY_REF
         ) AS RN
     FROM latest_rows_only
+),
+
+latest_policy_segment AS (
+    SELECT
+        POLICY_REF,
+        RESERVING_SEGMENT AS LATEST_RESERVING_SEGMENT,
+        RESERVING_MAPPING AS LATEST_RESERVING_MAPPING
+    FROM one_row_per_period
+    WHERE RN = 1
+    QUALIFY ROW_NUMBER() OVER (
+        PARTITION BY POLICY_REF
+        ORDER BY
+            ACCOUNTING_PERIOD DESC,
+            SNAPSHOT_DATE DESC
+    ) = 1
 )
 
 SELECT
     o.* EXCLUDE (
         GROSS_WRITTEN_PREMIUM_ITD_BC,
         CURRENCY,
+        RESERVING_SEGMENT,
+        RESERVING_MAPPING,
         MAX_SNAPSHOT_DATE,
         RN
     ),
 
     'USD' AS CURRENCY,
+
+    COALESCE(
+        l.LATEST_RESERVING_SEGMENT,
+        o.RESERVING_SEGMENT
+    ) AS RESERVING_SEGMENT,
+
+    COALESCE(
+        l.LATEST_RESERVING_MAPPING,
+        o.RESERVING_MAPPING
+    ) AS RESERVING_MAPPING,
 
     s.TOTAL_GROSS_WRITTEN_PREMIUM_ITD_BC AS GROSS_WRITTEN_PREMIUM_ITD_BC
 
@@ -59,5 +86,8 @@ LEFT JOIN summed_premium s
     ON o.POLICY_REF = s.POLICY_REF
     AND o.ACCOUNTING_PERIOD = s.ACCOUNTING_PERIOD
     AND o.SNAPSHOT_DATE = s.SNAPSHOT_DATE
+
+LEFT JOIN latest_policy_segment l
+    ON o.POLICY_REF = l.POLICY_REF
 
 WHERE o.RN = 1;
