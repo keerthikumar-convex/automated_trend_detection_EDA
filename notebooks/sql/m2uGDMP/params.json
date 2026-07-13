@@ -31,6 +31,21 @@
         "statementsParseMode": "SPLIT",
         "statementsExecutionMode": "PREPARED"
       }
+    },
+    {
+      "id": "cshwjzk6whg",
+      "type": "QUERY",
+      "name": "Query 3",
+      "code": "WITH comparison AS (\n\n    SELECT\n        entity,\n        reserving_segment,\n        underwriting_period,\n\n        /* Existing gross ultimate claims */\n        COALESCE(\n            SUM(\n                CASE\n                    WHEN ri_type \u003d \u0027gross\u0027\n                     AND object IN (\n                         \u0027IBNER\u0027,\n                         \u0027IBNYR\u0027,\n                         \u0027SIBNER\u0027,\n                         \u0027GIBNER\u0027,\n                         \u0027incurred_claims\u0027,\n                         \u0027ENID_loading\u0027\n                     )\n                     AND earned_status IN (\u0027earned\u0027, \u0027unearned\u0027)\n                     AND claim_size IN (\u0027AT\u0027, \u0027LL\u0027, \u0027ME\u0027)\n                    THEN value_usd\n                END\n            ),\n            0\n        ) AS \"GW Ult\",\n\n        /* GIBNR based on GIBNER */\n        COALESCE(\n            SUM(\n                CASE\n                    WHEN ri_type \u003d \u0027gross\u0027\n                     AND object \u003d \u0027GIBNER\u0027\n                     AND earned_status IN (\u0027earned\u0027, \u0027unearned\u0027)\n                     AND claim_size IN (\u0027AT\u0027, \u0027LL\u0027, \u0027ME\u0027)\n                    THEN value_usd\n                END\n            ),\n            0\n        ) AS \"GW GIBNR\",\n\n        /* SIBNER plus IBNYR */\n        COALESCE(\n            SUM(\n                CASE\n                    WHEN ri_type \u003d \u0027gross\u0027\n                     AND object IN (\u0027SIBNER\u0027, \u0027IBNYR\u0027)\n                     AND earned_status IN (\u0027earned\u0027, \u0027unearned\u0027)\n                     AND claim_size IN (\u0027AT\u0027, \u0027LL\u0027, \u0027ME\u0027)\n                    THEN value_usd\n                END\n            ),\n            0\n        ) AS \"GW SIBNR + IBNYR\"\n\n    FROM \"ACTUARIAL_ODS_DB\".\"ODS_PROD\".\"RECON_ADS_RESERVING_RESULTS_VERSIONED\"\n\n    GROUP BY\n        entity,\n        reserving_segment,\n        underwriting_period\n)\n\nSELECT\n    COUNT(*) AS \"Total rows\",\n\n    COUNT_IF(\"GW GIBNR\" \u003d 0)\n        AS \"Rows with no GIBNR\",\n\n    COUNT_IF(\"GW GIBNR\" \u003e \"GW SIBNR + IBNYR\")\n        AS \"Rows where GIBNR is higher\",\n\n    COUNT_IF(\"GW GIBNR\" \u003c \"GW SIBNR + IBNYR\")\n        AS \"Rows where SIBNR + IBNYR is higher\",\n\n    COUNT_IF(\"GW GIBNR\" \u003d \"GW SIBNR + IBNYR\")\n        AS \"Rows where both are equal\",\n\n    SUM(\"GW Ult\")\n        AS \"Total GW Ultimate\",\n\n    SUM(\"GW GIBNR\")\n        AS \"Total GW GIBNR\",\n\n    SUM(\"GW SIBNR + IBNYR\")\n        AS \"Total GW SIBNR + IBNYR\",\n\n    SUM(\"GW GIBNR\") - SUM(\"GW SIBNR + IBNYR\")\n        AS \"Total difference\",\n\n    SUM(\"GW GIBNR\") / NULLIF(SUM(\"GW Ult\"), 0)\n        AS \"GIBNR % of total Ultimate\",\n\n    SUM(\"GW SIBNR + IBNYR\") / NULLIF(SUM(\"GW Ult\"), 0)\n        AS \"SIBNR + IBNYR % of total Ultimate\"\n\nFROM comparison;",
+      "querySettings": {
+        "addLimitToStatement": true,
+        "statementsOutOfTransaction": false,
+        "inheritConf": "default",
+        "extraConf": [],
+        "addDkuUdf": false,
+        "statementsParseMode": "SPLIT",
+        "statementsExecutionMode": "PREPARED"
+      }
     }
   ],
   "automationLocal": false,
