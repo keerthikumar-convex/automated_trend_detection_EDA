@@ -133,10 +133,6 @@
           "d": true
         },
         {
-          "name": "GROSS_EARNED_PREMIUM_ITD_BC",
-          "d": true
-        },
-        {
           "name": "GROSS_WRITTEN_PREMIUM_CES_TO_CRL_IC_TOTAL",
           "d": true
         },
@@ -193,14 +189,6 @@
           "d": true
         },
         {
-          "name": "RESERVING_MAPPING",
-          "d": true
-        },
-        {
-          "name": "RESERVING_SEGMENT",
-          "d": true
-        },
-        {
           "name": "SNAPSHOT_DATE",
           "d": true
         },
@@ -221,7 +209,27 @@
           "d": true
         },
         {
+          "name": "RESERVING_SEGMENT",
+          "d": true
+        },
+        {
+          "name": "RESERVING_MAPPING",
+          "d": true
+        },
+        {
           "name": "GROSS_WRITTEN_PREMIUM_ITD_BC",
+          "d": true
+        },
+        {
+          "name": "GROSS_EARNED_PREMIUM_ITD_BC",
+          "d": true
+        },
+        {
+          "name": "NET_WRITTEN_PREMIUM_ITD_BC",
+          "d": true
+        },
+        {
+          "name": "NET_EARNED_PREMIUM_ITD_BC",
           "d": true
         },
         {
@@ -241,11 +249,27 @@
           "d": true
         },
         {
+          "name": "NET_WRITTEN_PREMIUM_ITD_BC_ORIGINAL",
+          "d": true
+        },
+        {
+          "name": "NET_EARNED_PREMIUM_ITD_BC_ORIGINAL",
+          "d": true
+        },
+        {
           "name": "GROSS_WRITTEN_PREMIUM_ITD_BC_WEIGHTED",
           "d": true
         },
         {
           "name": "GROSS_EARNED_PREMIUM_ITD_BC_WEIGHTED",
+          "d": true
+        },
+        {
+          "name": "NET_WRITTEN_PREMIUM_ITD_BC_WEIGHTED",
+          "d": true
+        },
+        {
+          "name": "NET_EARNED_PREMIUM_ITD_BC_WEIGHTED",
           "d": true
         }
       ]
@@ -300,7 +324,13 @@
       "YOA": 100,
       "GROSS_WRITTEN_PREMIUM_ITD_BC_ORIGINAL": 293,
       "GROSS_EARNED_PREMIUM_ITD_BC_ORIGINAL": 285,
-      "GROSS_EARNED_PREMIUM_ITD_BC_WEIGHTED": 285
+      "GROSS_EARNED_PREMIUM_ITD_BC_WEIGHTED": 285,
+      "NET_WRITTEN_PREMIUM_ITD_BC": 232,
+      "NET_EARNED_PREMIUM_ITD_BC": 203,
+      "NET_WRITTEN_PREMIUM_ITD_BC_ORIGINAL": 295,
+      "NET_EARNED_PREMIUM_ITD_BC_ORIGINAL": 270,
+      "NET_WRITTEN_PREMIUM_ITD_BC_WEIGHTED": 295,
+      "NET_EARNED_PREMIUM_ITD_BC_WEIGHTED": 270
     },
     "columnUseScientificNotationByName": {},
     "coloring": {
@@ -319,18 +349,10 @@
         "timeout": -1,
         "filter": {
           "distinct": false,
-          "enabled": true,
+          "enabled": false,
           "uiData": {
             "mode": "\u0026\u0026",
             "conditions": [
-              {
-                "input": "POLICY_REF",
-                "operator": "\u003d\u003d [string]",
-                "col": "ASSURED_COUNTRY",
-                "string": "AL735V21C000",
-                "num": 0.0,
-                "num2": 0.0
-              },
               {
                 "num": 0.0,
                 "num2": 0.0,
@@ -340,13 +362,6 @@
                   "uiData": {
                     "mode": "||",
                     "conditions": [
-                      {
-                        "input": "ACCOUNTING_PERIOD",
-                        "operator": "\u003d\u003d [number]",
-                        "col": "ASSURED_COUNTRY",
-                        "num": 202506.0,
-                        "num2": 0.0
-                      },
                       {
                         "input": "ACCOUNTING_PERIOD",
                         "operator": "\u003d\u003d [number]",
@@ -375,7 +390,7 @@
         "maxReadUncompressedBytes": -1
       },
       "autoRefreshSample": false,
-      "_refreshTrigger": 1783680590141
+      "_refreshTrigger": 1783943795825
     },
     "vizSampling": {
       "selection": {
