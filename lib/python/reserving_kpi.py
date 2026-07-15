@@ -71,14 +71,18 @@ RESERVING_ULR_VIEW_OPTIONS = {
 RESERVING_KPI_CHARTS = {
     "gibnr": {
         "label": "GIBNR % of Ultimate Claims",
+        "amount_label": "GIBNR amount",
         "amount_key": "gibnr_amount_column",
+        "amount_metric_column": "gibnr_amount",
         "metric_column": "gibnr_ratio",
         "line_color": "#d97706",
         "heading": "GIBNR % of Ultimate Claims Trend",
     },
     "sibnr_me": {
         "label": "SIBNR + ME % of Ultimate Claims",
+        "amount_label": "SIBNR + ME amount",
         "amount_key": "sibnr_me_amount_column",
+        "amount_metric_column": "sibnr_me_amount",
         "metric_column": "sibnr_me_ratio",
         "line_color": "#0f766e",
         "heading": "SIBNR + ME % of Ultimate Claims Trend",
@@ -464,8 +468,32 @@ def plot_reserving_kpi_trend(period_metrics, selected_ulr_view, kpi_key):
 
     kpi_config = RESERVING_KPI_CHARTS[kpi_key]
     ratio_column = kpi_config["metric_column"]
+    amount_column = kpi_config["amount_metric_column"]
     kpi_label = kpi_config["label"]
+    view_config = RESERVING_ULR_VIEW_OPTIONS[selected_ulr_view]
+    ulr_formula = _ulr_formula_label(view_config)
+    kpi_formula = _kpi_formula_label(view_config, kpi_key)
     metrics = period_metrics.copy()
+    ulr_customdata = np.column_stack(
+        [
+            metrics[PERIOD_DISPLAY_COLUMN],
+            np.full(len(metrics), selected_ulr_view, dtype=object),
+            metrics["ulr"],
+            np.full(len(metrics), ulr_formula, dtype=object),
+            metrics["ultimate"].map(format_hover_currency),
+            metrics["premium"].map(format_hover_currency),
+        ]
+    )
+    kpi_customdata = np.column_stack(
+        [
+            metrics[PERIOD_DISPLAY_COLUMN],
+            np.full(len(metrics), kpi_label, dtype=object),
+            metrics[ratio_column],
+            np.full(len(metrics), kpi_formula, dtype=object),
+            metrics[amount_column].map(format_hover_currency),
+            metrics["ultimate"].map(format_hover_currency),
+        ]
+    )
     figure = go.Figure()
     figure.add_trace(
         go.Scatter(
@@ -475,15 +503,14 @@ def plot_reserving_kpi_trend(period_metrics, selected_ulr_view, kpi_key):
             mode="lines+markers",
             line=dict(color="#1f4e79", width=3),
             marker=dict(size=7),
-            customdata=np.column_stack(
-                [metrics[ratio_column], metrics["ultimate"]]
-            ),
+            customdata=ulr_customdata,
             hovertemplate=(
-                "Underwriting period: %{x}<br>"
-                f"ULR basis: {selected_ulr_view}<br>"
-                "ULR: %{y:.1%}<br>"
-                f"{kpi_label}: %{{customdata[0]:.1%}}<br>"
-                "Ultimate Claims: %{customdata[1]:,.0f}<extra></extra>"
+                "<b>Underwriting period:</b> %{customdata[0]}<br>"
+                "<b>Metric:</b> %{customdata[1]}<br>"
+                "<b>Value:</b> %{y:.1%}<br>"
+                "<b>Formula:</b> %{customdata[3]}<br>"
+                "<b>Ultimate Claims:</b> %{customdata[4]}<br>"
+                "<b>Premium:</b> %{customdata[5]}<extra></extra>"
             ),
         )
     )
@@ -495,13 +522,14 @@ def plot_reserving_kpi_trend(period_metrics, selected_ulr_view, kpi_key):
             mode="lines+markers",
             line=dict(color=kpi_config["line_color"], width=3, dash="dash"),
             marker=dict(size=8, symbol="diamond"),
-            customdata=np.column_stack([metrics["ulr"], metrics["ultimate"]]),
+            customdata=kpi_customdata,
             hovertemplate=(
-                "Underwriting period: %{x}<br>"
-                f"ULR basis: {selected_ulr_view}<br>"
-                "ULR: %{customdata[0]:.1%}<br>"
-                f"{kpi_label}: %{{y:.1%}}<br>"
-                "Ultimate Claims: %{customdata[1]:,.0f}<extra></extra>"
+                "<b>Underwriting period:</b> %{customdata[0]}<br>"
+                "<b>Metric:</b> %{customdata[1]}<br>"
+                "<b>Value:</b> %{y:.1%}<br>"
+                "<b>Formula:</b> %{customdata[3]}<br>"
+                f"<b>{kpi_config['amount_label']}:</b> %{{customdata[4]}}<br>"
+                "<b>Ultimate Claims:</b> %{customdata[5]}<extra></extra>"
             ),
         )
     )
@@ -510,7 +538,7 @@ def plot_reserving_kpi_trend(period_metrics, selected_ulr_view, kpi_key):
         template="plotly_white",
         paper_bgcolor="#ffffff",
         plot_bgcolor="#ffffff",
-        hovermode="x unified",
+        hovermode="closest",
         height=460,
         legend=dict(
             title=dict(text="Metric", font=dict(color="#111827", size=12)),
@@ -567,11 +595,34 @@ def format_currency(value):
     return f"${value:,.0f}"
 
 
+def format_hover_currency(value):
+    """Format chart hover money with one decimal in compact large-value units."""
+    if value is None or pd.isna(value):
+        return "N/A"
+    value = float(value)
+    sign = "-" if value < 0 else ""
+    abs_value = abs(value)
+    if abs_value >= 1_000_000_000:
+        return f"{sign}${abs_value / 1_000_000_000:.1f}bn"
+    if abs_value >= 1_000_000:
+        return f"{sign}${abs_value / 1_000_000:.1f}m"
+    return f"{sign}${abs_value:,.0f}"
+
+
 def format_percent(value):
     """Format an internal decimal ratio once; 0.25 is displayed as 25.0%."""
     if value is None or pd.isna(value):
         return "N/A"
     return f"{float(value) * 100:.1f}%"
+
+
+def _ulr_formula_label(view_config):
+    return f"{view_config['prefix']} Ultimate / {view_config['premium_column']}"
+
+
+def _kpi_formula_label(view_config, kpi_key):
+    component_label = "GIBNR" if kpi_key == "gibnr" else "SIBNR + ME"
+    return f"{view_config['prefix']} {component_label} / {view_config['prefix']} Ultimate"
 
 
 def _canonicalise_expected_columns(df):
