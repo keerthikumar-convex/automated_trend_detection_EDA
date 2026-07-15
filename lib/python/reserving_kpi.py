@@ -5,6 +5,7 @@ Aggregated ratios are always recalculated from summed amount columns, never from
 an average of pre-calculated row percentages.
 """
 
+import html
 import re
 
 import numpy as np
@@ -67,16 +68,20 @@ RESERVING_ULR_VIEW_OPTIONS = {
     },
 }
 
-RESERVING_KPI_OPTIONS = {
-    "GIBNR % of Ultimate Claims": {
+RESERVING_KPI_CHARTS = {
+    "gibnr": {
+        "label": "GIBNR % of Ultimate Claims",
         "amount_key": "gibnr_amount_column",
-        "ratio_key": "gibnr_ratio_column",
-        "short_label": "GIBNR % Ultimate",
+        "metric_column": "gibnr_ratio",
+        "line_color": "#d97706",
+        "heading": "GIBNR % of Ultimate Claims Trend",
     },
-    "SIBNR + ME % of Ultimate Claims": {
+    "sibnr_me": {
+        "label": "SIBNR + ME % of Ultimate Claims",
         "amount_key": "sibnr_me_amount_column",
-        "ratio_key": "sibnr_me_ratio_column",
-        "short_label": "SIBNR + ME % Ultimate",
+        "metric_column": "sibnr_me_ratio",
+        "line_color": "#0f766e",
+        "heading": "SIBNR + ME % of Ultimate Claims Trend",
     },
 }
 
@@ -123,12 +128,6 @@ def render_reserving_kpi_page():
         index=0,
         key="reserving_kpi_ulr_basis",
     )
-    selected_kpi = st.sidebar.selectbox(
-        "Reserving KPI",
-        options=list(RESERVING_KPI_OPTIONS),
-        index=0,
-        key="reserving_kpi_metric",
-    )
 
     selected_scope_df = filter_reserving_segment(prepared_df, selected_segment)
     selection_errors = validate_reserving_kpi_data(
@@ -158,20 +157,16 @@ def render_reserving_kpi_page():
         format_percent(latest_metrics["sibnr_me_ratio"]),
     )
 
-    st.subheader("Reserving KPI Trend")
-    trend_figure = plot_reserving_kpi_trend(
-        period_metrics, selected_ulr_view, selected_kpi
-    )
-    st.plotly_chart(trend_figure, use_container_width=True)
-
     st.subheader("Reserving KPI Detail")
     detail_df = build_reserving_kpi_detail_table(selected_scope_df, view_config)
-    st.dataframe(
-        style_reserving_kpi_detail_table(detail_df),
-        hide_index=True,
-        use_container_width=True,
-        height=min(700, max(220, 38 * (len(detail_df) + 1))),
-    )
+    render_reserving_kpi_detail_table(detail_df)
+
+    for kpi_key in ("gibnr", "sibnr_me"):
+        st.subheader(RESERVING_KPI_CHARTS[kpi_key]["heading"])
+        trend_figure = plot_reserving_kpi_trend(
+            period_metrics, selected_ulr_view, kpi_key
+        )
+        st.plotly_chart(trend_figure, use_container_width=True, theme=None)
 
     with st.expander("How these KPIs are calculated"):
         st.markdown(
@@ -352,7 +347,7 @@ def build_reserving_kpi_detail_table(df, view_config):
 
 
 def style_reserving_kpi_detail_table(detail_df):
-    """Apply existing application-style currency and percentage presentation."""
+    """Apply currency and percentage presentation for testable dataframe output."""
     percentage_columns = [column for column in detail_df.columns if "% Ultimate" in column or column.endswith(" ULR")]
     amount_columns = [
         column
@@ -364,16 +359,112 @@ def style_reserving_kpi_detail_table(detail_df):
     return detail_df.style.format(formatters, na_rep="N/A")
 
 
-def plot_reserving_kpi_trend(period_metrics, selected_ulr_view, selected_kpi):
-    """Create the static percentage trend chart for the selected ULR view and KPI."""
+def render_reserving_kpi_detail_table(detail_df):
+    """Render a light HTML detail table consistent with the premium/acq page."""
+    import streamlit as st
+
+    st.markdown(_reserving_kpi_table_html(detail_df), unsafe_allow_html=True)
+
+
+def _reserving_kpi_table_html(detail_df):
+    display_df = _format_reserving_kpi_detail_display(detail_df)
+    column_widths = _reserving_kpi_table_column_widths(display_df)
+    header_html = "".join(
+        "<th style='width:{width}px;min-width:{width}px;max-width:{width}px' "
+        "title='{title}'>{label}</th>".format(
+            width=column_widths[column],
+            title=html.escape(str(column)),
+            label=html.escape(str(column)),
+        )
+        for column in display_df.columns
+    )
+    rows_html = []
+    for _, row in display_df.iterrows():
+        row_cells = []
+        for column in display_df.columns:
+            value = row[column]
+            align = "left" if column in {"Entity", "Reserving segment"} else "right"
+            if column == "Underwriting period":
+                align = "center"
+            row_cells.append(
+                "<td style='text-align:{align};' title='{title}'>{value}</td>".format(
+                    align=align,
+                    title=html.escape(str(value)),
+                    value=html.escape(str(value)),
+                )
+            )
+        rows_html.append("<tr>" + "".join(row_cells) + "</tr>")
+
+    table_width = sum(column_widths.values())
+    visible_rows = min(max(len(display_df), 2), 14)
+    table_height = 46 + visible_rows * 32
+    return (
+        "<style>"
+        ".reserving-kpi-table-scroll{{overflow:auto;max-height:{height}px;"
+        "border:1px solid #d9e2ec;border-radius:6px;background:#ffffff;margin-bottom:1rem;}}"
+        ".reserving-kpi-table{{border-collapse:collapse;min-width:{width}px;width:100%;"
+        "font-size:0.82rem;color:#111827;}}"
+        ".reserving-kpi-table th{{position:sticky;top:0;background:#f8fafc;color:#111827;"
+        "border-bottom:1px solid #cbd5e1;padding:0.55rem 0.65rem;text-align:left;"
+        "font-weight:700;white-space:nowrap;z-index:1;}}"
+        ".reserving-kpi-table td{{border-bottom:1px solid #e5e7eb;padding:0.48rem 0.65rem;"
+        "white-space:nowrap;background:#ffffff;}}"
+        ".reserving-kpi-table tbody tr:nth-child(even) td{{background:#f9fafb;}}"
+        ".reserving-kpi-table tbody tr:hover td{{background:#eff6ff;}}"
+        "</style>"
+        "<div class='reserving-kpi-table-scroll'>"
+        "<table class='reserving-kpi-table'>"
+        "<thead><tr>{header}</tr></thead>"
+        "<tbody>{rows}</tbody>"
+        "</table>"
+        "</div>"
+    ).format(
+        height=table_height,
+        width=table_width,
+        header=header_html,
+        rows="".join(rows_html),
+    )
+
+
+def _format_reserving_kpi_detail_display(detail_df):
+    display_df = detail_df.copy()
+    percentage_columns = [
+        column for column in display_df.columns if "% Ultimate" in column or column.endswith(" ULR")
+    ]
+    amount_columns = [
+        column
+        for column in display_df.columns
+        if column not in {"Entity", "Reserving segment", "Underwriting period", *percentage_columns}
+    ]
+    for column in percentage_columns:
+        display_df[column] = display_df[column].map(format_percent)
+    for column in amount_columns:
+        display_df[column] = display_df[column].map(format_currency)
+    display_df = display_df.fillna("N/A")
+    return display_df
+
+
+def _reserving_kpi_table_column_widths(display_df):
+    widths = {
+        "Entity": 84,
+        "Reserving segment": 210,
+        "Underwriting period": 132,
+    }
+    for column in display_df.columns:
+        widths.setdefault(column, 150 if "%" in column else 135)
+    return widths
+
+
+def plot_reserving_kpi_trend(period_metrics, selected_ulr_view, kpi_key):
+    """Create one static percentage trend chart for the selected ULR view and KPI."""
     import plotly.graph_objects as go
 
-    kpi_config = RESERVING_KPI_OPTIONS[selected_kpi]
-    ratio_column = (
-        "gibnr_ratio"
-        if kpi_config["amount_key"] == "gibnr_amount_column"
-        else "sibnr_me_ratio"
-    )
+    if kpi_key not in RESERVING_KPI_CHARTS:
+        raise ValueError(f"Unknown reserving KPI chart: {kpi_key}")
+
+    kpi_config = RESERVING_KPI_CHARTS[kpi_key]
+    ratio_column = kpi_config["metric_column"]
+    kpi_label = kpi_config["label"]
     metrics = period_metrics.copy()
     figure = go.Figure()
     figure.add_trace(
@@ -391,7 +482,7 @@ def plot_reserving_kpi_trend(period_metrics, selected_ulr_view, selected_kpi):
                 "Underwriting period: %{x}<br>"
                 f"ULR basis: {selected_ulr_view}<br>"
                 "ULR: %{y:.1%}<br>"
-                f"{selected_kpi}: %{{customdata[0]:.1%}}<br>"
+                f"{kpi_label}: %{{customdata[0]:.1%}}<br>"
                 "Ultimate Claims: %{customdata[1]:,.0f}<extra></extra>"
             ),
         )
@@ -400,38 +491,59 @@ def plot_reserving_kpi_trend(period_metrics, selected_ulr_view, selected_kpi):
         go.Scatter(
             x=metrics[PERIOD_DISPLAY_COLUMN],
             y=metrics[ratio_column],
-            name=selected_kpi,
+            name=kpi_label,
             mode="lines+markers",
-            line=dict(color="#d97706", width=3),
-            marker=dict(size=7),
+            line=dict(color=kpi_config["line_color"], width=3, dash="dash"),
+            marker=dict(size=8, symbol="diamond"),
             customdata=np.column_stack([metrics["ulr"], metrics["ultimate"]]),
             hovertemplate=(
                 "Underwriting period: %{x}<br>"
                 f"ULR basis: {selected_ulr_view}<br>"
                 "ULR: %{customdata[0]:.1%}<br>"
-                f"{selected_kpi}: %{{y:.1%}}<br>"
+                f"{kpi_label}: %{{y:.1%}}<br>"
                 "Ultimate Claims: %{customdata[1]:,.0f}<extra></extra>"
             ),
         )
     )
     figure.update_layout(
-        title="Selected ULR and Reserving KPI by Underwriting Period",
+        title=f"{kpi_label} vs {selected_ulr_view}",
         template="plotly_white",
         paper_bgcolor="#ffffff",
         plot_bgcolor="#ffffff",
         hovermode="x unified",
-        legend=dict(title="Metric", orientation="h", y=1.12),
-        margin=dict(l=20, r=20, t=75, b=30),
-        font=dict(color="#111827"),
+        height=460,
+        legend=dict(
+            title=dict(text="Metric", font=dict(color="#111827", size=12)),
+            orientation="h",
+            y=1.12,
+            x=0,
+            font=dict(color="#111827", size=12),
+            bgcolor="rgba(255,255,255,0.9)",
+        ),
+        margin=dict(l=70, r=25, t=85, b=70),
+        font=dict(color="#111827", size=13),
+        title_font=dict(color="#111827", size=18),
     )
-    figure.update_xaxes(title="Underwriting period", showgrid=False)
+    figure.update_xaxes(
+        title=dict(text="Underwriting period", font=dict(color="#111827", size=13)),
+        tickfont=dict(color="#111827", size=12),
+        showgrid=False,
+        linecolor="#94a3b8",
+        tickcolor="#94a3b8",
+        zerolinecolor="#94a3b8",
+    )
     # 'tozero' includes zero while retaining negative values where they occur.
     figure.update_yaxes(
-        title="Percentage",
+        title=dict(text="Percentage", font=dict(color="#111827", size=13)),
+        tickfont=dict(color="#111827", size=12),
         tickformat=".0%",
         rangemode="tozero",
         showgrid=True,
-        gridcolor="#e5e7eb",
+        gridcolor="#dbe3ec",
+        linecolor="#94a3b8",
+        tickcolor="#94a3b8",
+        zeroline=True,
+        zerolinecolor="#6b7280",
     )
     return figure
 
