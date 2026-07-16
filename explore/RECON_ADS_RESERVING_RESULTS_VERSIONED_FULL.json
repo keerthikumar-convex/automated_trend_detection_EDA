@@ -210,6 +210,41 @@
             "empty": true
           }
         }
+      },
+      {
+        "column": "SPECIFIC_IBNR_FLAG",
+        "type": "columnFilter",
+        "currentMode": "FACET",
+        "active": true,
+        "facet": {
+          "type": "facet",
+          "column": "SPECIFIC_IBNR_FLAG",
+          "columnType": "NUMERICAL",
+          "currentMode": "ALPHANUM",
+          "sort": "count",
+          "selectedValues": {
+            "1": true
+          }
+        },
+        "alphanumFilter": {
+          "type": "alphanum",
+          "column": "SPECIFIC_IBNR_FLAG",
+          "selectedValues": [],
+          "params": {
+            "mode": "full_string",
+            "normalization": "exact"
+          }
+        },
+        "validityFilter": {
+          "type": "validity",
+          "column": "SPECIFIC_IBNR_FLAG",
+          "params": {
+            "type": "LongMeaning",
+            "ok": true,
+            "nok": true,
+            "empty": true
+          }
+        }
       }
     ],
     "previewMode": "ALL_ROWS"
