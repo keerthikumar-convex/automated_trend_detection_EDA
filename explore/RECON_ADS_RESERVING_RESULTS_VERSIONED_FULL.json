@@ -1,0 +1,224 @@
+{
+  "script": {
+    "steps": [],
+    "maxProcessedMemTableBytes": -1,
+    "columnsSelection": {
+      "mode": "ALL",
+      "list": [
+        {
+          "name": "processing_run_id",
+          "d": true
+        },
+        {
+          "name": "SNAPSHOT_DATE",
+          "d": true
+        },
+        {
+          "name": "ACCOUNTING_PERIOD",
+          "d": true
+        },
+        {
+          "name": "FINAL_FOR_ACCOUNTING_PERIOD",
+          "d": true
+        },
+        {
+          "name": "SOURCE",
+          "d": true
+        },
+        {
+          "name": "STATUS_CODE",
+          "d": true
+        },
+        {
+          "name": "UNDERWRITING_PERIOD",
+          "d": true
+        },
+        {
+          "name": "ACCIDENT_PERIOD",
+          "d": true
+        },
+        {
+          "name": "ENTITY",
+          "d": true
+        },
+        {
+          "name": "RESERVING_SEGMENT",
+          "d": true
+        },
+        {
+          "name": "WRITTEN_STATUS",
+          "d": true
+        },
+        {
+          "name": "EARNED_STATUS",
+          "d": true
+        },
+        {
+          "name": "RI_TYPE",
+          "d": true
+        },
+        {
+          "name": "CLAIM_SIZE",
+          "d": true
+        },
+        {
+          "name": "CLAIM_TYPE",
+          "d": true
+        },
+        {
+          "name": "OBJECT",
+          "d": true
+        },
+        {
+          "name": "SETTLEMENT_CURRENCY_CODE",
+          "d": true
+        },
+        {
+          "name": "CONVERSION_DATE",
+          "d": true
+        },
+        {
+          "name": "VALUE_USD",
+          "d": true
+        },
+        {
+          "name": "VALUE",
+          "d": true
+        },
+        {
+          "name": "SPECIFIC_IBNR_FLAG",
+          "d": true
+        }
+      ]
+    },
+    "columnOrder": [],
+    "columnWidthsByName": {
+      "processing_run_id": 169,
+      "SNAPSHOT_DATE": 141,
+      "ACCOUNTING_PERIOD": 143,
+      "FINAL_FOR_ACCOUNTING_PERIOD": 218,
+      "SOURCE": 100,
+      "STATUS_CODE": 100,
+      "UNDERWRITING_PERIOD": 158,
+      "ACCIDENT_PERIOD": 128,
+      "ENTITY": 100,
+      "RESERVING_SEGMENT": 246,
+      "WRITTEN_STATUS": 148,
+      "EARNED_STATUS": 113,
+      "RI_TYPE": 141,
+      "CLAIM_SIZE": 100,
+      "CLAIM_TYPE": 100,
+      "OBJECT": 120,
+      "SETTLEMENT_CURRENCY_CODE": 195,
+      "CONVERSION_DATE": 155,
+      "VALUE_USD": 176,
+      "VALUE": 134,
+      "SPECIFIC_IBNR_FLAG": 150
+    },
+    "columnUseScientificNotationByName": {},
+    "coloring": {
+      "scheme": "MEANING_AND_STATUS",
+      "individualColumns": [],
+      "individualColumnsRules": [],
+      "valueColoringMode": "HASH",
+      "coloringGroups": []
+    },
+    "sorting": [],
+    "analysisColumnData": {},
+    "explorationSampling": {
+      "selection": {
+        "maxRecordsForDisplay": -1,
+        "maxStoredBytes": 262144000,
+        "timeout": -1,
+        "filter": {
+          "distinct": false,
+          "enabled": false
+        },
+        "partitionSelectionMethod": "ALL",
+        "latestPartitionsN": 1,
+        "ordering": {
+          "enabled": false,
+          "rules": []
+        },
+        "samplingMethod": "HEAD_SEQUENTIAL",
+        "maxRecords": 10000,
+        "targetRatio": 0.02,
+        "ascending": true,
+        "withinFirstN": -1,
+        "maxReadUncompressedBytes": -1
+      },
+      "autoRefreshSample": false,
+      "_refreshTrigger": 0
+    },
+    "vizSampling": {
+      "selection": {
+        "useMemTable": false,
+        "filter": {
+          "distinct": false,
+          "enabled": false
+        },
+        "partitionSelectionMethod": "ALL",
+        "latestPartitionsN": 1,
+        "ordering": {
+          "enabled": false,
+          "rules": []
+        },
+        "samplingMethod": "FULL",
+        "maxRecords": -1,
+        "targetRatio": 0.02,
+        "ascending": true,
+        "withinFirstN": -1,
+        "maxReadUncompressedBytes": -1
+      },
+      "autoRefreshSample": false,
+      "_refreshTrigger": 0
+    },
+    "exploreUIParams": {
+      "autoRefresh": true
+    },
+    "globalSearchQuery": "",
+    "explorationFilters": [
+      {
+        "column": "OBJECT",
+        "type": "columnFilter",
+        "currentMode": "FACET",
+        "active": true,
+        "facet": {
+          "type": "facet",
+          "column": "OBJECT",
+          "columnType": "ALPHANUM",
+          "currentMode": "ALPHANUM",
+          "sort": "count",
+          "selectedValues": {}
+        },
+        "alphanumFilter": {
+          "type": "alphanum",
+          "column": "OBJECT",
+          "selectedValues": [],
+          "params": {
+            "mode": "full_string",
+            "normalization": "exact"
+          }
+        },
+        "validityFilter": {
+          "type": "validity",
+          "column": "OBJECT",
+          "params": {
+            "type": "Text",
+            "ok": true,
+            "nok": true,
+            "empty": true
+          }
+        }
+      }
+    ],
+    "previewMode": "ALL_ROWS"
+  },
+  "charts": [],
+  "interactiveSearch": {
+    "savedQueries": []
+  },
+  "customMeasures": [],
+  "reusableDimensions": [],
+  "hierarchies": []
+}
