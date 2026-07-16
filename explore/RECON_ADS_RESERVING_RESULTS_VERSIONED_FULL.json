@@ -223,7 +223,7 @@
           "currentMode": "ALPHANUM",
           "sort": "count",
           "selectedValues": {
-            "1": true
+            "0": true
           }
         },
         "alphanumFilter": {
