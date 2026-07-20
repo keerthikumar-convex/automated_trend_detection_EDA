@@ -29,71 +29,67 @@ RECONCILIATION_TOLERANCE = 1e-6
 RESERVING_ULR_VIEW_OPTIONS = {
     "Gross Written ULR": {
         "prefix": "GW",
-        "display_label": "Gross Written",
         "premium_col": "GWP",
         "ultimate_col": "GW Ult",
-        "normal_ibnr_col": "GW IBNER + IBNYR",
+        "gibnr_col": "GW IBNER + IBNYR",
         "non_major_specific_col": "GW SIBNER + GIBNER Non-ME",
-        "specific_total_col": "GW SIBNER + GIBNER Total",
+        "sibnr_col": "GW SIBNER + GIBNER Total",
         "major_event_col": "GW SIBNER + GIBNER ME",
     },
     "Gross Earned ULR": {
         "prefix": "GE",
-        "display_label": "Gross Earned",
         "premium_col": "GEP",
         "ultimate_col": "GE Ult",
-        "normal_ibnr_col": "GE IBNER + IBNYR",
+        "gibnr_col": "GE IBNER + IBNYR",
         "non_major_specific_col": "GE SIBNER + GIBNER Non-ME",
-        "specific_total_col": "GE SIBNER + GIBNER Total",
+        "sibnr_col": "GE SIBNER + GIBNER Total",
         "major_event_col": "GE SIBNER + GIBNER ME",
     },
     "Net Written ULR": {
         "prefix": "NW",
-        "display_label": "Net Written",
         "premium_col": "NWP",
         "ultimate_col": "NW Ult",
-        "normal_ibnr_col": "NW IBNER + IBNYR",
+        "gibnr_col": "NW IBNER + IBNYR",
         "non_major_specific_col": "NW SIBNER + GIBNER Non-ME",
-        "specific_total_col": "NW SIBNER + GIBNER Total",
+        "sibnr_col": "NW SIBNER + GIBNER Total",
         "major_event_col": "NW SIBNER + GIBNER ME",
     },
     "Net Earned ULR": {
         "prefix": "NE",
-        "display_label": "Net Earned",
         "premium_col": "NEP",
         "ultimate_col": "NE Ult",
-        "normal_ibnr_col": "NE IBNER + IBNYR",
+        "gibnr_col": "NE IBNER + IBNYR",
         "non_major_specific_col": "NE SIBNER + GIBNER Non-ME",
-        "specific_total_col": "NE SIBNER + GIBNER Total",
+        "sibnr_col": "NE SIBNER + GIBNER Total",
         "major_event_col": "NE SIBNER + GIBNER ME",
     },
 }
 
 RESERVING_COMPONENTS = (
     {
-        "key": "normal_ibnr",
-        "label": "Normal IBNR",
-        "metric_column": "normal_ibnr_ratio",
-        "amount_metric_column": "normal_ibnr_amount",
-        "config_key": "normal_ibnr_col",
+        "key": "gibnr",
+        "label": "GIBNR",
+        "trace_name": "GIBNR % of Ultimate Claims",
+        "metric_column": "gibnr_ratio",
+        "amount_metric_column": "gibnr_amount",
         "line": {"color": "#1f4e79", "width": 3, "dash": "solid"},
         "marker": {"size": 8, "symbol": "circle"},
     },
     {
-        "key": "specific_total",
-        "label": "Specific IBNR",
-        "metric_column": "specific_total_ratio",
-        "amount_metric_column": "specific_total_amount",
-        "config_key": "specific_total_col",
+        "key": "sibnr",
+        "label": "SIBNR",
+        "trace_name": "SIBNR % of Ultimate Claims",
+        "metric_column": "sibnr_ratio",
+        "amount_metric_column": "sibnr_amount",
         "line": {"color": "#0f766e", "width": 3, "dash": "dash"},
         "marker": {"size": 8, "symbol": "diamond"},
     },
     {
         "key": "major_event",
         "label": "Major Event",
+        "trace_name": "Major Event % of Ultimate Claims",
         "metric_column": "major_event_ratio",
         "amount_metric_column": "major_event_amount",
-        "config_key": "major_event_col",
         "line": {"color": "#d97706", "width": 3, "dash": "dot"},
         "marker": {"size": 8, "symbol": "square"},
     },
@@ -109,9 +105,8 @@ def render_reserving_kpi_page():
     _apply_page_style()
     st.title("Reserving KPI Analysis")
     st.caption(
-        "Review Normal IBNR, Total Specific IBNR and Major Event reserve "
-        "development across underwriting periods. Major Event is shown separately "
-        "but is already included within Total Specific IBNR."
+        "Review GIBNR, SIBNR and Major Event development across underwriting periods. "
+        "Major Event is shown separately but is already included within SIBNR."
     )
 
     with st.spinner("Loading reserving KPI dataset..."):
@@ -162,12 +157,12 @@ def render_reserving_kpi_page():
     cards[1].metric("Selected Ultimate Claims", format_currency(latest_metrics["ultimate"]))
     cards[2].metric("Selected ULR", format_percent(latest_metrics["ulr"]))
     cards[3].metric(
-        "Normal IBNR % of Ultimate Claims",
-        format_percent(latest_metrics["normal_ibnr_ratio"]),
+        "GIBNR % of Ultimate Claims",
+        format_percent(latest_metrics["gibnr_ratio"]),
     )
     cards[4].metric(
-        "Specific IBNR % of Ultimate Claims",
-        format_percent(latest_metrics["specific_total_ratio"]),
+        "SIBNR % of Ultimate Claims",
+        format_percent(latest_metrics["sibnr_ratio"]),
     )
     cards[5].metric(
         "Major Event % of Ultimate Claims",
@@ -180,14 +175,18 @@ def render_reserving_kpi_page():
     )
 
     st.subheader("Reserving KPI Trends")
+    st.caption(
+        "GIBNR, SIBNR and Major Event as a percentage of Ultimate Claims across "
+        "underwriting periods."
+    )
     unreconciled = period_metrics.loc[
         period_metrics["specific_reconciliation_difference"].notna()
         & ~period_metrics["specific_reconciles"]
     ]
     if not unreconciled.empty:
         st.warning(
-            "Specific IBNR does not reconcile to Non-major Specific IBNR + Major Event "
-            "for the selected scope. Please check the upstream prepared data."
+            "SIBNR does not reconcile to its underlying components for the selected scope. "
+            "Please check the upstream prepared data."
         )
     st.plotly_chart(
         plot_reserving_kpi_trend(period_metrics, selected_ulr_view),
@@ -198,25 +197,22 @@ def render_reserving_kpi_page():
     with st.expander("How these reserving KPIs are calculated"):
         st.markdown(
             """
-            - **Normal IBNR** = IBNER + IBNYR where `SPECIFIC_IBNR_FLAG = 0`.
-            - **Non-major Specific IBNR** = SIBNER + GIBNER where
-              `SPECIFIC_IBNR_FLAG = 1` and `CLAIM_SIZE` is AT or LL.
+            - **GIBNR** = IBNER + IBNYR where `SPECIFIC_IBNR_FLAG = 0`.
+            - **SIBNR** = SIBNER + GIBNER where `SPECIFIC_IBNR_FLAG = 1` and
+              `CLAIM_SIZE` is AT, LL or ME.
             - **Major Event** = SIBNER + GIBNER where `SPECIFIC_IBNR_FLAG = 1`
               and `CLAIM_SIZE` is ME.
-            - **Specific IBNR** = Non-major Specific IBNR + Major Event.
             - **ULR** = Ultimate Claims / Premium.
-            - **Normal IBNR % Ultimate** = Normal IBNR / Ultimate Claims.
-            - **Specific IBNR % Ultimate** = Total Specific IBNR / Ultimate Claims.
+            - **GIBNR % Ultimate** = GIBNR / Ultimate Claims.
+            - **SIBNR % Ultimate** = SIBNR / Ultimate Claims.
             - **Major Event % Ultimate** = Major Event / Ultimate Claims.
 
-            Major Event is shown separately for granularity, but is already included in
-            Specific IBNR: do not add it again, and do not sum the three chart
+            Major Event is shown separately for additional detail, but is already included in
+            SIBNR: do not add it again, and do not sum the three chart
             lines. Ultimate Claims remains the full denominator. Streamlit sums amounts
             before calculating ratios; it does not recreate raw reserving logic. The
-            prepared Dataiku dataset is the source of truth. Reserve releases may result
-            in negative values. Normal IBNR and Specific IBNR do not need to add to 100%
-            of Ultimate Claims, which also includes incurred claims and other components
-            such as ENID loading.
+            upstream Dataiku dataset performs the raw reserving calculation. Negative reserve
+            releases remain visible.
             """
         )
 
@@ -300,9 +296,9 @@ def aggregate_period_metrics(df, view_config):
     amount_columns = {
         "premium": view_config["premium_col"],
         "ultimate": view_config["ultimate_col"],
-        "normal_ibnr_amount": view_config["normal_ibnr_col"],
+        "gibnr_amount": view_config["gibnr_col"],
         "non_major_specific_amount": view_config["non_major_specific_col"],
-        "specific_total_amount": view_config["specific_total_col"],
+        "sibnr_amount": view_config["sibnr_col"],
         "major_event_amount": view_config["major_event_col"],
     }
     grouped = (
@@ -312,16 +308,14 @@ def aggregate_period_metrics(df, view_config):
         .rename(columns={column: metric for metric, column in amount_columns.items()})
     )
     grouped["ulr"] = safe_ratio(grouped["ultimate"], grouped["premium"])
-    grouped["normal_ibnr_ratio"] = safe_ratio(grouped["normal_ibnr_amount"], grouped["ultimate"])
+    grouped["gibnr_ratio"] = safe_ratio(grouped["gibnr_amount"], grouped["ultimate"])
     grouped["non_major_specific_ratio"] = safe_ratio(
         grouped["non_major_specific_amount"], grouped["ultimate"]
     )
-    grouped["specific_total_ratio"] = safe_ratio(
-        grouped["specific_total_amount"], grouped["ultimate"]
-    )
+    grouped["sibnr_ratio"] = safe_ratio(grouped["sibnr_amount"], grouped["ultimate"])
     grouped["major_event_ratio"] = safe_ratio(grouped["major_event_amount"], grouped["ultimate"])
     grouped["specific_reconciliation_difference"] = (
-        grouped["specific_total_amount"]
+        grouped["sibnr_amount"]
         - grouped["non_major_specific_amount"]
         - grouped["major_event_amount"]
     )
@@ -340,25 +334,23 @@ def build_reserving_kpi_detail_table(df, view_config):
     ultimate = df[view_config["ultimate_col"]]
     output = pd.DataFrame(
         {
-            "Entity": df[ENTITY_COLUMN],
-            "Reserving segment": df[RESERVING_SEGMENT_COLUMN],
             "Underwriting period": df[PERIOD_DISPLAY_COLUMN],
             "_period_sort": df[PERIOD_SORT_COLUMN],
             view_config["premium_col"]: df[view_config["premium_col"]],
             f"{prefix} Ultimate Claims": ultimate,
             f"{prefix} ULR": safe_ratio(ultimate, df[view_config["premium_col"]]),
-            f"{prefix} Normal IBNR": df[view_config["normal_ibnr_col"]],
-            f"{prefix} Normal IBNR % Ultimate": safe_ratio(df[view_config["normal_ibnr_col"]], ultimate),
-            f"{prefix} Specific IBNR": df[view_config["specific_total_col"]],
-            f"{prefix} Specific IBNR % Ultimate": safe_ratio(
-                df[view_config["specific_total_col"]], ultimate
+            f"{prefix} GIBNR": df[view_config["gibnr_col"]],
+            f"{prefix} GIBNR % Ultimate": safe_ratio(df[view_config["gibnr_col"]], ultimate),
+            f"{prefix} SIBNR": df[view_config["sibnr_col"]],
+            f"{prefix} SIBNR % Ultimate": safe_ratio(
+                df[view_config["sibnr_col"]], ultimate
             ),
             f"{prefix} Major Event": df[view_config["major_event_col"]],
             f"{prefix} Major Event % Ultimate": safe_ratio(df[view_config["major_event_col"]], ultimate),
         }
     )
     return (
-        output.sort_values(["_period_sort", "Reserving segment", "Entity"], ascending=[False, True, True], kind="stable")
+        output.sort_values("_period_sort", ascending=False, kind="stable")
         .drop(columns="_period_sort")
         .reset_index(drop=True)
     )
@@ -384,7 +376,7 @@ def _reserving_kpi_table_html(detail_df):
     for _, row in display_df.iterrows():
         cells = []
         for column in display_df.columns:
-            align = "left" if column in {"Entity", "Reserving segment"} else "right"
+            align = "right"
             if column == "Underwriting period":
                 align = "center"
             value = row[column]
@@ -423,7 +415,7 @@ def _format_reserving_kpi_detail_display(detail_df):
 
 
 def _reserving_kpi_table_column_widths(display_df):
-    widths = {"Entity": 84, "Reserving segment": 210, "Underwriting period": 132}
+    widths = {"Underwriting period": 132}
     for column in display_df.columns:
         widths.setdefault(column, 170 if "%" in column else 155)
     return widths
@@ -441,7 +433,7 @@ def plot_reserving_kpi_trend(period_metrics, selected_ulr_view):
         customdata = np.column_stack(
             [
                 metrics[PERIOD_DISPLAY_COLUMN],
-                np.full(len(metrics), f"{component['label']} % of Ultimate Claims", dtype=object),
+                np.full(len(metrics), component["trace_name"], dtype=object),
                 np.full(len(metrics), formula, dtype=object),
                 metrics[component["amount_metric_column"]].map(format_hover_currency),
                 metrics["ultimate"].map(format_hover_currency),
@@ -451,7 +443,7 @@ def plot_reserving_kpi_trend(period_metrics, selected_ulr_view):
             go.Scatter(
                 x=metrics[PERIOD_DISPLAY_COLUMN],
                 y=metrics[component["metric_column"]],
-                name=component["label"],
+                name=component["trace_name"],
                 mode="lines+markers",
                 line=component["line"],
                 marker=component["marker"],
@@ -467,7 +459,7 @@ def plot_reserving_kpi_trend(period_metrics, selected_ulr_view):
             )
         )
     figure.update_layout(
-        title="Reserving IBNR Components as % of Ultimate Claims",
+        title="Reserving KPI Trends",
         template="plotly_white",
         paper_bgcolor="#ffffff",
         plot_bgcolor="#ffffff",
@@ -536,9 +528,9 @@ def _required_amount_columns(view_config):
     return [
         view_config["premium_col"],
         view_config["ultimate_col"],
-        view_config["normal_ibnr_col"],
+        view_config["gibnr_col"],
         view_config["non_major_specific_col"],
-        view_config["specific_total_col"],
+        view_config["sibnr_col"],
         view_config["major_event_col"],
     ]
 
