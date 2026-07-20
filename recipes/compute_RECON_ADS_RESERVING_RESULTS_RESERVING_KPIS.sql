@@ -149,10 +149,7 @@ WITH base_calc AS (
         /* =========================================================
            IBNER + IBNYR
 
-           Keep the original object names in the output.
-
-           Business interpretation:
-           Normal / non-specific IBNR.
+           Used in the frontend as GIBNER.
 
            Filter:
            SPECIFIC_IBNR_FLAG = 0.
@@ -214,74 +211,9 @@ WITH base_calc AS (
 
 
         /* =========================================================
-           SIBNER + GIBNER: NON-MAJOR COMPONENT
+           SIBNER + GIBNER: MAJOR EVENT
 
-           Keep both original object names in the output.
-
-           Filter:
-           SPECIFIC_IBNR_FLAG = 1
-           CLAIM_SIZE = AT or LL.
-           ========================================================= */
-
-        SUM(CASE
-            WHEN ri_type = 'gross'
-             AND object IN ('SIBNER', 'GIBNER')
-             AND specific_ibnr_flag = 1
-             AND earned_status IN ('earned', 'unearned')
-             AND claim_size IN ('AT', 'LL')
-            THEN value_usd
-            ELSE 0
-        END) AS "GW SIBNER + GIBNER Non-ME",
-
-        SUM(CASE
-            WHEN ri_type = 'gross'
-             AND object IN ('SIBNER', 'GIBNER')
-             AND specific_ibnr_flag = 1
-             AND earned_status = 'earned'
-             AND claim_size IN ('AT', 'LL')
-            THEN value_usd
-            ELSE 0
-        END) AS "GE SIBNER + GIBNER Non-ME",
-
-        SUM(CASE
-            WHEN ri_type IN (
-                'gross',
-                'ceded_QS',
-                'ceded_WAQS',
-                'ceded_FAC',
-                'ceded_XoL',
-                'ceded_XoL_Agg'
-            )
-             AND object IN ('SIBNER', 'GIBNER')
-             AND specific_ibnr_flag = 1
-             AND earned_status IN ('earned', 'unearned')
-             AND claim_size IN ('AT', 'LL')
-            THEN value_usd
-            ELSE 0
-        END) AS "NW SIBNER + GIBNER Non-ME",
-
-        SUM(CASE
-            WHEN ri_type IN (
-                'gross',
-                'ceded_QS',
-                'ceded_WAQS',
-                'ceded_FAC',
-                'ceded_XoL',
-                'ceded_XoL_Agg'
-            )
-             AND object IN ('SIBNER', 'GIBNER')
-             AND specific_ibnr_flag = 1
-             AND earned_status = 'earned'
-             AND claim_size IN ('AT', 'LL')
-            THEN value_usd
-            ELSE 0
-        END) AS "NE SIBNER + GIBNER Non-ME",
-
-
-        /* =========================================================
-           SIBNER + GIBNER: MAJOR EVENT COMPONENT
-
-           Major Event remains separate.
+           This isolates the Major Event portion.
 
            Filter:
            SPECIFIC_IBNR_FLAG = 1
@@ -346,13 +278,14 @@ WITH base_calc AS (
         /* =========================================================
            SIBNER + GIBNER: TOTAL
 
-           This is the total specific IBNR.
+           Used in the frontend as SIBNER.
 
-           It includes:
-           - Non-major rows: AT and LL
-           - Major Event rows: ME
+           Includes:
+           - AT
+           - LL
+           - ME
 
-           Each row is included once.
+           Major Event is already included in this total.
            ========================================================= */
 
         SUM(CASE
@@ -447,12 +380,6 @@ SELECT
     "NW IBNER + IBNYR",
     "NE IBNER + IBNYR",
 
-    /* SIBNER + GIBNER non-major amounts */
-    "GW SIBNER + GIBNER Non-ME",
-    "GE SIBNER + GIBNER Non-ME",
-    "NW SIBNER + GIBNER Non-ME",
-    "NE SIBNER + GIBNER Non-ME",
-
     /* SIBNER + GIBNER Major Event amounts */
     "GW SIBNER + GIBNER ME",
     "GE SIBNER + GIBNER ME",
@@ -477,19 +404,6 @@ SELECT
 
     "NE IBNER + IBNYR" / NULLIF("NE Ult", 0)
         AS "NE IBNER + IBNYR % Ult",
-
-    /* SIBNER + GIBNER non-major % Ultimate */
-    "GW SIBNER + GIBNER Non-ME" / NULLIF("GW Ult", 0)
-        AS "GW SIBNER + GIBNER Non-ME % Ult",
-
-    "GE SIBNER + GIBNER Non-ME" / NULLIF("GE Ult", 0)
-        AS "GE SIBNER + GIBNER Non-ME % Ult",
-
-    "NW SIBNER + GIBNER Non-ME" / NULLIF("NW Ult", 0)
-        AS "NW SIBNER + GIBNER Non-ME % Ult",
-
-    "NE SIBNER + GIBNER Non-ME" / NULLIF("NE Ult", 0)
-        AS "NE SIBNER + GIBNER Non-ME % Ult",
 
     /* SIBNER + GIBNER Major Event % Ultimate */
     "GW SIBNER + GIBNER ME" / NULLIF("GW Ult", 0)
