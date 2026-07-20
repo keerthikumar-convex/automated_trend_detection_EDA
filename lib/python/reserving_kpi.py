@@ -183,21 +183,20 @@ def render_reserving_kpi_page():
         "GIBNER, SIBNER and Major Event as a percentage of Ultimate Claims across "
         "underwriting periods."
     )
-    selected_ulr_comparison_views = st.multiselect(
-        "Show ULR comparison lines",
-        options=list(RESERVING_ULR_VIEW_OPTIONS),
-        default=[],
-        key="reserving_kpi_ulr_comparison_lines",
+    show_selected_ulr_comparison = st.toggle(
+        f"Show {selected_ulr_view}",
+        value=False,
+        key="reserving_kpi_selected_ulr_comparison",
     )
     ulr_comparison_metrics = aggregate_ulr_comparison_metrics(
-        selected_scope_df, selected_ulr_comparison_views
+        selected_scope_df, [selected_ulr_view] if show_selected_ulr_comparison else []
     )
     st.plotly_chart(
         plot_reserving_kpi_trend(
             period_metrics,
             selected_ulr_view,
             ulr_comparison_metrics,
-            selected_ulr_comparison_views,
+            [selected_ulr_view] if show_selected_ulr_comparison else [],
         ),
         use_container_width=True,
         theme=None,
