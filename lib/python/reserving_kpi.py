@@ -307,6 +307,8 @@ def build_reserving_kpi_detail_table(df, view_config):
     ultimate = df[view_config["ultimate_col"]]
     output = pd.DataFrame(
         {
+            "Entity": df[ENTITY_COLUMN],
+            "Reserving segment": df[RESERVING_SEGMENT_COLUMN],
             "Underwriting period": df[PERIOD_DISPLAY_COLUMN],
             "_period_sort": df[PERIOD_SORT_COLUMN],
             view_config["premium_col"]: df[view_config["premium_col"]],
@@ -323,7 +325,11 @@ def build_reserving_kpi_detail_table(df, view_config):
         }
     )
     return (
-        output.sort_values("_period_sort", ascending=False, kind="stable")
+        output.sort_values(
+            ["_period_sort", "Reserving segment", "Entity"],
+            ascending=[False, True, True],
+            kind="stable",
+        )
         .drop(columns="_period_sort")
         .reset_index(drop=True)
     )
@@ -349,7 +355,7 @@ def _reserving_kpi_table_html(detail_df):
     for _, row in display_df.iterrows():
         cells = []
         for column in display_df.columns:
-            align = "right"
+            align = "left" if column in {"Entity", "Reserving segment"} else "right"
             if column == "Underwriting period":
                 align = "center"
             value = row[column]
@@ -388,7 +394,7 @@ def _format_reserving_kpi_detail_display(detail_df):
 
 
 def _reserving_kpi_table_column_widths(display_df):
-    widths = {"Underwriting period": 132}
+    widths = {"Entity": 120, "Reserving segment": 210, "Underwriting period": 132}
     for column in display_df.columns:
         widths.setdefault(column, 170 if "%" in column else 155)
     return widths
