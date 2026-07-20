@@ -23,16 +23,13 @@ DIMENSION_COLUMNS = [
     RESERVING_SEGMENT_COLUMN,
     UNDERWRITING_PERIOD_COLUMN,
 ]
-RECONCILIATION_TOLERANCE = 1e-6
-
-
 RESERVING_ULR_VIEW_OPTIONS = {
     "Gross Written ULR": {
         "prefix": "GW",
         "premium_col": "GWP",
         "ultimate_col": "GW Ult",
+        "ulr_col": "GW ULR",
         "gibner_col": "GW IBNER + IBNYR",
-        "non_major_specific_col": "GW SIBNER + GIBNER Non-ME",
         "sibner_col": "GW SIBNER + GIBNER Total",
         "major_event_col": "GW SIBNER + GIBNER ME",
     },
@@ -40,8 +37,8 @@ RESERVING_ULR_VIEW_OPTIONS = {
         "prefix": "GE",
         "premium_col": "GEP",
         "ultimate_col": "GE Ult",
+        "ulr_col": "GE ULR",
         "gibner_col": "GE IBNER + IBNYR",
-        "non_major_specific_col": "GE SIBNER + GIBNER Non-ME",
         "sibner_col": "GE SIBNER + GIBNER Total",
         "major_event_col": "GE SIBNER + GIBNER ME",
     },
@@ -49,8 +46,8 @@ RESERVING_ULR_VIEW_OPTIONS = {
         "prefix": "NW",
         "premium_col": "NWP",
         "ultimate_col": "NW Ult",
+        "ulr_col": "NW ULR",
         "gibner_col": "NW IBNER + IBNYR",
-        "non_major_specific_col": "NW SIBNER + GIBNER Non-ME",
         "sibner_col": "NW SIBNER + GIBNER Total",
         "major_event_col": "NW SIBNER + GIBNER ME",
     },
@@ -58,8 +55,8 @@ RESERVING_ULR_VIEW_OPTIONS = {
         "prefix": "NE",
         "premium_col": "NEP",
         "ultimate_col": "NE Ult",
+        "ulr_col": "NE ULR",
         "gibner_col": "NE IBNER + IBNYR",
-        "non_major_specific_col": "NE SIBNER + GIBNER Non-ME",
         "sibner_col": "NE SIBNER + GIBNER Total",
         "major_event_col": "NE SIBNER + GIBNER ME",
     },
@@ -192,15 +189,6 @@ def render_reserving_kpi_page():
         default=[],
         key="reserving_kpi_ulr_comparison_lines",
     )
-    unreconciled = period_metrics.loc[
-        period_metrics["specific_reconciliation_difference"].notna()
-        & ~period_metrics["specific_reconciles"]
-    ]
-    if not unreconciled.empty:
-        st.warning(
-            "SIBNER does not reconcile to its underlying components for the selected scope. "
-            "Please check the upstream prepared data."
-        )
     ulr_comparison_metrics = aggregate_ulr_comparison_metrics(
         selected_scope_df, selected_ulr_comparison_views
     )
@@ -233,7 +221,8 @@ def render_reserving_kpi_page():
             lines. Ultimate Claims remains the full denominator. Streamlit sums amounts
             before calculating ratios; it does not recreate raw reserving logic. The
             upstream Dataiku dataset performs the raw reserving calculation. Negative reserve
-            releases remain visible.
+            releases remain visible. Non-ME is not stored separately in this frontend dataset;
+            if needed, derive it as total SIBNER minus Major Event.
             """
         )
 
@@ -310,7 +299,7 @@ def filter_reserving_segment(df, selected_segment):
 
 
 def aggregate_period_metrics(df, view_config):
-    """Sum amounts by period and derive ratios and reconciliation from those sums."""
+    """Sum amount columns by period and derive the displayed ratios."""
     if df.empty:
         return pd.DataFrame()
 
@@ -318,7 +307,6 @@ def aggregate_period_metrics(df, view_config):
         "premium": view_config["premium_col"],
         "ultimate": view_config["ultimate_col"],
         "gibner_amount": view_config["gibner_col"],
-        "non_major_specific_amount": view_config["non_major_specific_col"],
         "sibner_amount": view_config["sibner_col"],
         "major_event_amount": view_config["major_event_col"],
     }
@@ -330,22 +318,8 @@ def aggregate_period_metrics(df, view_config):
     )
     grouped["ulr"] = safe_ratio(grouped["ultimate"], grouped["premium"])
     grouped["gibner_ratio"] = safe_ratio(grouped["gibner_amount"], grouped["ultimate"])
-    grouped["non_major_specific_ratio"] = safe_ratio(
-        grouped["non_major_specific_amount"], grouped["ultimate"]
-    )
     grouped["sibner_ratio"] = safe_ratio(grouped["sibner_amount"], grouped["ultimate"])
     grouped["major_event_ratio"] = safe_ratio(grouped["major_event_amount"], grouped["ultimate"])
-    grouped["specific_reconciliation_difference"] = (
-        grouped["sibner_amount"]
-        - grouped["non_major_specific_amount"]
-        - grouped["major_event_amount"]
-    )
-    grouped["specific_reconciles"] = np.isclose(
-        grouped["specific_reconciliation_difference"].fillna(np.inf),
-        0,
-        atol=RECONCILIATION_TOLERANCE,
-        rtol=0,
-    )
     return grouped.sort_values(PERIOD_SORT_COLUMN, kind="stable").reset_index(drop=True)
 
 
@@ -613,7 +587,6 @@ def _required_amount_columns(view_config):
         view_config["premium_col"],
         view_config["ultimate_col"],
         view_config["gibner_col"],
-        view_config["non_major_specific_col"],
         view_config["sibner_col"],
         view_config["major_event_col"],
     ]
