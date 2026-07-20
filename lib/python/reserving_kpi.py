@@ -95,6 +95,13 @@ RESERVING_COMPONENTS = (
     },
 )
 
+ULR_COMPARISON_LINE_STYLES = {
+    "Gross Written ULR": {"color": "#7c3aed", "width": 4},
+    "Gross Earned ULR": {"color": "#db2777", "width": 4},
+    "Net Written ULR": {"color": "#0891b2", "width": 4},
+    "Net Earned ULR": {"color": "#475569", "width": 4},
+}
+
 
 def render_reserving_kpi_page():
     """Render the dedicated reserving KPI trend and diagnostic page."""
@@ -179,6 +186,12 @@ def render_reserving_kpi_page():
         "GIBNER, SIBNER and Major Event as a percentage of Ultimate Claims across "
         "underwriting periods."
     )
+    selected_ulr_comparison_views = st.multiselect(
+        "Show ULR comparison lines",
+        options=list(RESERVING_ULR_VIEW_OPTIONS),
+        default=[],
+        key="reserving_kpi_ulr_comparison_lines",
+    )
     unreconciled = period_metrics.loc[
         period_metrics["specific_reconciliation_difference"].notna()
         & ~period_metrics["specific_reconciles"]
@@ -188,8 +201,16 @@ def render_reserving_kpi_page():
             "SIBNER does not reconcile to its underlying components for the selected scope. "
             "Please check the upstream prepared data."
         )
+    ulr_comparison_metrics = aggregate_ulr_comparison_metrics(
+        selected_scope_df, selected_ulr_comparison_views
+    )
     st.plotly_chart(
-        plot_reserving_kpi_trend(period_metrics, selected_ulr_view),
+        plot_reserving_kpi_trend(
+            period_metrics,
+            selected_ulr_view,
+            ulr_comparison_metrics,
+            selected_ulr_comparison_views,
+        ),
         use_container_width=True,
         theme=None,
     )
@@ -328,6 +349,35 @@ def aggregate_period_metrics(df, view_config):
     return grouped.sort_values(PERIOD_SORT_COLUMN, kind="stable").reset_index(drop=True)
 
 
+def aggregate_ulr_comparison_metrics(df, ulr_views):
+    """Sum Ultimate and Premium amounts by period for optional ULR overlays."""
+    if df.empty or not ulr_views:
+        return pd.DataFrame()
+
+    period_columns = [PERIOD_SORT_COLUMN, PERIOD_DISPLAY_COLUMN]
+    metrics = df[period_columns].drop_duplicates().copy()
+    for view_name in ulr_views:
+        view_config = RESERVING_ULR_VIEW_OPTIONS[view_name]
+        ultimate_column = view_config["ultimate_col"]
+        premium_column = view_config["premium_col"]
+        grouped = (
+            df.groupby(period_columns, dropna=False)[[ultimate_column, premium_column]]
+            .sum(min_count=1)
+            .reset_index()
+            .rename(
+                columns={
+                    ultimate_column: f"{view_name}__ultimate",
+                    premium_column: f"{view_name}__premium",
+                }
+            )
+        )
+        grouped[f"{view_name}__ulr"] = safe_ratio(
+            grouped[f"{view_name}__ultimate"], grouped[f"{view_name}__premium"]
+        )
+        metrics = metrics.merge(grouped, on=period_columns, how="left")
+    return metrics.sort_values(PERIOD_SORT_COLUMN, kind="stable").reset_index(drop=True)
+
+
 def build_reserving_kpi_detail_table(df, view_config):
     """Build row-level values using amount columns and calculated decimal ratios."""
     prefix = view_config["prefix"]
@@ -421,8 +471,10 @@ def _reserving_kpi_table_column_widths(display_df):
     return widths
 
 
-def plot_reserving_kpi_trend(period_metrics, selected_ulr_view):
-    """Create the three reserving-component percentage traces for one ULR basis."""
+def plot_reserving_kpi_trend(
+    period_metrics, selected_ulr_view, ulr_comparison_metrics=None, ulr_comparison_views=None
+):
+    """Create reserve-component traces with optional ULR comparison overlays."""
     import plotly.graph_objects as go
 
     view_config = RESERVING_ULR_VIEW_OPTIONS[selected_ulr_view]
@@ -458,6 +510,38 @@ def plot_reserving_kpi_trend(period_metrics, selected_ulr_view):
                 ),
             )
         )
+    if ulr_comparison_metrics is not None and ulr_comparison_views:
+        for view_name in ulr_comparison_views:
+            view_config = RESERVING_ULR_VIEW_OPTIONS[view_name]
+            style = ULR_COMPARISON_LINE_STYLES[view_name]
+            formula = _ulr_formula_label(view_config)
+            customdata = np.column_stack(
+                [
+                    ulr_comparison_metrics[PERIOD_DISPLAY_COLUMN],
+                    np.full(len(ulr_comparison_metrics), view_name, dtype=object),
+                    np.full(len(ulr_comparison_metrics), formula, dtype=object),
+                    ulr_comparison_metrics[f"{view_name}__ultimate"].map(format_hover_currency),
+                    ulr_comparison_metrics[f"{view_name}__premium"].map(format_hover_currency),
+                ]
+            )
+            figure.add_trace(
+                go.Scatter(
+                    x=ulr_comparison_metrics[PERIOD_DISPLAY_COLUMN],
+                    y=ulr_comparison_metrics[f"{view_name}__ulr"],
+                    name=view_name,
+                    mode="lines",
+                    line=style,
+                    customdata=customdata,
+                    hovertemplate=(
+                        "<b>Underwriting period:</b> %{customdata[0]}<br>"
+                        "<b>Metric:</b> %{customdata[1]}<br>"
+                        "<b>Value:</b> %{y:.1%}<br>"
+                        "<b>Formula:</b> %{customdata[2]}<br>"
+                        "<b>Ultimate Claims:</b> %{customdata[3]}<br>"
+                        "<b>Premium:</b> %{customdata[4]}<extra></extra>"
+                    ),
+                )
+            )
     figure.update_layout(
         title="Reserving KPI Trends",
         template="plotly_white",
@@ -537,6 +621,10 @@ def _required_amount_columns(view_config):
 
 def _component_formula_label(view_config, component_label):
     return f"{view_config['prefix']} {component_label} / {view_config['prefix']} Ultimate"
+
+
+def _ulr_formula_label(view_config):
+    return f"{view_config['prefix']} Ultimate Claims / {view_config['premium_col']}"
 
 
 def _canonicalise_expected_columns(df):
