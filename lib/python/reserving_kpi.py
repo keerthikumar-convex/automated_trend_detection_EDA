@@ -31,56 +31,56 @@ RESERVING_ULR_VIEW_OPTIONS = {
         "prefix": "GW",
         "premium_col": "GWP",
         "ultimate_col": "GW Ult",
-        "gibnr_col": "GW IBNER + IBNYR",
+        "gibner_col": "GW IBNER + IBNYR",
         "non_major_specific_col": "GW SIBNER + GIBNER Non-ME",
-        "sibnr_col": "GW SIBNER + GIBNER Total",
+        "sibner_col": "GW SIBNER + GIBNER Total",
         "major_event_col": "GW SIBNER + GIBNER ME",
     },
     "Gross Earned ULR": {
         "prefix": "GE",
         "premium_col": "GEP",
         "ultimate_col": "GE Ult",
-        "gibnr_col": "GE IBNER + IBNYR",
+        "gibner_col": "GE IBNER + IBNYR",
         "non_major_specific_col": "GE SIBNER + GIBNER Non-ME",
-        "sibnr_col": "GE SIBNER + GIBNER Total",
+        "sibner_col": "GE SIBNER + GIBNER Total",
         "major_event_col": "GE SIBNER + GIBNER ME",
     },
     "Net Written ULR": {
         "prefix": "NW",
         "premium_col": "NWP",
         "ultimate_col": "NW Ult",
-        "gibnr_col": "NW IBNER + IBNYR",
+        "gibner_col": "NW IBNER + IBNYR",
         "non_major_specific_col": "NW SIBNER + GIBNER Non-ME",
-        "sibnr_col": "NW SIBNER + GIBNER Total",
+        "sibner_col": "NW SIBNER + GIBNER Total",
         "major_event_col": "NW SIBNER + GIBNER ME",
     },
     "Net Earned ULR": {
         "prefix": "NE",
         "premium_col": "NEP",
         "ultimate_col": "NE Ult",
-        "gibnr_col": "NE IBNER + IBNYR",
+        "gibner_col": "NE IBNER + IBNYR",
         "non_major_specific_col": "NE SIBNER + GIBNER Non-ME",
-        "sibnr_col": "NE SIBNER + GIBNER Total",
+        "sibner_col": "NE SIBNER + GIBNER Total",
         "major_event_col": "NE SIBNER + GIBNER ME",
     },
 }
 
 RESERVING_COMPONENTS = (
     {
-        "key": "gibnr",
-        "label": "GIBNR",
-        "trace_name": "GIBNR % of Ultimate Claims",
-        "metric_column": "gibnr_ratio",
-        "amount_metric_column": "gibnr_amount",
+        "key": "gibner",
+        "label": "GIBNER",
+        "trace_name": "GIBNER % of Ultimate Claims",
+        "metric_column": "gibner_ratio",
+        "amount_metric_column": "gibner_amount",
         "line": {"color": "#1f4e79", "width": 3, "dash": "solid"},
         "marker": {"size": 8, "symbol": "circle"},
     },
     {
-        "key": "sibnr",
-        "label": "SIBNR",
-        "trace_name": "SIBNR % of Ultimate Claims",
-        "metric_column": "sibnr_ratio",
-        "amount_metric_column": "sibnr_amount",
+        "key": "sibner",
+        "label": "SIBNER",
+        "trace_name": "SIBNER % of Ultimate Claims",
+        "metric_column": "sibner_ratio",
+        "amount_metric_column": "sibner_amount",
         "line": {"color": "#0f766e", "width": 3, "dash": "dash"},
         "marker": {"size": 8, "symbol": "diamond"},
     },
@@ -105,8 +105,8 @@ def render_reserving_kpi_page():
     _apply_page_style()
     st.title("Reserving KPI Analysis")
     st.caption(
-        "Review GIBNR, SIBNR and Major Event development across underwriting periods. "
-        "Major Event is shown separately but is already included within SIBNR."
+        "Review GIBNER, SIBNER and Major Event development across underwriting periods. "
+        "Major Event is shown separately but is already included within SIBNER."
     )
 
     with st.spinner("Loading reserving KPI dataset..."):
@@ -157,12 +157,12 @@ def render_reserving_kpi_page():
     cards[1].metric("Selected Ultimate Claims", format_currency(latest_metrics["ultimate"]))
     cards[2].metric("Selected ULR", format_percent(latest_metrics["ulr"]))
     cards[3].metric(
-        "GIBNR % of Ultimate Claims",
-        format_percent(latest_metrics["gibnr_ratio"]),
+        "GIBNER % of Ultimate Claims",
+        format_percent(latest_metrics["gibner_ratio"]),
     )
     cards[4].metric(
-        "SIBNR % of Ultimate Claims",
-        format_percent(latest_metrics["sibnr_ratio"]),
+        "SIBNER % of Ultimate Claims",
+        format_percent(latest_metrics["sibner_ratio"]),
     )
     cards[5].metric(
         "Major Event % of Ultimate Claims",
@@ -176,7 +176,7 @@ def render_reserving_kpi_page():
 
     st.subheader("Reserving KPI Trends")
     st.caption(
-        "GIBNR, SIBNR and Major Event as a percentage of Ultimate Claims across "
+        "GIBNER, SIBNER and Major Event as a percentage of Ultimate Claims across "
         "underwriting periods."
     )
     unreconciled = period_metrics.loc[
@@ -185,7 +185,7 @@ def render_reserving_kpi_page():
     ]
     if not unreconciled.empty:
         st.warning(
-            "SIBNR does not reconcile to its underlying components for the selected scope. "
+            "SIBNER does not reconcile to its underlying components for the selected scope. "
             "Please check the upstream prepared data."
         )
     st.plotly_chart(
@@ -197,18 +197,18 @@ def render_reserving_kpi_page():
     with st.expander("How these reserving KPIs are calculated"):
         st.markdown(
             """
-            - **GIBNR** = IBNER + IBNYR where `SPECIFIC_IBNR_FLAG = 0`.
-            - **SIBNR** = SIBNER + GIBNER where `SPECIFIC_IBNR_FLAG = 1` and
+            - **GIBNER** = IBNER + IBNYR where `SPECIFIC_IBNR_FLAG = 0`.
+            - **SIBNER** = SIBNER + GIBNER where `SPECIFIC_IBNR_FLAG = 1` and
               `CLAIM_SIZE` is AT, LL or ME.
             - **Major Event** = SIBNER + GIBNER where `SPECIFIC_IBNR_FLAG = 1`
               and `CLAIM_SIZE` is ME.
             - **ULR** = Ultimate Claims / Premium.
-            - **GIBNR % Ultimate** = GIBNR / Ultimate Claims.
-            - **SIBNR % Ultimate** = SIBNR / Ultimate Claims.
+            - **GIBNER % Ultimate** = GIBNER / Ultimate Claims.
+            - **SIBNER % Ultimate** = SIBNER / Ultimate Claims.
             - **Major Event % Ultimate** = Major Event / Ultimate Claims.
 
             Major Event is shown separately for additional detail, but is already included in
-            SIBNR: do not add it again, and do not sum the three chart
+            SIBNER: do not add it again, and do not sum the three chart
             lines. Ultimate Claims remains the full denominator. Streamlit sums amounts
             before calculating ratios; it does not recreate raw reserving logic. The
             upstream Dataiku dataset performs the raw reserving calculation. Negative reserve
@@ -296,9 +296,9 @@ def aggregate_period_metrics(df, view_config):
     amount_columns = {
         "premium": view_config["premium_col"],
         "ultimate": view_config["ultimate_col"],
-        "gibnr_amount": view_config["gibnr_col"],
+        "gibner_amount": view_config["gibner_col"],
         "non_major_specific_amount": view_config["non_major_specific_col"],
-        "sibnr_amount": view_config["sibnr_col"],
+        "sibner_amount": view_config["sibner_col"],
         "major_event_amount": view_config["major_event_col"],
     }
     grouped = (
@@ -308,14 +308,14 @@ def aggregate_period_metrics(df, view_config):
         .rename(columns={column: metric for metric, column in amount_columns.items()})
     )
     grouped["ulr"] = safe_ratio(grouped["ultimate"], grouped["premium"])
-    grouped["gibnr_ratio"] = safe_ratio(grouped["gibnr_amount"], grouped["ultimate"])
+    grouped["gibner_ratio"] = safe_ratio(grouped["gibner_amount"], grouped["ultimate"])
     grouped["non_major_specific_ratio"] = safe_ratio(
         grouped["non_major_specific_amount"], grouped["ultimate"]
     )
-    grouped["sibnr_ratio"] = safe_ratio(grouped["sibnr_amount"], grouped["ultimate"])
+    grouped["sibner_ratio"] = safe_ratio(grouped["sibner_amount"], grouped["ultimate"])
     grouped["major_event_ratio"] = safe_ratio(grouped["major_event_amount"], grouped["ultimate"])
     grouped["specific_reconciliation_difference"] = (
-        grouped["sibnr_amount"]
+        grouped["sibner_amount"]
         - grouped["non_major_specific_amount"]
         - grouped["major_event_amount"]
     )
@@ -339,11 +339,11 @@ def build_reserving_kpi_detail_table(df, view_config):
             view_config["premium_col"]: df[view_config["premium_col"]],
             f"{prefix} Ultimate Claims": ultimate,
             f"{prefix} ULR": safe_ratio(ultimate, df[view_config["premium_col"]]),
-            f"{prefix} GIBNR": df[view_config["gibnr_col"]],
-            f"{prefix} GIBNR % Ultimate": safe_ratio(df[view_config["gibnr_col"]], ultimate),
-            f"{prefix} SIBNR": df[view_config["sibnr_col"]],
-            f"{prefix} SIBNR % Ultimate": safe_ratio(
-                df[view_config["sibnr_col"]], ultimate
+            f"{prefix} GIBNER": df[view_config["gibner_col"]],
+            f"{prefix} GIBNER % Ultimate": safe_ratio(df[view_config["gibner_col"]], ultimate),
+            f"{prefix} SIBNER": df[view_config["sibner_col"]],
+            f"{prefix} SIBNER % Ultimate": safe_ratio(
+                df[view_config["sibner_col"]], ultimate
             ),
             f"{prefix} Major Event": df[view_config["major_event_col"]],
             f"{prefix} Major Event % Ultimate": safe_ratio(df[view_config["major_event_col"]], ultimate),
@@ -528,9 +528,9 @@ def _required_amount_columns(view_config):
     return [
         view_config["premium_col"],
         view_config["ultimate_col"],
-        view_config["gibnr_col"],
+        view_config["gibner_col"],
         view_config["non_major_specific_col"],
-        view_config["sibnr_col"],
+        view_config["sibner_col"],
         view_config["major_event_col"],
     ]
 
