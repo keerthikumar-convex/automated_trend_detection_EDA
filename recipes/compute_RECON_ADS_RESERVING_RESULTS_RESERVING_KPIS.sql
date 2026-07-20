@@ -1,202 +1,3 @@
-/* SELECT
-    entity,
-    reserving_segment,
-    underwriting_period,
-
-    /* Existing premium fields */
-    SUM(CASE
-        WHEN ri_type IN ('gross')
-         AND object IN ('premium')
-         AND earned_status IN ('earned','unearned')
-        THEN value_usd
-    END) AS "GWP",
-
-    SUM(CASE
-        WHEN ri_type IN ('gross')
-         AND object IN ('premium')
-         AND earned_status IN ('earned')
-        THEN value_usd
-    END) AS "GEP",
-
-    SUM(CASE
-        WHEN ri_type IN ('gross','ceded_QS','ceded_WAQS','ceded_FAC','ceded_XoL','ceded_XoL_Agg')
-         AND object IN ('premium')
-         AND earned_status IN ('earned','unearned')
-        THEN value_usd
-    END) AS "NWP",
-
-    SUM(CASE
-        WHEN ri_type IN ('gross','ceded_QS','ceded_WAQS','ceded_FAC','ceded_XoL','ceded_XoL_Agg')
-         AND object IN ('premium')
-         AND earned_status IN ('earned')
-        THEN value_usd
-    END) AS "NEP",
-
-    /* Existing ultimate claims fields - same denominator Patricia referred to */
-    SUM(CASE
-        WHEN ri_type IN ('gross')
-         AND object IN ('IBNER','IBNYR','SIBNER','GIBNER','incurred_claims','ENID_loading')
-         AND earned_status IN ('earned','unearned')
-         AND claim_size IN ('AT','LL','ME')
-        THEN value_usd
-    END) AS "GW Ult",
-
-    SUM(CASE
-        WHEN ri_type IN ('gross')
-         AND object IN ('IBNER','IBNYR','SIBNER','GIBNER','incurred_claims','ENID_loading')
-         AND earned_status IN ('earned')
-         AND claim_size IN ('AT','LL','ME')
-        THEN value_usd
-    END) AS "GE Ult",
-
-    SUM(CASE
-        WHEN ri_type IN ('gross','ceded_QS','ceded_WAQS','ceded_FAC','ceded_XoL','ceded_XoL_Agg')
-         AND object IN ('IBNER','IBNYR','SIBNER','GIBNER','incurred_claims','ENID_loading')
-         AND earned_status IN ('earned','unearned')
-         AND claim_size IN ('AT','LL','ME')
-        THEN value_usd
-    END) AS "NW Ult",
-
-    SUM(CASE
-        WHEN ri_type IN ('gross','ceded_QS','ceded_WAQS','ceded_FAC','ceded_XoL','ceded_XoL_Agg')
-         AND object IN ('IBNER','IBNYR','SIBNER','GIBNER','incurred_claims','ENID_loading')
-         AND earned_status IN ('earned')
-         AND claim_size IN ('AT','LL','ME')
-        THEN value_usd
-    END) AS "NE Ult",
-
-    /* New GIBNR fields */
-    SUM(CASE
-        WHEN ri_type IN ('gross')
-         AND object = 'GIBNER'
-         AND earned_status IN ('earned','unearned')
-         AND claim_size IN ('AT','LL','ME')
-        THEN value_usd
-    END) AS "GW GIBNR",
-
-    SUM(CASE
-        WHEN ri_type IN ('gross')
-         AND object = 'GIBNER'
-         AND earned_status IN ('earned')
-         AND claim_size IN ('AT','LL','ME')
-        THEN value_usd
-    END) AS "GE GIBNR",
-
-    SUM(CASE
-        WHEN ri_type IN ('gross','ceded_QS','ceded_WAQS','ceded_FAC','ceded_XoL','ceded_XoL_Agg')
-         AND object = 'GIBNER'
-         AND earned_status IN ('earned','unearned')
-         AND claim_size IN ('AT','LL','ME')
-        THEN value_usd
-    END) AS "NW GIBNR",
-
-    SUM(CASE
-        WHEN ri_type IN ('gross','ceded_QS','ceded_WAQS','ceded_FAC','ceded_XoL','ceded_XoL_Agg')
-         AND object = 'GIBNER'
-         AND earned_status IN ('earned')
-         AND claim_size IN ('AT','LL','ME')
-        THEN value_usd
-    END) AS "NE GIBNR",
-
-    /* New SIBNR fields */
-    SUM(CASE
-        WHEN ri_type IN ('gross')
-         AND object = 'SIBNER'
-         AND earned_status IN ('earned','unearned')
-         AND claim_size IN ('AT','LL','ME')
-        THEN value_usd
-    END) AS "GW SIBNR",
-
-    SUM(CASE
-        WHEN ri_type IN ('gross')
-         AND object = 'SIBNER'
-         AND earned_status IN ('earned')
-         AND claim_size IN ('AT','LL','ME')
-        THEN value_usd
-    END) AS "GE SIBNR",
-
-    SUM(CASE
-        WHEN ri_type IN ('gross','ceded_QS','ceded_WAQS','ceded_FAC','ceded_XoL','ceded_XoL_Agg')
-         AND object = 'SIBNER'
-         AND earned_status IN ('earned','unearned')
-         AND claim_size IN ('AT','LL','ME')
-        THEN value_usd
-    END) AS "NW SIBNR",
-
-    SUM(CASE
-        WHEN ri_type IN ('gross','ceded_QS','ceded_WAQS','ceded_FAC','ceded_XoL','ceded_XoL_Agg')
-         AND object = 'SIBNER'
-         AND earned_status IN ('earned')
-         AND claim_size IN ('AT','LL','ME')
-        THEN value_usd
-    END) AS "NE SIBNR",
-
-    /* New Major Event reserve fields: ME is identified by claim_size = 'ME' */
-    SUM(CASE
-        WHEN ri_type IN ('gross')
-         AND object IN ('IBNER','IBNYR','SIBNER','GIBNER','incurred_claims','ENID_loading')
-         AND earned_status IN ('earned','unearned')
-         AND claim_size = 'ME'
-        THEN value_usd
-    END) AS "GW Major Event",
-
-    SUM(CASE
-        WHEN ri_type IN ('gross')
-         AND object IN ('IBNER','IBNYR','SIBNER','GIBNER','incurred_claims','ENID_loading')
-         AND earned_status IN ('earned')
-         AND claim_size = 'ME'
-        THEN value_usd
-    END) AS "GE Major Event",
-
-    SUM(CASE
-        WHEN ri_type IN ('gross','ceded_QS','ceded_WAQS','ceded_FAC','ceded_XoL','ceded_XoL_Agg')
-         AND object IN ('IBNER','IBNYR','SIBNER','GIBNER','incurred_claims','ENID_loading')
-         AND earned_status IN ('earned','unearned')
-         AND claim_size = 'ME'
-        THEN value_usd
-    END) AS "NW Major Event",
-
-    SUM(CASE
-        WHEN ri_type IN ('gross','ceded_QS','ceded_WAQS','ceded_FAC','ceded_XoL','ceded_XoL_Agg')
-         AND object IN ('IBNER','IBNYR','SIBNER','GIBNER','incurred_claims','ENID_loading')
-         AND earned_status IN ('earned')
-         AND claim_size = 'ME'
-        THEN value_usd
-    END) AS "NE Major Event",
-
-    /* Existing ULRs */
-    "GW Ult" / NULLIF("GWP", 0) AS "GW ULR",
-    "GE Ult" / NULLIF("GEP", 0) AS "GE ULR",
-    "NW Ult" / NULLIF("NWP", 0) AS "NW ULR",
-    "NE Ult" / NULLIF("NEP", 0) AS "NE ULR",
-
-    /* New KPIs */
-    "GW GIBNR" / NULLIF("GW Ult", 0) AS "GW GIBNR % Ult",
-    "GE GIBNR" / NULLIF("GE Ult", 0) AS "GE GIBNR % Ult",
-    "NW GIBNR" / NULLIF("NW Ult", 0) AS "NW GIBNR % Ult",
-    "NE GIBNR" / NULLIF("NE Ult", 0) AS "NE GIBNR % Ult",
-
-    ("GW SIBNR" + "GW Major Event") / NULLIF("GW Ult", 0) AS "GW SIBNR + ME % Ult",
-    ("GE SIBNR" + "GE Major Event") / NULLIF("GE Ult", 0) AS "GE SIBNR + ME % Ult",
-    ("NW SIBNR" + "NW Major Event") / NULLIF("NW Ult", 0) AS "NW SIBNR + ME % Ult",
-    ("NE SIBNR" + "NE Major Event") / NULLIF("NE Ult", 0) AS "NE SIBNR + ME % Ult"
-
-FROM ${tbl:RECON_ADS_RESERVING_RESULTS_VERSIONED_FULL}
-
-GROUP BY
-    entity,
-    reserving_segment,
-    underwriting_period
-
-ORDER BY
-    entity,
-    reserving_segment,
-    underwriting_period; */
-    
-    
-    
-    
-    
 WITH base_calc AS (
 
     SELECT
@@ -263,7 +64,7 @@ WITH base_calc AS (
            EXISTING ULTIMATE CLAIMS CALCULATIONS
 
            These remain unchanged and are used as the denominator.
-           The SPECIFIC_IBNR_FLAG is not applied here.
+           SPECIFIC_IBNR_FLAG is not applied to Ultimate Claims.
            ========================================================= */
 
         SUM(CASE
@@ -346,10 +147,15 @@ WITH base_calc AS (
 
 
         /* =========================================================
-           GIBNR / NORMAL OR NON-SPECIFIC IBNR
+           IBNER + IBNYR
 
-           GIBNR = IBNER + IBNYR
-           Only where SPECIFIC_IBNR_FLAG = 0.
+           Keep the original object names in the output.
+
+           Business interpretation:
+           Normal / non-specific IBNR.
+
+           Filter:
+           SPECIFIC_IBNR_FLAG = 0.
            ========================================================= */
 
         SUM(CASE
@@ -360,7 +166,7 @@ WITH base_calc AS (
              AND claim_size IN ('AT', 'LL', 'ME')
             THEN value_usd
             ELSE 0
-        END) AS "GW GIBNR",
+        END) AS "GW IBNER + IBNYR",
 
         SUM(CASE
             WHEN ri_type = 'gross'
@@ -370,7 +176,7 @@ WITH base_calc AS (
              AND claim_size IN ('AT', 'LL', 'ME')
             THEN value_usd
             ELSE 0
-        END) AS "GE GIBNR",
+        END) AS "GE IBNER + IBNYR",
 
         SUM(CASE
             WHEN ri_type IN (
@@ -387,7 +193,7 @@ WITH base_calc AS (
              AND claim_size IN ('AT', 'LL', 'ME')
             THEN value_usd
             ELSE 0
-        END) AS "NW GIBNR",
+        END) AS "NW IBNER + IBNYR",
 
         SUM(CASE
             WHEN ri_type IN (
@@ -404,17 +210,17 @@ WITH base_calc AS (
              AND claim_size IN ('AT', 'LL', 'ME')
             THEN value_usd
             ELSE 0
-        END) AS "NE GIBNR",
+        END) AS "NE IBNER + IBNYR",
 
 
         /* =========================================================
-           SIBNR EXCLUDING MAJOR EVENT
+           SIBNER + GIBNER: NON-MAJOR COMPONENT
 
-           SIBNR = SIBNER + GIBNER
-           Only where SPECIFIC_IBNR_FLAG = 1.
+           Keep both original object names in the output.
 
-           AT and LL are included here.
-           ME is calculated separately below.
+           Filter:
+           SPECIFIC_IBNR_FLAG = 1
+           CLAIM_SIZE = AT or LL.
            ========================================================= */
 
         SUM(CASE
@@ -425,7 +231,7 @@ WITH base_calc AS (
              AND claim_size IN ('AT', 'LL')
             THEN value_usd
             ELSE 0
-        END) AS "GW SIBNR",
+        END) AS "GW SIBNER + GIBNER Non-ME",
 
         SUM(CASE
             WHEN ri_type = 'gross'
@@ -435,7 +241,7 @@ WITH base_calc AS (
              AND claim_size IN ('AT', 'LL')
             THEN value_usd
             ELSE 0
-        END) AS "GE SIBNR",
+        END) AS "GE SIBNER + GIBNER Non-ME",
 
         SUM(CASE
             WHEN ri_type IN (
@@ -452,7 +258,7 @@ WITH base_calc AS (
              AND claim_size IN ('AT', 'LL')
             THEN value_usd
             ELSE 0
-        END) AS "NW SIBNR",
+        END) AS "NW SIBNER + GIBNER Non-ME",
 
         SUM(CASE
             WHEN ri_type IN (
@@ -469,15 +275,17 @@ WITH base_calc AS (
              AND claim_size IN ('AT', 'LL')
             THEN value_usd
             ELSE 0
-        END) AS "NE SIBNR",
+        END) AS "NE SIBNER + GIBNER Non-ME",
 
 
         /* =========================================================
-           MAJOR EVENT
+           SIBNER + GIBNER: MAJOR EVENT COMPONENT
 
-           Major Event = SIBNER + GIBNER
-           Only where SPECIFIC_IBNR_FLAG = 1
-           and CLAIM_SIZE = ME.
+           Major Event remains separate.
+
+           Filter:
+           SPECIFIC_IBNR_FLAG = 1
+           CLAIM_SIZE = ME.
            ========================================================= */
 
         SUM(CASE
@@ -488,7 +296,7 @@ WITH base_calc AS (
              AND claim_size = 'ME'
             THEN value_usd
             ELSE 0
-        END) AS "GW Major Event",
+        END) AS "GW SIBNER + GIBNER ME",
 
         SUM(CASE
             WHEN ri_type = 'gross'
@@ -498,7 +306,7 @@ WITH base_calc AS (
              AND claim_size = 'ME'
             THEN value_usd
             ELSE 0
-        END) AS "GE Major Event",
+        END) AS "GE SIBNER + GIBNER ME",
 
         SUM(CASE
             WHEN ri_type IN (
@@ -515,7 +323,7 @@ WITH base_calc AS (
              AND claim_size = 'ME'
             THEN value_usd
             ELSE 0
-        END) AS "NW Major Event",
+        END) AS "NW SIBNER + GIBNER ME",
 
         SUM(CASE
             WHEN ri_type IN (
@@ -532,16 +340,19 @@ WITH base_calc AS (
              AND claim_size = 'ME'
             THEN value_usd
             ELSE 0
-        END) AS "NE Major Event",
+        END) AS "NE SIBNER + GIBNER ME",
 
 
         /* =========================================================
-           COMBINED SIBNR + ME
+           SIBNER + GIBNER: TOTAL
 
-           This is the total Specific IBNR:
-           SIBNER + GIBNER where SPECIFIC_IBNR_FLAG = 1.
+           This is the total specific IBNR.
 
-           AT, LL and ME are included once.
+           It includes:
+           - Non-major rows: AT and LL
+           - Major Event rows: ME
+
+           Each row is included once.
            ========================================================= */
 
         SUM(CASE
@@ -552,7 +363,7 @@ WITH base_calc AS (
              AND claim_size IN ('AT', 'LL', 'ME')
             THEN value_usd
             ELSE 0
-        END) AS "GW SIBNR + ME",
+        END) AS "GW SIBNER + GIBNER Total",
 
         SUM(CASE
             WHEN ri_type = 'gross'
@@ -562,7 +373,7 @@ WITH base_calc AS (
              AND claim_size IN ('AT', 'LL', 'ME')
             THEN value_usd
             ELSE 0
-        END) AS "GE SIBNR + ME",
+        END) AS "GE SIBNER + GIBNER Total",
 
         SUM(CASE
             WHEN ri_type IN (
@@ -579,7 +390,7 @@ WITH base_calc AS (
              AND claim_size IN ('AT', 'LL', 'ME')
             THEN value_usd
             ELSE 0
-        END) AS "NW SIBNR + ME",
+        END) AS "NW SIBNER + GIBNER Total",
 
         SUM(CASE
             WHEN ri_type IN (
@@ -596,7 +407,7 @@ WITH base_calc AS (
              AND claim_size IN ('AT', 'LL', 'ME')
             THEN value_usd
             ELSE 0
-        END) AS "NE SIBNR + ME"
+        END) AS "NE SIBNER + GIBNER Total"
 
     FROM ${tbl:RECON_ADS_RESERVING_RESULTS_VERSIONED_FULL}
 
@@ -612,142 +423,99 @@ SELECT
     reserving_segment,
     underwriting_period,
 
-    /* =========================================================
-       PREMIUM
-       ========================================================= */
-
+    /* Premium */
     "GWP",
     "GEP",
     "NWP",
     "NEP",
 
-
-    /* =========================================================
-       ULTIMATE CLAIMS
-       ========================================================= */
-
+    /* Ultimate Claims */
     "GW Ult",
     "GE Ult",
     "NW Ult",
     "NE Ult",
 
-
-    /* =========================================================
-       ULTIMATE LOSS RATIOS
-       ========================================================= */
-
+    /* Ultimate Loss Ratios */
     "GW Ult" / NULLIF("GWP", 0) AS "GW ULR",
     "GE Ult" / NULLIF("GEP", 0) AS "GE ULR",
     "NW Ult" / NULLIF("NWP", 0) AS "NW ULR",
     "NE Ult" / NULLIF("NEP", 0) AS "NE ULR",
 
+    /* IBNER + IBNYR amounts */
+    "GW IBNER + IBNYR",
+    "GE IBNER + IBNYR",
+    "NW IBNER + IBNYR",
+    "NE IBNER + IBNYR",
 
-    /* =========================================================
-       GIBNR / NORMAL IBNR AMOUNTS
-       ========================================================= */
+    /* SIBNER + GIBNER non-major amounts */
+    "GW SIBNER + GIBNER Non-ME",
+    "GE SIBNER + GIBNER Non-ME",
+    "NW SIBNER + GIBNER Non-ME",
+    "NE SIBNER + GIBNER Non-ME",
 
-    "GW GIBNR",
-    "GE GIBNR",
-    "NW GIBNR",
-    "NE GIBNR",
+    /* SIBNER + GIBNER Major Event amounts */
+    "GW SIBNER + GIBNER ME",
+    "GE SIBNER + GIBNER ME",
+    "NW SIBNER + GIBNER ME",
+    "NE SIBNER + GIBNER ME",
 
+    /* SIBNER + GIBNER total amounts */
+    "GW SIBNER + GIBNER Total",
+    "GE SIBNER + GIBNER Total",
+    "NW SIBNER + GIBNER Total",
+    "NE SIBNER + GIBNER Total",
 
-    /* =========================================================
-       SIBNR AMOUNTS EXCLUDING MAJOR EVENT
-       ========================================================= */
+    /* IBNER + IBNYR % Ultimate */
+    "GW IBNER + IBNYR" / NULLIF("GW Ult", 0)
+        AS "GW IBNER + IBNYR % Ult",
 
-    "GW SIBNR",
-    "GE SIBNR",
-    "NW SIBNR",
-    "NE SIBNR",
+    "GE IBNER + IBNYR" / NULLIF("GE Ult", 0)
+        AS "GE IBNER + IBNYR % Ult",
 
+    "NW IBNER + IBNYR" / NULLIF("NW Ult", 0)
+        AS "NW IBNER + IBNYR % Ult",
 
-    /* =========================================================
-       MAJOR EVENT AMOUNTS
-       ========================================================= */
+    "NE IBNER + IBNYR" / NULLIF("NE Ult", 0)
+        AS "NE IBNER + IBNYR % Ult",
 
-    "GW Major Event",
-    "GE Major Event",
-    "NW Major Event",
-    "NE Major Event",
+    /* SIBNER + GIBNER non-major % Ultimate */
+    "GW SIBNER + GIBNER Non-ME" / NULLIF("GW Ult", 0)
+        AS "GW SIBNER + GIBNER Non-ME % Ult",
 
+    "GE SIBNER + GIBNER Non-ME" / NULLIF("GE Ult", 0)
+        AS "GE SIBNER + GIBNER Non-ME % Ult",
 
-    /* =========================================================
-       COMBINED SIBNR + ME AMOUNTS
-       ========================================================= */
+    "NW SIBNER + GIBNER Non-ME" / NULLIF("NW Ult", 0)
+        AS "NW SIBNER + GIBNER Non-ME % Ult",
 
-    "GW SIBNR + ME",
-    "GE SIBNR + ME",
-    "NW SIBNR + ME",
-    "NE SIBNR + ME",
+    "NE SIBNER + GIBNER Non-ME" / NULLIF("NE Ult", 0)
+        AS "NE SIBNER + GIBNER Non-ME % Ult",
 
+    /* SIBNER + GIBNER Major Event % Ultimate */
+    "GW SIBNER + GIBNER ME" / NULLIF("GW Ult", 0)
+        AS "GW SIBNER + GIBNER ME % Ult",
 
-    /* =========================================================
-       GIBNR % OF ULTIMATE CLAIMS
-       ========================================================= */
+    "GE SIBNER + GIBNER ME" / NULLIF("GE Ult", 0)
+        AS "GE SIBNER + GIBNER ME % Ult",
 
-    "GW GIBNR" / NULLIF("GW Ult", 0)
-        AS "GW GIBNR % Ult",
+    "NW SIBNER + GIBNER ME" / NULLIF("NW Ult", 0)
+        AS "NW SIBNER + GIBNER ME % Ult",
 
-    "GE GIBNR" / NULLIF("GE Ult", 0)
-        AS "GE GIBNR % Ult",
+    "NE SIBNER + GIBNER ME" / NULLIF("NE Ult", 0)
+        AS "NE SIBNER + GIBNER ME % Ult",
 
-    "NW GIBNR" / NULLIF("NW Ult", 0)
-        AS "NW GIBNR % Ult",
+    /* SIBNER + GIBNER total % Ultimate */
+    "GW SIBNER + GIBNER Total" / NULLIF("GW Ult", 0)
+        AS "GW SIBNER + GIBNER Total % Ult",
 
-    "NE GIBNR" / NULLIF("NE Ult", 0)
-        AS "NE GIBNR % Ult",
+    "GE SIBNER + GIBNER Total" / NULLIF("GE Ult", 0)
+        AS "GE SIBNER + GIBNER Total % Ult",
 
+    "NW SIBNER + GIBNER Total" / NULLIF("NW Ult", 0)
+        AS "NW SIBNER + GIBNER Total % Ult",
 
-    /* =========================================================
-       SIBNR % OF ULTIMATE CLAIMS, EXCLUDING MAJOR EVENT
-       ========================================================= */
-
-    "GW SIBNR" / NULLIF("GW Ult", 0)
-        AS "GW SIBNR % Ult",
-
-    "GE SIBNR" / NULLIF("GE Ult", 0)
-        AS "GE SIBNR % Ult",
-
-    "NW SIBNR" / NULLIF("NW Ult", 0)
-        AS "NW SIBNR % Ult",
-
-    "NE SIBNR" / NULLIF("NE Ult", 0)
-        AS "NE SIBNR % Ult",
-
-
-    /* =========================================================
-       MAJOR EVENT % OF ULTIMATE CLAIMS
-       ========================================================= */
-
-    "GW Major Event" / NULLIF("GW Ult", 0)
-        AS "GW Major Event % Ult",
-
-    "GE Major Event" / NULLIF("GE Ult", 0)
-        AS "GE Major Event % Ult",
-
-    "NW Major Event" / NULLIF("NW Ult", 0)
-        AS "NW Major Event % Ult",
-
-    "NE Major Event" / NULLIF("NE Ult", 0)
-        AS "NE Major Event % Ult",
-
-
-    /* =========================================================
-       COMBINED SIBNR + ME % OF ULTIMATE CLAIMS
-       ========================================================= */
-
-    "GW SIBNR + ME" / NULLIF("GW Ult", 0)
-        AS "GW SIBNR + ME % Ult",
-
-    "GE SIBNR + ME" / NULLIF("GE Ult", 0)
-        AS "GE SIBNR + ME % Ult",
-
-    "NW SIBNR + ME" / NULLIF("NW Ult", 0)
-        AS "NW SIBNR + ME % Ult",
-
-    "NE SIBNR + ME" / NULLIF("NE Ult", 0)
-        AS "NE SIBNR + ME % Ult"
+    "NE SIBNER + GIBNER Total" / NULLIF("NE Ult", 0)
+        AS "NE SIBNER + GIBNER Total % Ult"
 
 FROM base_calc
 
