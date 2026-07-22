@@ -230,6 +230,41 @@
     "globalSearchQuery": "",
     "explorationFilters": [
       {
+        "column": "RI_TYPE",
+        "type": "columnFilter",
+        "currentMode": "FACET",
+        "active": true,
+        "facet": {
+          "type": "facet",
+          "column": "RI_TYPE",
+          "columnType": "ALPHANUM",
+          "currentMode": "ALPHANUM",
+          "sort": "count",
+          "selectedValues": {
+            "gross": true
+          }
+        },
+        "alphanumFilter": {
+          "type": "alphanum",
+          "column": "RI_TYPE",
+          "selectedValues": [],
+          "params": {
+            "mode": "full_string",
+            "normalization": "exact"
+          }
+        },
+        "validityFilter": {
+          "type": "validity",
+          "column": "RI_TYPE",
+          "params": {
+            "type": "Text",
+            "ok": true,
+            "nok": true,
+            "empty": true
+          }
+        }
+      },
+      {
         "column": "OBJECT",
         "type": "columnFilter",
         "currentMode": "FACET",
@@ -241,7 +276,8 @@
           "currentMode": "ALPHANUM",
           "sort": "count",
           "selectedValues": {
-            "total_IBNR": true
+            "total_IBNR": true,
+            "incurred_claims": true
           }
         },
         "alphanumFilter": {
