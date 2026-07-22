@@ -155,7 +155,7 @@
       "ENTITY": 100,
       "RESERVING_SEGMENT": 246,
       "WRITTEN_STATUS": 148,
-      "EARNED_STATUS": 113,
+      "EARNED_STATUS": 221,
       "RI_TYPE": 141,
       "CLAIM_SIZE": 100,
       "CLAIM_TYPE": 100,
@@ -230,41 +230,6 @@
     "globalSearchQuery": "",
     "explorationFilters": [
       {
-        "column": "RI_TYPE",
-        "type": "columnFilter",
-        "currentMode": "FACET",
-        "active": true,
-        "facet": {
-          "type": "facet",
-          "column": "RI_TYPE",
-          "columnType": "ALPHANUM",
-          "currentMode": "ALPHANUM",
-          "sort": "count",
-          "selectedValues": {
-            "gross": true
-          }
-        },
-        "alphanumFilter": {
-          "type": "alphanum",
-          "column": "RI_TYPE",
-          "selectedValues": [],
-          "params": {
-            "mode": "full_string",
-            "normalization": "exact"
-          }
-        },
-        "validityFilter": {
-          "type": "validity",
-          "column": "RI_TYPE",
-          "params": {
-            "type": "Text",
-            "ok": true,
-            "nok": true,
-            "empty": true
-          }
-        }
-      },
-      {
         "column": "OBJECT",
         "type": "columnFilter",
         "currentMode": "FACET",
@@ -275,10 +240,7 @@
           "columnType": "ALPHANUM",
           "currentMode": "ALPHANUM",
           "sort": "count",
-          "selectedValues": {
-            "total_IBNR": true,
-            "incurred_claims": true
-          }
+          "selectedValues": {}
         },
         "alphanumFilter": {
           "type": "alphanum",
