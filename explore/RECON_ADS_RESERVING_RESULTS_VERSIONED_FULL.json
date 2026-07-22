@@ -240,7 +240,9 @@
           "columnType": "ALPHANUM",
           "currentMode": "ALPHANUM",
           "sort": "count",
-          "selectedValues": {}
+          "selectedValues": {
+            "total_IBNR": true
+          }
         },
         "alphanumFilter": {
           "type": "alphanum",
