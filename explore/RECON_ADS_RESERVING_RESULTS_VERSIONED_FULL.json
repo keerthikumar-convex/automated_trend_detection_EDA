@@ -240,7 +240,9 @@
           "columnType": "ALPHANUM",
           "currentMode": "ALPHANUM",
           "sort": "count",
-          "selectedValues": {}
+          "selectedValues": {
+            "total_IBNR": true
+          }
         },
         "alphanumFilter": {
           "type": "alphanum",
@@ -254,6 +256,41 @@
         "validityFilter": {
           "type": "validity",
           "column": "OBJECT",
+          "params": {
+            "type": "Text",
+            "ok": true,
+            "nok": true,
+            "empty": true
+          }
+        }
+      },
+      {
+        "column": "RI_TYPE",
+        "type": "columnFilter",
+        "currentMode": "FACET",
+        "active": true,
+        "facet": {
+          "type": "facet",
+          "column": "RI_TYPE",
+          "columnType": "ALPHANUM",
+          "currentMode": "ALPHANUM",
+          "sort": "count",
+          "selectedValues": {
+            "gross": true
+          }
+        },
+        "alphanumFilter": {
+          "type": "alphanum",
+          "column": "RI_TYPE",
+          "selectedValues": [],
+          "params": {
+            "mode": "full_string",
+            "normalization": "exact"
+          }
+        },
+        "validityFilter": {
+          "type": "validity",
+          "column": "RI_TYPE",
           "params": {
             "type": "Text",
             "ok": true,
