@@ -1031,10 +1031,10 @@
         "mode": "SQL",
         "id": "boseRie4Jk0a",
         "runOn": 1784800553696,
-        "runIn": 12877,
+        "runIn": 992,
         "runBy": "keerthi.kumar",
         "connection": "ActuarialODS",
-        "state": "RUNNING",
+        "state": "DONE",
         "futureId": "oGp0iddy",
         "hash": "5dfd0f6d00c5a3dbfbca33b745a6d400",
         "querySettings": {
