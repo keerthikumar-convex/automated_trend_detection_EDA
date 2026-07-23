@@ -527,14 +527,29 @@ def render_ibnr_burn_rate_section(selected_segment):
     period_metrics = aggregate_ibnr_burn_rate_by_underwriting_period(selected_scope_df)
     if period_metrics.empty:
         st.info("No valid underwriting periods are available for IBNR burn-rate analysis.")
-    elif period_metrics["ibnr_burn_rate"].notna().any():
+        return
+
+    exclude_2019 = st.checkbox(
+        "Exclude 2019 underwriting period from chart",
+        value=False,
+        key="ibnr_burn_rate_exclude_2019",
+        help="This affects only the chart; the IBNR Burn Rate Detail table remains complete.",
+    )
+    chart_metrics = (
+        period_metrics.loc[~_is_underwriting_year(period_metrics, 2019)].copy()
+        if exclude_2019
+        else period_metrics
+    )
+    if chart_metrics.empty:
+        st.info("No underwriting periods remain after excluding 2019 from the chart.")
+    elif chart_metrics["ibnr_burn_rate"].notna().any():
         st.plotly_chart(
-            plot_ibnr_burn_rate_by_underwriting_period(period_metrics),
+            plot_ibnr_burn_rate_by_underwriting_period(chart_metrics),
             use_container_width=True,
             theme=None,
         )
-    elif period_metrics["previous_total_ibnr"].isna().all() or (
-        period_metrics["previous_total_ibnr"].fillna(0) == 0
+    elif chart_metrics["previous_total_ibnr"].isna().all() or (
+        chart_metrics["previous_total_ibnr"].fillna(0) == 0
     ).all():
         st.info("Previous total IBNR is zero or null for all displayed underwriting periods.")
     else:
@@ -950,3 +965,14 @@ def _has_valid_underwriting_period(df):
         return False
     periods = df[UNDERWRITING_PERIOD_COLUMN]
     return periods.notna().any() and periods.dropna().astype(str).str.strip().ne("").any()
+
+
+def _is_underwriting_year(df, year):
+    """Identify a year in a display label, including labels such as ``AY 2019``."""
+    if PERIOD_DISPLAY_COLUMN not in df.columns:
+        return pd.Series(False, index=df.index)
+    return df[PERIOD_DISPLAY_COLUMN].astype(str).str.contains(
+        rf"(?<!\d){int(year)}(?:\.0+)?(?!\d)",
+        regex=True,
+        na=False,
+    )
