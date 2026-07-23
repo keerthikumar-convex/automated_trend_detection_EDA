@@ -982,6 +982,28 @@
         },
         "sql": "SELECT DISTINCT\n    \"processing_run_id\",\n    \"SNAPSHOT_DATE\",\n    \"ACCOUNTING_PERIOD\",\n    \"FINAL_FOR_ACCOUNTING_PERIOD\",\n    \"STATUS_CODE\",\n    \"SOURCE\"\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE\n       \"SNAPSHOT_DATE\" BETWEEN \u00272025-12-01\u0027 AND \u00272025-12-31\u0027\n    OR \"SNAPSHOT_DATE\" BETWEEN \u00272026-06-01\u0027 AND \u00272026-06-30\u0027\nORDER BY\n    \"SNAPSHOT_DATE\",\n    \"processing_run_id\";",
         "expandedSql": "SELECT DISTINCT\n    \"processing_run_id\",\n    \"SNAPSHOT_DATE\",\n    \"ACCOUNTING_PERIOD\",\n    \"FINAL_FOR_ACCOUNTING_PERIOD\",\n    \"STATUS_CODE\",\n    \"SOURCE\"\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE\n       \"SNAPSHOT_DATE\" BETWEEN \u00272025-12-01\u0027 AND \u00272025-12-31\u0027\n    OR \"SNAPSHOT_DATE\" BETWEEN \u00272026-06-01\u0027 AND \u00272026-06-30\u0027\nORDER BY\n    \"SNAPSHOT_DATE\",\n    \"processing_run_id\";"
+      },
+      {
+        "mode": "SQL",
+        "id": "WRT5ZsERM3xX",
+        "runOn": 1784800343004,
+        "runIn": 4511,
+        "runBy": "keerthi.kumar",
+        "connection": "ActuarialODS",
+        "state": "RUNNING",
+        "futureId": "Xud30rvR",
+        "hash": "99655b3f05450e1a8ff7f4496603119c",
+        "querySettings": {
+          "addLimitToStatement": true,
+          "statementsOutOfTransaction": false,
+          "inheritConf": "default",
+          "extraConf": [],
+          "addDkuUdf": false,
+          "statementsParseMode": "SPLIT",
+          "statementsExecutionMode": "PREPARED"
+        },
+        "sql": "SELECT DISTINCT\n    \"processing_run_id\",\n    \"SNAPSHOT_DATE\",\n    \"ACCOUNTING_PERIOD\",\n    \"FINAL_FOR_ACCOUNTING_PERIOD\",\n    \"STATUS_CODE\",\n    \"SOURCE\"\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nORDER BY\n    \"SNAPSHOT_DATE\",\n    \"processing_run_id\";",
+        "expandedSql": "SELECT DISTINCT\n    \"processing_run_id\",\n    \"SNAPSHOT_DATE\",\n    \"ACCOUNTING_PERIOD\",\n    \"FINAL_FOR_ACCOUNTING_PERIOD\",\n    \"STATUS_CODE\",\n    \"SOURCE\"\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nORDER BY\n    \"SNAPSHOT_DATE\",\n    \"processing_run_id\";"
       }
     ]
   }
