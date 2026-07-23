@@ -1,23 +1,127 @@
-select entity, reserving_segment, underwriting_period,
+WITH run_values AS (
 
-    sum(case when ri_type in ('gross') and object in ('premium') and earned_status in ('earned','unearned') then value_usd end) as "GWP",
-    sum(case when ri_type in ('gross') and object in ('premium') and earned_status in ('earned') then value_usd end) as "GEP",
-    sum(case when ri_type in ('gross','ceded_QS','ceded_WAQS','ceded_FAC','ceded_XoL','ceded_XoL_Agg') and object in ('premium') and earned_status in ('earned','unearned') then value_usd end) as "NWP",
-    sum(case when ri_type in ('gross','ceded_QS','ceded_WAQS','ceded_FAC','ceded_XoL','ceded_XoL_Agg') and object in ('premium') and earned_status in ('earned') then value_usd end) as "NEP",
+    SELECT
+        "processing_run_id",
+        MAX("SNAPSHOT_DATE") AS "SNAPSHOT_DATE",
+        "ENTITY",
+        "RESERVING_SEGMENT",
+        "UNDERWRITING_PERIOD",
 
-    sum(case when ri_type in ('gross') and object in ('IBNER','IBNYR','SIBNER','GIBNER','incurred_claims','ENID_loading') and earned_status in ('earned','unearned') and claim_size in ('AT','LL','ME') then value_usd end) as "GW Ult",
-    sum(case when ri_type in ('gross') and object in ('IBNER','IBNYR','SIBNER','GIBNER','incurred_claims','ENID_loading') and earned_status in ('earned') and claim_size in ('AT','LL','ME') then value_usd end) as "GE Ult",
-    sum(case when ri_type in ('gross','ceded_QS','ceded_WAQS','ceded_FAC','ceded_XoL','ceded_XoL_Agg') and object in ('IBNER','IBNYR','SIBNER','GIBNER','incurred_claims','ENID_loading') and earned_status in ('earned','unearned') and claim_size in ('AT','LL','ME') then value_usd end) as "NW Ult",
-    sum(case when ri_type in ('gross','ceded_QS','ceded_WAQS','ceded_FAC','ceded_XoL','ceded_XoL_Agg') and object in ('IBNER','IBNYR','SIBNER','GIBNER','incurred_claims','ENID_loading') and earned_status in ('earned') and claim_size in ('AT','LL','ME') then value_usd end) as "NE Ult",
+        /* Gross Written cumulative incurred claims */
+        SUM(
+            CASE
+                WHEN "OBJECT" = 'incurred_claims'
+                THEN "VALUE_USD"
+                ELSE 0
+            END
+        ) AS "GW_INCURRED_CLAIMS",
 
-    "GW Ult"/"GWP" as "GW ULR",
-    "GE Ult"/"GEP" as "GE ULR",
-    "NW Ult"/"NWP" as "NW ULR",
-    "NE Ult"/"NEP" as "NE ULR",
+        /* Gross Written total IBNR */
+        SUM(
+            CASE
+                WHEN "OBJECT" = 'total_IBNR'
+                THEN "VALUE_USD"
+                ELSE 0
+            END
+        ) AS "GW_TOTAL_IBNR"
 
-from ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED
-where "processing_run_id" = 1775652534584
+    FROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED
 
-group by entity, reserving_segment, underwriting_period
-order by entity, reserving_segment, underwriting_period
-;
+    WHERE "processing_run_id" IN (
+        1783341546392,  /* 2026 Q2: t */
+        1767952896526   /* 2025 Q4: t-1 */
+    )
+
+      /* Gross Written basis */
+      AND "RI_TYPE" = 'gross'
+      AND "EARNED_STATUS" IN ('earned', 'unearned')
+
+      /* Only the objects needed for this KPI */
+      AND "OBJECT" IN (
+          'incurred_claims',
+          'total_IBNR'
+      )
+
+      /* Keep the same claim-size scope used in the reserving analysis */
+      AND "CLAIM_SIZE" IN ('AT', 'LL', 'ME')
+
+    GROUP BY
+        "processing_run_id",
+        "ENTITY",
+        "RESERVING_SEGMENT",
+        "UNDERWRITING_PERIOD"
+),
+
+
+current_run AS (
+
+    SELECT
+        *
+    FROM run_values
+    WHERE "processing_run_id" = 1783341546392
+),
+
+
+previous_run AS (
+
+    SELECT
+        *
+    FROM run_values
+    WHERE "processing_run_id" = 1767952896526
+)
+
+
+SELECT
+    current_run."ENTITY",
+    current_run."RESERVING_SEGMENT",
+    current_run."UNDERWRITING_PERIOD",
+
+    /* Run information */
+    current_run."processing_run_id"
+        AS "CURRENT_PROCESSING_RUN_ID",
+
+    current_run."SNAPSHOT_DATE"
+        AS "CURRENT_SNAPSHOT_DATE",
+
+    previous_run."processing_run_id"
+        AS "PREVIOUS_PROCESSING_RUN_ID",
+
+    previous_run."SNAPSHOT_DATE"
+        AS "PREVIOUS_SNAPSHOT_DATE",
+
+    /* Values used in the calculation */
+    current_run."GW_INCURRED_CLAIMS"
+        AS "GW_INCURRED_CLAIMS_T",
+
+    previous_run."GW_INCURRED_CLAIMS"
+        AS "GW_INCURRED_CLAIMS_T_MINUS_1",
+
+    previous_run."GW_TOTAL_IBNR"
+        AS "GW_TOTAL_IBNR_T_MINUS_1",
+
+    /* Change in cumulative incurred claims */
+    current_run."GW_INCURRED_CLAIMS"
+        - previous_run."GW_INCURRED_CLAIMS"
+        AS "GW_INCURRED_CLAIMS_MOVEMENT",
+
+    /* IBNR burn rate */
+    (
+        current_run."GW_INCURRED_CLAIMS"
+        - previous_run."GW_INCURRED_CLAIMS"
+    )
+    / NULLIF(previous_run."GW_TOTAL_IBNR", 0)
+        AS "GW_IBNR_BURN_RATE"
+
+FROM current_run
+
+LEFT JOIN previous_run
+    ON current_run."ENTITY" = previous_run."ENTITY"
+   AND current_run."RESERVING_SEGMENT"
+       = previous_run."RESERVING_SEGMENT"
+   AND current_run."UNDERWRITING_PERIOD"
+       = previous_run."UNDERWRITING_PERIOD"
+
+ORDER BY
+    current_run."ENTITY",
+    current_run."RESERVING_SEGMENT",
+    current_run."UNDERWRITING_PERIOD";
