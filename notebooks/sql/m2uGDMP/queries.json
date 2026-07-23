@@ -1004,6 +1004,28 @@
         },
         "sql": "SELECT DISTINCT\n    \"processing_run_id\",\n    \"SNAPSHOT_DATE\",\n    \"ACCOUNTING_PERIOD\",\n    \"FINAL_FOR_ACCOUNTING_PERIOD\",\n    \"STATUS_CODE\",\n    \"SOURCE\"\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nORDER BY\n    \"SNAPSHOT_DATE\",\n    \"processing_run_id\";",
         "expandedSql": "SELECT DISTINCT\n    \"processing_run_id\",\n    \"SNAPSHOT_DATE\",\n    \"ACCOUNTING_PERIOD\",\n    \"FINAL_FOR_ACCOUNTING_PERIOD\",\n    \"STATUS_CODE\",\n    \"SOURCE\"\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nORDER BY\n    \"SNAPSHOT_DATE\",\n    \"processing_run_id\";"
+      },
+      {
+        "mode": "SQL",
+        "id": "uSUFqcatP9GB",
+        "runOn": 1784800502860,
+        "runIn": 4160,
+        "runBy": "keerthi.kumar",
+        "connection": "ActuarialODS",
+        "state": "RUNNING",
+        "futureId": "Wvh4P7iV",
+        "hash": "d3e9eb814d5b89bcffbcf5c9456d5026",
+        "querySettings": {
+          "addLimitToStatement": true,
+          "statementsOutOfTransaction": false,
+          "inheritConf": "default",
+          "extraConf": [],
+          "addDkuUdf": false,
+          "statementsParseMode": "SPLIT",
+          "statementsExecutionMode": "PREPARED"
+        },
+        "sql": "SELECT DISTINCT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE\n       \"SNAPSHOT_DATE\" BETWEEN \u00272025-12-01\u0027 AND \u00272025-12-31\u0027\n    OR \"SNAPSHOT_DATE\" BETWEEN \u00272026-06-01\u0027 AND \u00272026-06-30\u0027\nORDER BY\n    \"SNAPSHOT_DATE\",\n    \"processing_run_id\";",
+        "expandedSql": "SELECT DISTINCT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE\n       \"SNAPSHOT_DATE\" BETWEEN \u00272025-12-01\u0027 AND \u00272025-12-31\u0027\n    OR \"SNAPSHOT_DATE\" BETWEEN \u00272026-06-01\u0027 AND \u00272026-06-30\u0027\nORDER BY\n    \"SNAPSHOT_DATE\",\n    \"processing_run_id\";"
       }
     ]
   }
