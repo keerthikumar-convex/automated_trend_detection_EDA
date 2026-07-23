@@ -1,0 +1,165 @@
+{
+  "script": {
+    "steps": [],
+    "maxProcessedMemTableBytes": -1,
+    "columnsSelection": {
+      "mode": "ALL",
+      "list": [
+        {
+          "name": "ENTITY",
+          "d": true
+        },
+        {
+          "name": "RESERVING_SEGMENT",
+          "d": true
+        },
+        {
+          "name": "UNDERWRITING_PERIOD",
+          "d": true
+        },
+        {
+          "name": "CURRENT_PROCESSING_RUN_ID",
+          "d": true
+        },
+        {
+          "name": "CURRENT_SNAPSHOT_DATE",
+          "d": true
+        },
+        {
+          "name": "PREVIOUS_PROCESSING_RUN_ID",
+          "d": true
+        },
+        {
+          "name": "PREVIOUS_SNAPSHOT_DATE",
+          "d": true
+        },
+        {
+          "name": "GW_INCURRED_CLAIMS_T",
+          "d": true
+        },
+        {
+          "name": "GW_INCURRED_CLAIMS_T_MINUS_1",
+          "d": true
+        },
+        {
+          "name": "GW_TOTAL_IBNR_T_MINUS_1",
+          "d": true
+        },
+        {
+          "name": "GW_INCURRED_CLAIMS_MOVEMENT",
+          "d": true
+        },
+        {
+          "name": "GW_IBNR_BURN_RATE",
+          "d": true
+        },
+        {
+          "name": "GW_IBNR_BURN_RATE_PCT",
+          "d": true
+        },
+        {
+          "name": "CURRENT_INCURRED_ROW_COUNT",
+          "d": true
+        },
+        {
+          "name": "PREVIOUS_INCURRED_ROW_COUNT",
+          "d": true
+        },
+        {
+          "name": "PREVIOUS_TOTAL_IBNR_ROW_COUNT",
+          "d": true
+        }
+      ]
+    },
+    "columnOrder": [],
+    "columnWidthsByName": {
+      "ENTITY": 100,
+      "RESERVING_SEGMENT": 246,
+      "UNDERWRITING_PERIOD": 158,
+      "CURRENT_PROCESSING_RUN_ID": 203,
+      "CURRENT_SNAPSHOT_DATE": 173,
+      "PREVIOUS_PROCESSING_RUN_ID": 210,
+      "PREVIOUS_SNAPSHOT_DATE": 180,
+      "GW_INCURRED_CLAIMS_T": 223,
+      "GW_INCURRED_CLAIMS_T_MINUS_1": 256,
+      "GW_TOTAL_IBNR_T_MINUS_1": 243,
+      "GW_INCURRED_CLAIMS_MOVEMENT": 267,
+      "GW_IBNR_BURN_RATE": 181,
+      "GW_IBNR_BURN_RATE_PCT": 173,
+      "CURRENT_INCURRED_ROW_COUNT": 210,
+      "PREVIOUS_INCURRED_ROW_COUNT": 218,
+      "PREVIOUS_TOTAL_IBNR_ROW_COUNT": 233
+    },
+    "columnUseScientificNotationByName": {},
+    "coloring": {
+      "scheme": "MEANING_AND_STATUS",
+      "individualColumns": [],
+      "individualColumnsRules": [],
+      "valueColoringMode": "HASH",
+      "coloringGroups": []
+    },
+    "sorting": [],
+    "analysisColumnData": {},
+    "explorationSampling": {
+      "selection": {
+        "maxRecordsForDisplay": -1,
+        "maxStoredBytes": 262144000,
+        "timeout": -1,
+        "filter": {
+          "distinct": false,
+          "enabled": false
+        },
+        "partitionSelectionMethod": "ALL",
+        "latestPartitionsN": 1,
+        "ordering": {
+          "enabled": false,
+          "rules": []
+        },
+        "samplingMethod": "HEAD_SEQUENTIAL",
+        "maxRecords": 10000,
+        "targetRatio": 0.02,
+        "ascending": true,
+        "withinFirstN": -1,
+        "maxReadUncompressedBytes": -1
+      },
+      "autoRefreshSample": false,
+      "_refreshTrigger": 0
+    },
+    "vizSampling": {
+      "selection": {
+        "useMemTable": false,
+        "filter": {
+          "distinct": false,
+          "enabled": false
+        },
+        "partitionSelectionMethod": "ALL",
+        "latestPartitionsN": 1,
+        "ordering": {
+          "enabled": false,
+          "rules": []
+        },
+        "samplingMethod": "FULL",
+        "maxRecords": -1,
+        "targetRatio": 0.02,
+        "ascending": true,
+        "withinFirstN": -1,
+        "maxReadUncompressedBytes": -1
+      },
+      "autoRefreshSample": false,
+      "_refreshTrigger": 0
+    },
+    "exploreUIParams": {
+      "autoRefresh": true
+    },
+    "globalSearchQuery": "",
+    "explorationFilters": [],
+    "previewMode": "ALL_ROWS"
+  },
+  "charts": [],
+  "interactiveSearch": {
+    "savedQueries": []
+  },
+  "customMeasures": [],
+  "reusableDimensions": [],
+  "hierarchies": []
+}
