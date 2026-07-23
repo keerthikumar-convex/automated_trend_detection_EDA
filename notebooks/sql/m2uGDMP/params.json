@@ -121,6 +121,21 @@
         "statementsParseMode": "SPLIT",
         "statementsExecutionMode": "PREPARED"
       }
+    },
+    {
+      "id": "2pv6iiabmq7",
+      "type": "QUERY",
+      "name": "Query 9",
+      "code": "WITH run_values AS (\n\n    SELECT\n        \"processing_run_id\",\n        MAX(\"SNAPSHOT_DATE\") AS \"SNAPSHOT_DATE\",\n        \"ENTITY\",\n        \"RESERVING_SEGMENT\",\n        \"UNDERWRITING_PERIOD\",\n\n        /* Gross Written cumulative incurred claims */\n        SUM(\n            CASE\n                WHEN \"OBJECT\" \u003d \u0027incurred_claims\u0027\n                THEN \"VALUE_USD\"\n                ELSE 0\n            END\n        ) AS \"GW_INCURRED_CLAIMS\",\n\n        /* Gross Written total IBNR */\n        SUM(\n            CASE\n                WHEN \"OBJECT\" \u003d \u0027total_IBNR\u0027\n                THEN \"VALUE_USD\"\n                ELSE 0\n            END\n        ) AS \"GW_TOTAL_IBNR\"\n\n    FROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\n\n    WHERE \"processing_run_id\" IN (\n        1783341546392,  /* 2026 Q2: t */\n        1767952896526   /* 2025 Q4: t-1 */\n    )\n\n      /* Gross Written basis */\n      AND \"RI_TYPE\" \u003d \u0027gross\u0027\n      AND \"EARNED_STATUS\" IN (\u0027earned\u0027, \u0027unearned\u0027)\n\n      /* Only the objects needed for this KPI */\n      AND \"OBJECT\" IN (\n          \u0027incurred_claims\u0027,\n          \u0027total_IBNR\u0027\n      )\n\n      /* Keep the same claim-size scope used in the reserving analysis */\n      AND \"CLAIM_SIZE\" IN (\u0027AT\u0027, \u0027LL\u0027, \u0027ME\u0027)\n\n    GROUP BY\n        \"processing_run_id\",\n        \"ENTITY\",\n        \"RESERVING_SEGMENT\",\n        \"UNDERWRITING_PERIOD\"\n),\n\n\ncurrent_run AS (\n\n    SELECT\n        *\n    FROM run_values\n    WHERE \"processing_run_id\" \u003d 1783341546392\n),\n\n\nprevious_run AS (\n\n    SELECT\n        *\n    FROM run_values\n    WHERE \"processing_run_id\" \u003d 1767952896526\n)\n\n\nSELECT\n    current_run.\"ENTITY\",\n    current_run.\"RESERVING_SEGMENT\",\n    current_run.\"UNDERWRITING_PERIOD\",\n\n    /* Run information */\n    current_run.\"processing_run_id\"\n        AS \"CURRENT_PROCESSING_RUN_ID\",\n\n    current_run.\"SNAPSHOT_DATE\"\n        AS \"CURRENT_SNAPSHOT_DATE\",\n\n    previous_run.\"processing_run_id\"\n        AS \"PREVIOUS_PROCESSING_RUN_ID\",\n\n    previous_run.\"SNAPSHOT_DATE\"\n        AS \"PREVIOUS_SNAPSHOT_DATE\",\n\n    /* Values used in the calculation */\n    current_run.\"GW_INCURRED_CLAIMS\"\n        AS \"GW_INCURRED_CLAIMS_T\",\n\n    previous_run.\"GW_INCURRED_CLAIMS\"\n        AS \"GW_INCURRED_CLAIMS_T_MINUS_1\",\n\n    previous_run.\"GW_TOTAL_IBNR\"\n        AS \"GW_TOTAL_IBNR_T_MINUS_1\",\n\n    /* Change in cumulative incurred claims */\n    current_run.\"GW_INCURRED_CLAIMS\"\n        - previous_run.\"GW_INCURRED_CLAIMS\"\n        AS \"GW_INCURRED_CLAIMS_MOVEMENT\",\n\n    /* IBNR burn rate */\n    (\n        current_run.\"GW_INCURRED_CLAIMS\"\n        - previous_run.\"GW_INCURRED_CLAIMS\"\n    )\n    / NULLIF(previous_run.\"GW_TOTAL_IBNR\", 0)\n        AS \"GW_IBNR_BURN_RATE\"\n\nFROM current_run\n\nLEFT JOIN previous_run\n    ON current_run.\"ENTITY\" \u003d previous_run.\"ENTITY\"\n   AND current_run.\"RESERVING_SEGMENT\"\n       \u003d previous_run.\"RESERVING_SEGMENT\"\n   AND current_run.\"UNDERWRITING_PERIOD\"\n       \u003d previous_run.\"UNDERWRITING_PERIOD\"\n\nORDER BY\n    current_run.\"ENTITY\",\n    current_run.\"RESERVING_SEGMENT\",\n    current_run.\"UNDERWRITING_PERIOD\";",
+      "querySettings": {
+        "addLimitToStatement": true,
+        "statementsOutOfTransaction": false,
+        "inheritConf": "default",
+        "extraConf": [],
+        "addDkuUdf": false,
+        "statementsParseMode": "SPLIT",
+        "statementsExecutionMode": "PREPARED"
+      }
     }
   ],
   "automationLocal": false,
