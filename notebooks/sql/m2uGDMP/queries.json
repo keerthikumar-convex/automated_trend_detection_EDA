@@ -1026,6 +1026,28 @@
         },
         "sql": "SELECT DISTINCT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE\n       \"SNAPSHOT_DATE\" BETWEEN \u00272025-12-01\u0027 AND \u00272025-12-31\u0027\n    OR \"SNAPSHOT_DATE\" BETWEEN \u00272026-06-01\u0027 AND \u00272026-06-30\u0027\nORDER BY\n    \"SNAPSHOT_DATE\",\n    \"processing_run_id\";",
         "expandedSql": "SELECT DISTINCT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE\n       \"SNAPSHOT_DATE\" BETWEEN \u00272025-12-01\u0027 AND \u00272025-12-31\u0027\n    OR \"SNAPSHOT_DATE\" BETWEEN \u00272026-06-01\u0027 AND \u00272026-06-30\u0027\nORDER BY\n    \"SNAPSHOT_DATE\",\n    \"processing_run_id\";"
+      },
+      {
+        "mode": "SQL",
+        "id": "boseRie4Jk0a",
+        "runOn": 1784800553696,
+        "runIn": 12877,
+        "runBy": "keerthi.kumar",
+        "connection": "ActuarialODS",
+        "state": "RUNNING",
+        "futureId": "oGp0iddy",
+        "hash": "5dfd0f6d00c5a3dbfbca33b745a6d400",
+        "querySettings": {
+          "addLimitToStatement": true,
+          "statementsOutOfTransaction": false,
+          "inheritConf": "default",
+          "extraConf": [],
+          "addDkuUdf": false,
+          "statementsParseMode": "SPLIT",
+          "statementsExecutionMode": "PREPARED"
+        },
+        "sql": "SELECT DISTINCT\n    \"processing_run_id\",\n    \"SNAPSHOT_DATE\",\n    \"ACCOUNTING_PERIOD\",\n    \"FINAL_FOR_ACCOUNTING_PERIOD\",\n    \"STATUS_CODE\",\n    \"SOURCE\"\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE\n       \"SNAPSHOT_DATE\" BETWEEN \u00272025-12-01\u0027 AND \u00272025-12-31\u0027\n    OR \"SNAPSHOT_DATE\" BETWEEN \u00272026-06-01\u0027 AND \u00272026-06-30\u0027\nORDER BY\n    \"SNAPSHOT_DATE\",\n    \"processing_run_id\";",
+        "expandedSql": "SELECT DISTINCT\n    \"processing_run_id\",\n    \"SNAPSHOT_DATE\",\n    \"ACCOUNTING_PERIOD\",\n    \"FINAL_FOR_ACCOUNTING_PERIOD\",\n    \"STATUS_CODE\",\n    \"SOURCE\"\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE\n       \"SNAPSHOT_DATE\" BETWEEN \u00272025-12-01\u0027 AND \u00272025-12-31\u0027\n    OR \"SNAPSHOT_DATE\" BETWEEN \u00272026-06-01\u0027 AND \u00272026-06-30\u0027\nORDER BY\n    \"SNAPSHOT_DATE\",\n    \"processing_run_id\";"
       }
     ]
   }
