@@ -941,10 +941,10 @@
         "mode": "SQL",
         "id": "yX64q38ewe5z",
         "runOn": 1784798661971,
-        "runIn": -1,
+        "runIn": 723,
         "runBy": "keerthi.kumar",
         "connection": "ActuarialODS",
-        "state": "RUNNING",
+        "state": "DONE",
         "futureId": "ACDejnum",
         "hash": "63489be04f055835b8004fa3643434d8",
         "querySettings": {
