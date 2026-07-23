@@ -1094,6 +1094,28 @@
         },
         "sql": "SELECT\n    \"processing_run_id\",\n    COUNT(*) AS row_count,\n    MIN(\"SNAPSHOT_DATE\") AS min_snapshot_date,\n    MAX(\"SNAPSHOT_DATE\") AS max_snapshot_date\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE \"processing_run_id\" IN (\n    1783341546392,  -- 2026 Q2\n    1767952896526   -- 2025 Q4\n)\nGROUP BY \"processing_run_id\"\nORDER BY \"processing_run_id\";",
         "expandedSql": "SELECT\n    \"processing_run_id\",\n    COUNT(*) AS row_count,\n    MIN(\"SNAPSHOT_DATE\") AS min_snapshot_date,\n    MAX(\"SNAPSHOT_DATE\") AS max_snapshot_date\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE \"processing_run_id\" IN (\n    1783341546392,  -- 2026 Q2\n    1767952896526   -- 2025 Q4\n)\nGROUP BY \"processing_run_id\"\nORDER BY \"processing_run_id\";"
+      },
+      {
+        "mode": "SQL",
+        "id": "85TtWd0BUqbK",
+        "runOn": 1784810239943,
+        "runIn": 1051,
+        "runBy": "keerthi.kumar",
+        "connection": "ActuarialODS",
+        "state": "RUNNING",
+        "futureId": "FPQonK1h",
+        "hash": "96c9bc4d0b44af6bf7db62c50cf4367f",
+        "querySettings": {
+          "addLimitToStatement": true,
+          "statementsOutOfTransaction": false,
+          "inheritConf": "default",
+          "extraConf": [],
+          "addDkuUdf": false,
+          "statementsParseMode": "SPLIT",
+          "statementsExecutionMode": "PREPARED"
+        },
+        "sql": "SELECT\n    \"processing_run_id\",\n    \"RI_TYPE\",\n    \"EARNED_STATUS\",\n    \"CLAIM_SIZE\",\n    \"OBJECT\",\n    COUNT(*) AS row_count,\n    SUM(\"VALUE_USD\") AS total_value_usd\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE \"processing_run_id\" IN (\n    1783341546392,\n    1767952896526\n)\n  AND LOWER(\"OBJECT\") IN (\u0027incurred_claims\u0027, \u0027total_ibnr\u0027)\nGROUP BY\n    \"processing_run_id\",\n    \"RI_TYPE\",\n    \"EARNED_STATUS\",\n    \"CLAIM_SIZE\",\n    \"OBJECT\"\nORDER BY\n    \"processing_run_id\",\n    \"OBJECT\",\n    \"RI_TYPE\",\n    \"EARNED_STATUS\",\n    \"CLAIM_SIZE\";",
+        "expandedSql": "SELECT\n    \"processing_run_id\",\n    \"RI_TYPE\",\n    \"EARNED_STATUS\",\n    \"CLAIM_SIZE\",\n    \"OBJECT\",\n    COUNT(*) AS row_count,\n    SUM(\"VALUE_USD\") AS total_value_usd\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE \"processing_run_id\" IN (\n    1783341546392,\n    1767952896526\n)\n  AND LOWER(\"OBJECT\") IN (\u0027incurred_claims\u0027, \u0027total_ibnr\u0027)\nGROUP BY\n    \"processing_run_id\",\n    \"RI_TYPE\",\n    \"EARNED_STATUS\",\n    \"CLAIM_SIZE\",\n    \"OBJECT\"\nORDER BY\n    \"processing_run_id\",\n    \"OBJECT\",\n    \"RI_TYPE\",\n    \"EARNED_STATUS\",\n    \"CLAIM_SIZE\";"
       }
     ]
   }
