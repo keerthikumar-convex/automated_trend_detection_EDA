@@ -10,7 +10,9 @@ WITH run_values AS (
         /* Gross Written cumulative incurred claims */
         SUM(
             CASE
-                WHEN "OBJECT" = 'incurred_claims'
+                WHEN LOWER(TRIM("RI_TYPE")) = 'gross'
+                 AND LOWER(TRIM("OBJECT")) = 'incurred_claims'
+                 AND LOWER(TRIM("EARNED_STATUS")) IN ('earned', 'unearned')
                 THEN "VALUE_USD"
                 ELSE 0
             END
@@ -19,31 +21,38 @@ WITH run_values AS (
         /* Gross Written total IBNR */
         SUM(
             CASE
-                WHEN "OBJECT" = 'total_IBNR'
+                WHEN LOWER(TRIM("RI_TYPE")) = 'gross'
+                 AND LOWER(TRIM("OBJECT")) = 'total_ibnr'
+                 AND LOWER(TRIM("EARNED_STATUS")) IN ('earned', 'unearned')
                 THEN "VALUE_USD"
                 ELSE 0
             END
-        ) AS "GW_TOTAL_IBNR"
+        ) AS "GW_TOTAL_IBNR",
+
+        /* Validation counts */
+        COUNT_IF(
+            LOWER(TRIM("RI_TYPE")) = 'gross'
+            AND LOWER(TRIM("OBJECT")) = 'incurred_claims'
+            AND LOWER(TRIM("EARNED_STATUS")) IN ('earned', 'unearned')
+        ) AS "GW_INCURRED_CLAIMS_ROW_COUNT",
+
+        COUNT_IF(
+            LOWER(TRIM("RI_TYPE")) = 'gross'
+            AND LOWER(TRIM("OBJECT")) = 'total_ibnr'
+            AND LOWER(TRIM("EARNED_STATUS")) IN ('earned', 'unearned')
+        ) AS "GW_TOTAL_IBNR_ROW_COUNT"
 
     FROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED
 
     WHERE "processing_run_id" IN (
-        1783341546392,  /* 2026 Q2: t */
-        1767952896526   /* 2025 Q4: t-1 */
+        1783345265448,  /* 2026 Q2: t */
+        1767955815771   /* 2025 Q4: t-1 */
     )
 
-      /* Gross Written basis */
-      AND "RI_TYPE" = 'gross'
-      AND "EARNED_STATUS" IN ('earned', 'unearned')
-
-      /* Only the objects needed for this KPI */
-      AND "OBJECT" IN (
+      AND LOWER(TRIM("OBJECT")) IN (
           'incurred_claims',
-          'total_IBNR'
+          'total_ibnr'
       )
-
-      /* Keep the same claim-size scope used in the reserving analysis */
-      AND "CLAIM_SIZE" IN ('AT', 'LL', 'ME')
 
     GROUP BY
         "processing_run_id",
@@ -52,31 +61,25 @@ WITH run_values AS (
         "UNDERWRITING_PERIOD"
 ),
 
-
 current_run AS (
 
-    SELECT
-        *
+    SELECT *
     FROM run_values
-    WHERE "processing_run_id" = 1783341546392
+    WHERE "processing_run_id" = 1783345265448
 ),
-
 
 previous_run AS (
 
-    SELECT
-        *
+    SELECT *
     FROM run_values
-    WHERE "processing_run_id" = 1767952896526
+    WHERE "processing_run_id" = 1767955815771
 )
-
 
 SELECT
     current_run."ENTITY",
     current_run."RESERVING_SEGMENT",
     current_run."UNDERWRITING_PERIOD",
 
-    /* Run information */
     current_run."processing_run_id"
         AS "CURRENT_PROCESSING_RUN_ID",
 
@@ -89,7 +92,6 @@ SELECT
     previous_run."SNAPSHOT_DATE"
         AS "PREVIOUS_SNAPSHOT_DATE",
 
-    /* Values used in the calculation */
     current_run."GW_INCURRED_CLAIMS"
         AS "GW_INCURRED_CLAIMS_T",
 
@@ -99,18 +101,32 @@ SELECT
     previous_run."GW_TOTAL_IBNR"
         AS "GW_TOTAL_IBNR_T_MINUS_1",
 
-    /* Change in cumulative incurred claims */
     current_run."GW_INCURRED_CLAIMS"
         - previous_run."GW_INCURRED_CLAIMS"
         AS "GW_INCURRED_CLAIMS_MOVEMENT",
 
-    /* IBNR burn rate */
     (
         current_run."GW_INCURRED_CLAIMS"
         - previous_run."GW_INCURRED_CLAIMS"
     )
     / NULLIF(previous_run."GW_TOTAL_IBNR", 0)
-        AS "GW_IBNR_BURN_RATE"
+        AS "GW_IBNR_BURN_RATE",
+
+    100 * (
+        current_run."GW_INCURRED_CLAIMS"
+        - previous_run."GW_INCURRED_CLAIMS"
+    )
+    / NULLIF(previous_run."GW_TOTAL_IBNR", 0)
+        AS "GW_IBNR_BURN_RATE_PCT",
+
+    current_run."GW_INCURRED_CLAIMS_ROW_COUNT"
+        AS "CURRENT_INCURRED_ROW_COUNT",
+
+    previous_run."GW_INCURRED_CLAIMS_ROW_COUNT"
+        AS "PREVIOUS_INCURRED_ROW_COUNT",
+
+    previous_run."GW_TOTAL_IBNR_ROW_COUNT"
+        AS "PREVIOUS_TOTAL_IBNR_ROW_COUNT"
 
 FROM current_run
 
