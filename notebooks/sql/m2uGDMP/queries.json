@@ -1160,6 +1160,28 @@
         },
         "sql": "SELECT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE \"processing_run_id\" \u003d 1767955815771;",
         "expandedSql": "SELECT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE \"processing_run_id\" \u003d 1767955815771;"
+      },
+      {
+        "mode": "SQL",
+        "id": "y8jMWQzo6Iuv",
+        "runOn": 1784810500905,
+        "runIn": 808,
+        "runBy": "keerthi.kumar",
+        "connection": "ActuarialODS",
+        "state": "RUNNING",
+        "futureId": "bbxLVD9C",
+        "hash": "aca3c58fc70b8a0a72ce7ca7fb372d4a",
+        "querySettings": {
+          "addLimitToStatement": true,
+          "statementsOutOfTransaction": false,
+          "inheritConf": "default",
+          "extraConf": [],
+          "addDkuUdf": false,
+          "statementsParseMode": "SPLIT",
+          "statementsExecutionMode": "PREPARED"
+        },
+        "sql": "SELECT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE \"processing_run_id\" \u003d 1783345265448;",
+        "expandedSql": "SELECT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE \"processing_run_id\" \u003d 1783345265448;"
       }
     ]
   }
