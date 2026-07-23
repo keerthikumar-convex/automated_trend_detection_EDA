@@ -64,7 +64,20 @@
     "numPartitions": -1
   },
   "schema": {
-    "columns": [],
+    "columns": [
+      {"name":"ENTITY","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"RESERVING_SEGMENT","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"UNDERWRITING_PERIOD","type":"bigint","originalType":"NUMBER"},
+      {"name":"CURRENT_PROCESSING_RUN_ID","type":"bigint","originalType":"NUMBER"},
+      {"name":"CURRENT_SNAPSHOT_DATE","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"PREVIOUS_PROCESSING_RUN_ID","type":"bigint","originalType":"NUMBER"},
+      {"name":"PREVIOUS_SNAPSHOT_DATE","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"GW_INCURRED_CLAIMS_T","type":"double","originalType":"DOUBLE"},
+      {"name":"GW_INCURRED_CLAIMS_T_MINUS_1","type":"double","originalType":"DOUBLE"},
+      {"name":"GW_TOTAL_IBNR_T_MINUS_1","type":"double","originalType":"DOUBLE"},
+      {"name":"GW_INCURRED_CLAIMS_MOVEMENT","type":"double","originalType":"DOUBLE"},
+      {"name":"GW_IBNR_BURN_RATE","type":"double","originalType":"DOUBLE"}
+    ],
     "userModified": true
   },
   "typeSystemVersion": "V2",
