@@ -111,7 +111,7 @@
       "id": "ygkpxsgnev8",
       "type": "QUERY",
       "name": "Query 8",
-      "code": "SELECT DISTINCT *\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE\n       \"SNAPSHOT_DATE\" BETWEEN \u00272025-12-01\u0027 AND \u00272025-12-31\u0027\n    OR \"SNAPSHOT_DATE\" BETWEEN \u00272026-06-01\u0027 AND \u00272026-06-30\u0027\nORDER BY\n    \"SNAPSHOT_DATE\",\n    \"processing_run_id\";",
+      "code": "SELECT DISTINCT\n    \"processing_run_id\",\n    \"SNAPSHOT_DATE\",\n    \"ACCOUNTING_PERIOD\",\n    \"FINAL_FOR_ACCOUNTING_PERIOD\",\n    \"STATUS_CODE\",\n    \"SOURCE\"\nFROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED\nWHERE\n       \"SNAPSHOT_DATE\" BETWEEN \u00272025-12-01\u0027 AND \u00272025-12-31\u0027\n    OR \"SNAPSHOT_DATE\" BETWEEN \u00272026-06-01\u0027 AND \u00272026-06-30\u0027\nORDER BY\n    \"SNAPSHOT_DATE\",\n    \"processing_run_id\";",
       "querySettings": {
         "addLimitToStatement": true,
         "statementsOutOfTransaction": false,
