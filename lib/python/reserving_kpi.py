@@ -13,7 +13,7 @@ import pandas as pd
 RESERVING_KPI_DATASET = "RECON_ADS_RESERVING_RESULTS_RESERVING_KPIS"
 IBNR_BURN_RATE_DATASET = "GW_IBNR_BURN_RATE_Q2_2026_VS_Q4_2025"
 SURVIVAL_RATIO_DATASET = "GW_SURVIVAL_RATIO_Q2_2026_VS_Q4_2025"
-RESERVE_OVER_TIME_DATASET = "RESERVE_OVER_TIME_GE_NE_Q4_2025_VS_Q1_2026"
+RESERVE_OVER_TIME_DATASET = "RESERVE_OVER_TIME_GE_NE_Q4_2025_VS_Q1_Q2_2026"
 GW_SURVIVAL_RATIO_DATASET = SURVIVAL_RATIO_DATASET
 ALL_RESERVING_SEGMENTS = "All reserving segments"
 ENTITY_COLUMN = "ENTITY"
@@ -1747,29 +1747,37 @@ def plot_reserve_over_time_by_underwriting_period(
     period_metrics,
     selected_basis=DEFAULT_RESERVE_OVER_TIME_BASIS,
 ):
-    """Create grouped Q4-baseline Reserve Over Time comparison bars."""
+    """Create Q4-baseline Reserve Over Time comparison line traces."""
     import plotly.graph_objects as go
 
     config = get_reserve_over_time_basis_config(selected_basis)
     metrics = period_metrics.copy()
+    valid_values = pd.concat(
+        [metrics["ratio_t1"], metrics["ratio_t2"]],
+        ignore_index=True,
+    ).dropna()
+    y_range = None
+    if not valid_values.empty:
+        y_min = min(valid_values.min(), 1.0)
+        y_max = max(valid_values.max(), 1.0)
+        spread = y_max - y_min
+        padding = max(spread * 0.20, 0.01)
+        y_range = [y_min - padding, y_max + padding]
+
     comparisons = (
         {
             "name": "Q4 2025 vs Q1 2026",
             "later_label": "Q1 2026",
             "ratio": "ratio_t1",
             "later_ulr": "ulr_t1",
-            "later_ultimate": "ultimate_t1",
-            "later_premium": "premium_t1",
-            "marker_color": "#1f4e79",
+            "line": {"color": "#1f4e79", "dash": "solid", "symbol": "circle"},
         },
         {
             "name": "Q4 2025 vs Q2 2026",
             "later_label": "Q2 2026",
             "ratio": "ratio_t2",
             "later_ulr": "ulr_t2",
-            "later_ultimate": "ultimate_t2",
-            "later_premium": "premium_t2",
-            "marker_color": "#d97706",
+            "line": {"color": "#d97706", "dash": "dash", "symbol": "diamond"},
         },
     )
     figure = go.Figure()
@@ -1781,19 +1789,26 @@ def plot_reserve_over_time_by_underwriting_period(
                 np.full(len(metrics), comparison["name"], dtype=object),
                 metrics["ulr_t"].map(format_percent),
                 metrics[comparison["later_ulr"]].map(format_percent),
-                metrics[comparison["ratio"]].map(format_multiple_2),
-                metrics["ultimate_t"].map(format_hover_currency),
-                metrics["premium_t"].map(format_hover_currency),
-                metrics[comparison["later_ultimate"]].map(format_hover_currency),
-                metrics[comparison["later_premium"]].map(format_hover_currency),
+                metrics[comparison["ratio"]].map(format_multiple_3),
             ]
         )
+        line_style = comparison["line"]
         figure.add_trace(
-            go.Bar(
+            go.Scatter(
                 x=metrics[PERIOD_DISPLAY_COLUMN],
                 y=metrics[comparison["ratio"]],
+                mode="lines+markers",
                 name=comparison["name"],
-                marker_color=comparison["marker_color"],
+                line={
+                    "color": line_style["color"],
+                    "width": 3,
+                    "dash": line_style["dash"],
+                },
+                marker={
+                    "size": 8,
+                    "symbol": line_style["symbol"],
+                    "color": line_style["color"],
+                },
                 customdata=customdata,
                 hovertemplate=(
                     "<b>Underwriting period:</b> %{customdata[0]}<br>"
@@ -1801,11 +1816,7 @@ def plot_reserve_over_time_by_underwriting_period(
                     "<b>Comparison:</b> %{customdata[2]}<br>"
                     "<b>Q4 2025 ULR:</b> %{customdata[3]}<br>"
                     f"<b>{comparison['later_label']} ULR:</b> %{{customdata[4]}}<br>"
-                    "<b>Reserve over time ratio:</b> %{customdata[5]}<br>"
-                    "<b>Q4 2025 ultimate claims:</b> %{customdata[6]}<br>"
-                    "<b>Q4 2025 earned premium:</b> %{customdata[7]}<br>"
-                    f"<b>{comparison['later_label']} ultimate claims:</b> %{{customdata[8]}}<br>"
-                    f"<b>{comparison['later_label']} earned premium:</b> %{{customdata[9]}}<extra></extra>"
+                    "<b>Reserve over time ratio:</b> %{customdata[5]}<extra></extra>"
                 ),
             )
         )
@@ -1815,7 +1826,6 @@ def plot_reserve_over_time_by_underwriting_period(
         paper_bgcolor="#ffffff",
         plot_bgcolor="#ffffff",
         hovermode="closest",
-        barmode="group",
         height=460,
         showlegend=True,
         legend=dict(
@@ -1839,6 +1849,7 @@ def plot_reserve_over_time_by_underwriting_period(
         title="Reserve over time ratio",
         ticksuffix="x",
         tickformat=".2f",
+        range=y_range,
         showgrid=True,
         gridcolor="#dbe3ec",
         linecolor="#94a3b8",
@@ -1849,9 +1860,9 @@ def plot_reserve_over_time_by_underwriting_period(
     figure.add_hline(
         y=1,
         line_color="#374151",
-        line_width=1.5,
+        line_width=1,
         line_dash="dash",
-        annotation_text="1.00x",
+        annotation_text="1.00x — No ULR change",
         annotation_position="top left",
     )
     return figure
@@ -2099,6 +2110,13 @@ def format_multiple_2(value):
     if value is None or pd.isna(value):
         return "N/A"
     return f"{float(value):.2f}x"
+
+
+def format_multiple_3(value):
+    """Format a multiple with three decimals for close-to-1.00x chart values."""
+    if value is None or pd.isna(value):
+        return "N/A"
+    return f"{float(value):.3f}x"
 
 
 def _required_amount_columns(view_config):
