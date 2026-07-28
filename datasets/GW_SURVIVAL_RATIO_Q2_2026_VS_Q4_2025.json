@@ -64,7 +64,23 @@
     "numPartitions": -1
   },
   "schema": {
-    "columns": [],
+    "columns": [
+      {"name":"ENTITY","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"RESERVING_SEGMENT","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"UNDERWRITING_PERIOD","type":"bigint","originalType":"NUMBER"},
+      {"name":"CURRENT_PROCESSING_RUN_ID","type":"bigint","originalType":"NUMBER"},
+      {"name":"CURRENT_SNAPSHOT_DATE","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"PREVIOUS_PROCESSING_RUN_ID","type":"bigint","originalType":"NUMBER"},
+      {"name":"PREVIOUS_SNAPSHOT_DATE","type":"string","originalType":"VARCHAR","maxLength":4194304},
+      {"name":"GW_TOTAL_IBNR_T","type":"double","originalType":"DOUBLE"},
+      {"name":"GW_PAID_CLAIMS_T","type":"double","originalType":"DOUBLE"},
+      {"name":"GW_PAID_CLAIMS_T_MINUS_1","type":"double","originalType":"DOUBLE"},
+      {"name":"GW_PAID_CLAIMS_MOVEMENT","type":"double","originalType":"DOUBLE"},
+      {"name":"GW_SURVIVAL_RATIO","type":"double","originalType":"DOUBLE"},
+      {"name":"CURRENT_TOTAL_IBNR_ROW_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"CURRENT_PAID_CLAIMS_ROW_COUNT","type":"bigint","originalType":"NUMBER"},
+      {"name":"PREVIOUS_PAID_CLAIMS_ROW_COUNT","type":"bigint","originalType":"NUMBER"}
+    ],
     "userModified": true
   },
   "typeSystemVersion": "V2",
