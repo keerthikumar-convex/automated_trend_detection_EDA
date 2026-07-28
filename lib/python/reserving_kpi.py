@@ -796,6 +796,68 @@ def render_ibnr_burn_rate_section(selected_segment):
         st.info("IBNR burn rate cannot be calculated for the selected scope.")
 
 
+def render_gw_survival_ratio_section(selected_segment):
+    """Render Gross Written Survival Ratio diagnostics below IBNR Burn Rate."""
+    import streamlit as st
+
+    st.subheader("Gross Written Survival Ratio")
+    with st.spinner("Loading Gross Written Survival Ratio dataset..."):
+        raw_df = load_gw_survival_ratio_dataset()
+    if raw_df.empty:
+        st.info(
+            "Gross Written Survival Ratio data is unavailable locally. Confirm that "
+            f"{GW_SURVIVAL_RATIO_DATASET} exists in the local project."
+        )
+        return
+
+    prepared_df = prepare_gw_survival_ratio_data(raw_df)
+    errors = validate_gw_survival_ratio_data(prepared_df)
+    if errors:
+        st.warning("Gross Written Survival Ratio data is not ready: " + " ".join(errors))
+        return
+
+    selected_scope_df = filter_reserving_segment(prepared_df, selected_segment)
+    if selected_scope_df.empty:
+        st.info("No Gross Written Survival Ratio rows are available for the selected reserving segment.")
+        return
+    selected_scope_errors = validate_gw_survival_ratio_data(selected_scope_df)
+    if selected_scope_errors:
+        st.info(" ".join(selected_scope_errors))
+        return
+
+    detail_df = build_gw_survival_ratio_detail_table(selected_scope_df)
+    if detail_df.empty:
+        st.info("Gross Written Survival Ratio cannot be calculated for the selected scope.")
+        return
+    render_gw_survival_ratio_detail_table(detail_df)
+
+    period_metrics = aggregate_gw_survival_ratio_by_underwriting_period(selected_scope_df)
+    if period_metrics.empty:
+        st.info("No valid underwriting periods are available for Gross Written Survival Ratio analysis.")
+    elif period_metrics["survival_ratio"].notna().any():
+        st.plotly_chart(
+            plot_gw_survival_ratio_by_underwriting_period(period_metrics),
+            use_container_width=True,
+            theme=None,
+        )
+    else:
+        st.info("Paid claims movement is zero or null for all displayed underwriting periods.")
+
+    with st.expander("How Gross Written Survival Ratio is calculated"):
+        st.markdown(
+            """
+            **Survival Ratio** =
+            Current total IBNR /
+            (Current paid claims - Previous paid claims)
+
+            A higher ratio may indicate stronger reserve coverage or a slower payment
+            pattern. A lower ratio may indicate less reserve relative to recent payments.
+            Interpret the result together with claims-payment patterns. A zero
+            paid-claims movement produces an undefined ratio.
+            """
+        )
+
+
 def aggregate_period_metrics(df, view_config):
     """Sum amount columns by period and derive the displayed ratios."""
     if df.empty:
@@ -885,6 +947,21 @@ def render_ibnr_burn_rate_detail_table(detail_df):
     )
 
 
+def render_gw_survival_ratio_detail_table(detail_df):
+    """Render the Gross Written Survival Ratio table with light table styling."""
+    import streamlit as st
+
+    _apply_light_dataframe_style()
+    display_df = _format_gw_survival_ratio_detail_display(detail_df)
+    st.dataframe(
+        _light_dataframe_styler(display_df),
+        use_container_width=True,
+        hide_index=True,
+        height=_interactive_table_height(detail_df),
+        column_config=_gw_survival_ratio_table_column_config(display_df),
+    )
+
+
 def _format_reserving_kpi_detail_display(detail_df):
     display_df = detail_df.copy()
     percentage_columns = [column for column in display_df.columns if "% Ultimate" in column or column.endswith(" ULR")]
@@ -896,6 +973,22 @@ def _format_reserving_kpi_detail_display(detail_df):
         display_df[column] = display_df[column].map(format_percent)
     for column in amount_columns:
         display_df[column] = display_df[column].map(format_currency)
+    return display_df.fillna("N/A")
+
+
+def _format_gw_survival_ratio_detail_display(detail_df):
+    display_df = detail_df.copy()
+    amount_columns = [
+        "Current total IBNR",
+        "Current paid claims",
+        "Previous paid claims",
+        "Paid claims movement",
+    ]
+    for column in amount_columns:
+        if column in display_df.columns:
+            display_df[column] = display_df[column].map(format_currency)
+    if "Survival ratio" in display_df.columns:
+        display_df["Survival ratio"] = display_df["Survival ratio"].map(format_multiple)
     return display_df.fillna("N/A")
 
 
@@ -1043,6 +1136,21 @@ def _interactive_table_column_config(detail_df):
     return config
 
 
+def _gw_survival_ratio_table_column_config(display_df):
+    try:
+        import streamlit as st
+    except ModuleNotFoundError:
+        return {}
+
+    config = {}
+    for column in display_df.columns:
+        if column == "Reserving segment":
+            config[column] = st.column_config.TextColumn(column, width="medium")
+        else:
+            config[column] = st.column_config.TextColumn(column, width="small")
+    return config
+
+
 def _percentage_display_columns(df):
     return [
         column
@@ -1111,6 +1219,70 @@ def plot_reserving_kpi_trend(period_metrics, selected_ulr_view):
         zeroline=True,
         zerolinecolor="#6b7280",
     )
+    return figure
+
+
+def plot_gw_survival_ratio_by_underwriting_period(period_metrics):
+    """Create the Gross Written Survival Ratio trace by underwriting period."""
+    import plotly.graph_objects as go
+
+    metrics = period_metrics.copy()
+    customdata = np.column_stack(
+        [
+            metrics[PERIOD_DISPLAY_COLUMN],
+            metrics["survival_ratio"].map(format_multiple),
+            metrics["current_total_ibnr"].map(format_hover_currency),
+            metrics["paid_claims_movement"].map(format_hover_currency),
+        ]
+    )
+    figure = go.Figure()
+    figure.add_trace(
+        go.Scatter(
+            x=metrics[PERIOD_DISPLAY_COLUMN],
+            y=metrics["survival_ratio"],
+            name="Gross Written Survival Ratio",
+            mode="lines+markers",
+            line={"color": "#0f766e", "width": 3, "dash": "solid"},
+            marker={"size": 8, "symbol": "circle"},
+            customdata=customdata,
+            hovertemplate=(
+                "<b>Underwriting period:</b> %{customdata[0]}<br>"
+                "<b>Survival ratio:</b> %{customdata[1]}<br>"
+                "<b>Current total IBNR:</b> %{customdata[2]}<br>"
+                "<b>Paid claims movement:</b> %{customdata[3]}<extra></extra>"
+            ),
+        )
+    )
+    figure.update_layout(
+        title="Gross Written Survival Ratio by Underwriting Period",
+        template="plotly_white",
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#ffffff",
+        hovermode="closest",
+        height=460,
+        showlegend=False,
+        margin=dict(l=70, r=25, t=85, b=70),
+        font=dict(color="#111827", size=13),
+        title_font=dict(color="#111827", size=18),
+    )
+    figure.update_xaxes(
+        title="Underwriting period",
+        showgrid=False,
+        linecolor="#94a3b8",
+        tickcolor="#94a3b8",
+    )
+    figure.update_yaxes(
+        title="Survival ratio",
+        ticksuffix="x",
+        tickformat=".1f",
+        showgrid=True,
+        gridcolor="#dbe3ec",
+        linecolor="#94a3b8",
+        tickcolor="#94a3b8",
+        zeroline=True,
+        zerolinecolor="#6b7280",
+    )
+    figure.add_hline(y=0, line_color="#374151", line_width=1.5)
     return figure
 
 
@@ -1246,6 +1418,13 @@ def format_percent(value):
     if value is None or pd.isna(value):
         return "N/A"
     return f"{float(value) * 100:.1f}%"
+
+
+def format_multiple(value):
+    """Format an internal ratio as a multiple rather than a percentage."""
+    if value is None or pd.isna(value):
+        return "N/A"
+    return f"{float(value):.1f}x"
 
 
 def _required_amount_columns(view_config):
