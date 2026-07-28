@@ -4,7 +4,6 @@ The prepared Dataiku KPI dataset is the source of truth for reserving amounts.
 Ratios remain decimal ratios internally and are calculated from summed amounts.
 """
 
-import html
 import re
 
 import numpy as np
@@ -713,62 +712,31 @@ def build_reserving_kpi_detail_table(df, view_config):
 
 
 def render_reserving_kpi_detail_table(detail_df):
-    """Render a light, scrollable, sticky-header diagnostic table."""
+    """Render an interactive diagnostic table with sortable and resizable columns."""
     import streamlit as st
 
-    st.markdown(_reserving_kpi_table_html(detail_df), unsafe_allow_html=True)
+    display_df = _prepare_interactive_table_display(detail_df)
+    st.dataframe(
+        display_df,
+        use_container_width=True,
+        hide_index=True,
+        height=_interactive_table_height(detail_df),
+        column_config=_interactive_table_column_config(detail_df),
+    )
 
 
 def render_ibnr_burn_rate_detail_table(detail_df):
-    """Render the burn-rate detail table with the same light dashboard table style."""
+    """Render the burn-rate detail table with sortable and resizable columns."""
     import streamlit as st
 
-    st.markdown(
-        _reserving_kpi_table_html(
-            detail_df,
-            formatter=_format_ibnr_burn_rate_detail_display,
-        ),
-        unsafe_allow_html=True,
+    display_df = _prepare_interactive_table_display(detail_df)
+    st.dataframe(
+        display_df,
+        use_container_width=True,
+        hide_index=True,
+        height=_interactive_table_height(detail_df),
+        column_config=_interactive_table_column_config(detail_df),
     )
-
-
-def _reserving_kpi_table_html(detail_df, formatter=None):
-    if formatter is None:
-        formatter = _format_reserving_kpi_detail_display
-    display_df = formatter(detail_df)
-    column_widths = _reserving_kpi_table_column_widths(display_df)
-    header_html = "".join(
-        "<th style='width:{width}px;min-width:{width}px;max-width:{width}px' title='{title}'>{label}</th>".format(
-            width=column_widths[column], title=html.escape(str(column)), label=html.escape(str(column))
-        )
-        for column in display_df.columns
-    )
-    rows_html = []
-    for _, row in display_df.iterrows():
-        cells = []
-        for column in display_df.columns:
-            align = "left" if column in {"Entity", "Reserving segment"} else "right"
-            if column == "Underwriting period":
-                align = "center"
-            value = row[column]
-            cells.append("<td style='text-align:{align};' title='{title}'>{value}</td>".format(
-                align=align, title=html.escape(str(value)), value=html.escape(str(value))
-            ))
-        rows_html.append("<tr>" + "".join(cells) + "</tr>")
-
-    table_width = sum(column_widths.values())
-    table_height = 46 + min(max(len(display_df), 2), 14) * 32
-    return (
-        "<style>"
-        ".reserving-kpi-table-scroll{{overflow:auto;max-height:{height}px;border:1px solid #d9e2ec;border-radius:6px;background:#ffffff;margin-bottom:1rem;}}"
-        ".reserving-kpi-table{{border-collapse:collapse;min-width:{width}px;width:100%;font-size:0.82rem;color:#111827;}}"
-        ".reserving-kpi-table th{{position:sticky;top:0;background:#f8fafc;color:#111827;border-bottom:1px solid #cbd5e1;padding:0.55rem 0.65rem;text-align:left;font-weight:700;white-space:nowrap;z-index:1;}}"
-        ".reserving-kpi-table td{{border-bottom:1px solid #e5e7eb;padding:0.48rem 0.65rem;white-space:nowrap;background:#ffffff;}}"
-        ".reserving-kpi-table tbody tr:nth-child(even) td{{background:#f9fafb;}}"
-        ".reserving-kpi-table tbody tr:hover td{{background:#eff6ff;}}"
-        "</style><div class='reserving-kpi-table-scroll'><table class='reserving-kpi-table'>"
-        "<thead><tr>{header}</tr></thead><tbody>{rows}</tbody></table></div>"
-    ).format(height=table_height, width=table_width, header=header_html, rows="".join(rows_html))
 
 
 def _format_reserving_kpi_detail_display(detail_df):
@@ -812,11 +780,52 @@ def _format_ibnr_burn_rate_detail_display(detail_df):
     return display_df.fillna("N/A")
 
 
-def _reserving_kpi_table_column_widths(display_df):
-    widths = {"Entity": 120, "Reserving segment": 210, "Underwriting period": 132}
-    for column in display_df.columns:
-        widths.setdefault(column, 170 if "%" in column else 155)
-    return widths
+def _interactive_table_height(detail_df):
+    return 38 + min(max(len(detail_df), 2), 14) * 35
+
+
+def _prepare_interactive_table_display(detail_df):
+    display_df = detail_df.copy()
+    for column in _percentage_display_columns(display_df):
+        display_df[column] = pd.to_numeric(display_df[column], errors="coerce") * 100
+    return display_df
+
+
+def _interactive_table_column_config(detail_df):
+    try:
+        import streamlit as st
+    except ModuleNotFoundError:
+        return {}
+
+    config = {}
+    for column in detail_df.columns:
+        if column == "Entity":
+            config[column] = st.column_config.TextColumn(column, width="small")
+        elif column == "Reserving segment":
+            config[column] = st.column_config.TextColumn(column, width="medium")
+        elif column == "Underwriting period":
+            config[column] = st.column_config.TextColumn(column, width="small")
+        elif "burn rate" in column or "% Ultimate" in column or column.endswith(" ULR"):
+            config[column] = st.column_config.NumberColumn(
+                column,
+                width="medium",
+                format="%.1f%%",
+            )
+        else:
+            config[column] = st.column_config.NumberColumn(
+                column,
+                width="medium",
+                format="$%.0f",
+            )
+    return config
+
+
+def _percentage_display_columns(df):
+    return [
+        column
+        for column in df.columns
+        if "burn rate" in column or "% Ultimate" in column or column.endswith(" ULR")
+    ]
 
 
 def plot_reserving_kpi_trend(period_metrics, selected_ulr_view):
