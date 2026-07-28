@@ -1187,74 +1187,20 @@ def render_reserve_over_time_section(selected_segment):
 
 
 def render_reserving_formula_expander():
-    """Render structured formula guidance for all Reserving KPI page sections."""
+    """Render compact formula guidance for all Reserving KPI page sections."""
     import streamlit as st
 
     with st.expander("How these reserving KPIs are calculated"):
-        (
-            components_tab,
-            burn_rate_tab,
-            survival_tab,
-            reserve_over_time_tab,
-        ) = st.tabs(
-            [
-                "Reserve components and ULR",
-                "IBNR Burn Rate",
-                "Survival Ratio",
-                "Reserve Over Time",
-            ]
-        )
-        with components_tab:
-            _render_reserve_components_formula_tab()
-        with burn_rate_tab:
-            _render_ibnr_burn_rate_formula_tab()
-        with survival_tab:
-            _render_survival_ratio_formula_tab()
-        with reserve_over_time_tab:
-            _render_reserve_over_time_formula_tab()
+        _render_reserve_components_formula_section()
+        st.divider()
+        _render_ibnr_burn_rate_formula_section()
+        st.divider()
+        _render_survival_ratio_formula_section()
+        st.divider()
+        _render_reserve_over_time_formula_section()
 
 
-def _render_formula_block(title, latex_formula, explanation):
-    import streamlit as st
-
-    st.markdown(f"**{title}**")
-    st.latex(latex_formula)
-    st.caption(explanation)
-
-
-def _render_period_summary(period_rows):
-    import streamlit as st
-
-    st.markdown("**Valuation periods**")
-    for label, value in period_rows:
-        st.markdown(f"- **{label}:** {value}")
-
-
-def _render_basis_summary(title, bases, include_definitions=True):
-    import streamlit as st
-
-    st.markdown(f"**{title}**")
-    st.markdown(", ".join(bases))
-    if include_definitions:
-        st.markdown(
-            """
-            - **Gross Written:** gross, earned and unearned.
-            - **Gross Earned:** gross, earned only.
-            - **Net Written:** gross plus configured ceded RI types, earned and unearned.
-            - **Net Earned:** gross plus configured ceded RI types, earned only.
-            """
-        )
-
-
-def _render_interpretation(items):
-    import streamlit as st
-
-    st.markdown("**How to read it**")
-    for item in items:
-        st.markdown(f"- {item}")
-
-
-def _render_reserve_components_formula_tab():
+def _render_reserve_components_formula_section():
     import streamlit as st
 
     st.markdown("### Reserve component definitions")
@@ -1264,126 +1210,68 @@ def _render_reserve_components_formula_tab():
         - **SIBNER** = SIBNER + GIBNER where `SPECIFIC_IBNR_FLAG = 1` and
           `CLAIM_SIZE` is AT, LL or ME.
         - **Major Event** = SIBNER + GIBNER where `SPECIFIC_IBNR_FLAG = 1`
-          and `CLAIM_SIZE` is ME. Major Event is already included in SIBNER,
-          so do not add it again.
+          and `CLAIM_SIZE` is ME.
         """
     )
-    st.divider()
-    _render_formula_block(
-        "Ultimate loss ratio",
-        r"\text{ULR} = \frac{\text{Ultimate Claims}}{\text{Premium}}",
-        "ULR compares expected ultimate claims with the relevant premium basis.",
-    )
-    _render_formula_block(
-        "Component percentage of ultimate",
-        r"\text{Component \% of Ultimate} = \frac{\text{Selected Reserve Component}}{\text{Ultimate Claims}}",
-        "Component percentage shows how much of ultimate claims is represented by the selected reserve component.",
+    st.caption("Major Event is already included in SIBNER and must not be added twice.")
+    st.latex(r"\text{ULR} = \frac{\text{Ultimate Claims}}{\text{Premium}}")
+    st.latex(
+        r"\text{Component \% of Ultimate} = \frac{\text{Selected Reserve Component}}{\text{Ultimate Claims}}"
     )
 
 
-def _render_ibnr_burn_rate_formula_tab():
+def _render_ibnr_burn_rate_formula_section():
     import streamlit as st
 
     st.markdown("### IBNR Burn Rate")
-    _render_formula_block(
-        "IBNR Burn Rate",
-        r"\text{IBNR Burn Rate} = \frac{\text{Current Incurred Claims} - \text{Previous Incurred Claims}}{\text{Previous Total IBNR}}",
-        "The numerator is the movement in cumulative incurred claims; the denominator is total IBNR held at the previous valuation.",
+    st.latex(
+        r"\text{IBNR Burn Rate} = \frac{\text{Incurred Claims at } t - \text{Incurred Claims at } t-1}{\text{Total IBNR at } t-1}"
     )
-    st.info(
-        "Current valuation: 2026 Q2 full close\n\n"
-        "Previous valuation: 2025 Q4 full close\n\n"
-        "Comparison: 2026 Q2 minus 2025 Q4"
+    st.markdown("`t = 2026 Q2 full close`  \n`t-1 = 2025 Q4 full close`")
+    st.caption(
+        "A high burn rate may indicate weak prior IBNR, but very large values can "
+        "also result from a small previous IBNR denominator."
     )
-    _render_basis_summary(
-        "Available bases",
-        ["Gross Written", "Gross Earned", "Net Written", "Net Earned"],
-    )
-    _render_interpretation(
-        [
-            "A positive value means incurred claims increased.",
-            "A negative value means incurred claims decreased.",
-            "A very large result can occur when previous total IBNR is very small.",
-            "A zero previous IBNR produces an undefined result shown as `N/A`.",
-            "This KPI has its own basis selector; it is not controlled by the general ULR selector.",
-        ]
-    )
+    st.markdown("**Basis:** Gross Written, Gross Earned, Net Written or Net Earned")
 
 
-def _render_survival_ratio_formula_tab():
+def _render_survival_ratio_formula_section():
     import streamlit as st
 
     st.markdown("### Survival Ratio")
-    _render_formula_block(
-        "Survival Ratio",
-        r"\text{Survival Ratio} = \frac{\text{Current Total IBNR}}{\text{Current Paid Claims} - \text{Previous Paid Claims}}",
-        "The numerator is total IBNR held at 2026 Q2; the denominator is paid-claims movement from 2025 Q4 to 2026 Q2.",
+    st.latex(
+        r"\text{Survival Ratio} = \frac{\text{Total IBNR at } t}{\text{Paid Claims at } t - \text{Paid Claims at } t-1}"
     )
-    st.info(
-        "Current valuation: 2026 Q2 full close\n\n"
-        "Previous valuation: 2025 Q4 full close\n\n"
-        "Paid-claims movement = Paid Claims at 2026 Q2 - Paid Claims at 2025 Q4"
+    st.markdown("Reserve used in the dashboard = Total IBNR at the current valuation.")
+    st.markdown("`t = 2026 Q2 full close`  \n`t-1 = 2025 Q4 full close`")
+    st.caption(
+        "A higher ratio may indicate stronger reserve coverage or a slower claims-payment pattern."
     )
-    _render_basis_summary(
-        "Available bases",
-        ["Gross Written", "Gross Earned", "Net Written", "Net Earned"],
-    )
-    _render_interpretation(
-        [
-            "The result is a multiple, for example `4.2x`, not a percentage.",
-            "A higher ratio may indicate more reserve relative to recent payments or a slower payment pattern.",
-            "A lower ratio indicates less reserve relative to recent paid-claims movement.",
-            "Negative results may reflect negative paid movement, recoveries or corrections.",
-            "Zero paid-claims movement produces an undefined result shown as `N/A`.",
-        ]
-    )
+    st.markdown("**Basis:** Gross Written, Gross Earned, Net Written or Net Earned")
+    st.markdown("Displayed as a multiple, for example `4.2x`, not as a percentage.")
 
 
-def _render_reserve_over_time_formula_tab():
+def _render_reserve_over_time_formula_section():
     import streamlit as st
 
     st.markdown("### Reserve Over Time")
-    _render_formula_block(
-        "Earned ULR at valuation q",
-        r"\text{Earned ULR at valuation } q = \frac{\text{Ultimate Claims at valuation } q}{\text{Earned Premium at valuation } q}",
-        "Each valuation ULR is calculated from ultimate claims and earned premium at that valuation.",
+    st.latex(
+        r"\text{Earned ULR at valuation } q = \frac{\text{Ultimate Claims at } q}{\text{Earned Premium at } q}"
     )
-    _render_formula_block(
-        "Q4 2025 vs Q1 2026",
-        r"\text{Q4 2025 vs Q1 2026} = \frac{\text{Earned ULR at Q4 2025}}{\text{Earned ULR at Q1 2026}}",
-        "This is the first development point against the Q4 2025 baseline.",
+    st.latex(
+        r"\text{Q4 2025 vs Q1 2026} = \frac{\text{Earned ULR at Q4 2025}}{\text{Earned ULR at Q1 2026}}"
     )
-    _render_formula_block(
-        "Q4 2025 vs Q2 2026",
-        r"\text{Q4 2025 vs Q2 2026} = \frac{\text{Earned ULR at Q4 2025}}{\text{Earned ULR at Q2 2026}}",
-        "This is the second development point against the same Q4 2025 baseline.",
+    st.latex(
+        r"\text{Q4 2025 vs Q2 2026} = \frac{\text{Earned ULR at Q4 2025}}{\text{Earned ULR at Q2 2026}}"
     )
-    st.info(
-        "Baseline valuation: 2025 Q4 full close\n\n"
-        "First development point: 2026 Q1 full close\n\n"
-        "Second development point: 2026 Q2 full close"
+    st.markdown(
+        "Both comparisons use Q4 2025 as the common baseline; the second comparison "
+        "is not Q1 2026 divided by Q2 2026."
     )
-    st.warning(
-        "Both comparisons use 2025 Q4 as the common baseline. The second comparison "
-        "is Q4 2025 divided by Q2 2026; it is not Q1 2026 divided by Q2 2026."
-    )
-    _render_basis_summary(
-        "Available bases",
-        ["Gross Earned", "Net Earned"],
-        include_definitions=False,
-    )
+    st.markdown("**Basis:** Gross Earned or Net Earned only")
     st.caption(
-        "This KPI uses earned premium in the formula, so Gross Written and Net Written "
-        "are not offered."
-    )
-    _render_interpretation(
-        [
-            "`1.000x` means the ULR is unchanged.",
-            "Below `1.000x` means the later ULR is higher and may indicate adverse development.",
-            "Above `1.000x` means the later ULR is lower and may indicate favourable development.",
-            "Movement may result from changes in ultimate claims, earned premium or both.",
-            "Treat it as a development indicator rather than automatic proof of reserve strength or weakness.",
-        ]
+        "`1.00x` means no change; below `1.00x` means the later ULR increased; "
+        "above `1.00x` means the later ULR decreased."
     )
 
 
