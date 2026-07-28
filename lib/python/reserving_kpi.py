@@ -597,14 +597,10 @@ def build_ibnr_burn_rate_detail_table(df, selected_bases=DEFAULT_IBNR_BURN_BASIS
 
 def build_gw_survival_ratio_detail_table(df):
     """Build business-facing Gross Written Survival Ratio detail."""
-    base_columns = [
+    columns = [
         "Entity",
         "Reserving segment",
         "Underwriting period",
-        "Current run ID",
-        "Current snapshot date",
-        "Previous run ID",
-        "Previous snapshot date",
         "Current total IBNR",
         "Current paid claims",
         "Previous paid claims",
@@ -612,7 +608,7 @@ def build_gw_survival_ratio_detail_table(df):
         "Survival ratio",
     ]
     if df is None or df.empty:
-        return pd.DataFrame(columns=base_columns)
+        return pd.DataFrame(columns=columns)
     required_columns = [
         ENTITY_COLUMN,
         RESERVING_SEGMENT_COLUMN,
@@ -624,29 +620,19 @@ def build_gw_survival_ratio_detail_table(df):
     if any(column not in df.columns for column in required_columns):
         return pd.DataFrame()
 
-    detail_data = {
-        "Entity": df[ENTITY_COLUMN],
-        "Reserving segment": df[RESERVING_SEGMENT_COLUMN],
-        "Underwriting period": df[PERIOD_DISPLAY_COLUMN],
-        "_period_sort": df[PERIOD_SORT_COLUMN],
-        "Current total IBNR": df["GW_TOTAL_IBNR_T"],
-        "Current paid claims": df["GW_PAID_CLAIMS_T"],
-        "Previous paid claims": df["GW_PAID_CLAIMS_T_MINUS_1"],
-        "Paid claims movement": df["GW_PAID_CLAIMS_MOVEMENT"],
-        "Survival ratio": df[GW_SURVIVAL_RATIO_COLUMN],
-    }
-    metadata_labels = {
-        "CURRENT_PROCESSING_RUN_ID": "Current run ID",
-        "CURRENT_SNAPSHOT_DATE": "Current snapshot date",
-        "PREVIOUS_PROCESSING_RUN_ID": "Previous run ID",
-        "PREVIOUS_SNAPSHOT_DATE": "Previous snapshot date",
-    }
-    for source_column, display_column in metadata_labels.items():
-        if source_column in df.columns:
-            detail_data[display_column] = df[source_column]
-
-    detail = pd.DataFrame(detail_data)
-    display_columns = [column for column in base_columns if column in detail.columns]
+    detail = pd.DataFrame(
+        {
+            "Entity": df[ENTITY_COLUMN],
+            "Reserving segment": df[RESERVING_SEGMENT_COLUMN],
+            "Underwriting period": df[PERIOD_DISPLAY_COLUMN],
+            "_period_sort": df[PERIOD_SORT_COLUMN],
+            "Current total IBNR": df["GW_TOTAL_IBNR_T"],
+            "Current paid claims": df["GW_PAID_CLAIMS_T"],
+            "Previous paid claims": df["GW_PAID_CLAIMS_T_MINUS_1"],
+            "Paid claims movement": df["GW_PAID_CLAIMS_MOVEMENT"],
+            "Survival ratio": df[GW_SURVIVAL_RATIO_COLUMN],
+        }
+    )
     return (
         detail.sort_values(
             ["Entity", "Reserving segment", "_period_sort"],
@@ -655,7 +641,7 @@ def build_gw_survival_ratio_detail_table(df):
         )
         .drop(columns="_period_sort")
         .reset_index(drop=True)
-    )[display_columns]
+    )[columns]
 
 
 def _aggregate_ibnr_burn_rate(df, group_columns, selected_basis=DEFAULT_IBNR_BURN_BASIS):
@@ -807,6 +793,7 @@ def render_gw_survival_ratio_section(selected_segment):
     if detail_df.empty:
         st.info("Gross Written Survival Ratio cannot be calculated for the selected scope.")
         return
+    st.caption(_gw_survival_ratio_run_caption(selected_scope_df))
     render_gw_survival_ratio_detail_table(detail_df)
 
     exclude_2019 = st.checkbox(
@@ -835,64 +822,40 @@ def render_reserving_formula_expander():
     import streamlit as st
 
     with st.expander("Calculation formulas"):
-        _apply_light_dataframe_style()
-        st.dataframe(
-            _light_dataframe_styler(build_reserving_formula_table()),
-            use_container_width=True,
-            hide_index=True,
-            height=355,
-            column_config=_formula_table_column_config(),
+        st.markdown(
+            """
+            **Reserving KPI metrics**
+
+            - **GIBNER** = IBNER + IBNYR where `SPECIFIC_IBNR_FLAG = 0`.
+            - **SIBNER** = SIBNER + GIBNER where `SPECIFIC_IBNR_FLAG = 1` and
+              `CLAIM_SIZE` is AT, LL or ME.
+            - **Major Event** = SIBNER + GIBNER where `SPECIFIC_IBNR_FLAG = 1`
+              and `CLAIM_SIZE` is ME. Major Event is already included in SIBNER,
+              so do not add it again.
+            - **ULR** = Ultimate Claims / Premium.
+            - **Component % Ultimate** = Selected reserve component / Ultimate Claims.
+
+            **IBNR Burn Rate**
+
+            - **Burn Rate** = (Current incurred claims - Previous incurred claims) /
+              Previous total IBNR.
+            - The selected basis controls which Gross Written, Gross Earned, Net
+              Written or Net Earned incurred-claim and IBNR fields are used.
+
+            **Gross Written Survival Ratio**
+
+            - **Survival Ratio** = Current total IBNR /
+              (Current paid claims - Previous paid claims).
+            - A higher ratio may indicate stronger reserve coverage or a slower
+              payment pattern; a lower ratio may indicate less reserve relative to
+              recent payments.
+            - A zero paid-claims movement produces an undefined ratio, shown as
+              `N/A` or a chart gap.
+
+            Current valuation: **2026 Q2 full close**. Previous valuation:
+            **2025 Q4 full close**.
+            """
         )
-
-
-def build_reserving_formula_table():
-    """Return the business formula reference shown in the page expander."""
-    return pd.DataFrame(
-        [
-            {
-                "Section": "Reserving KPI",
-                "Metric": "GIBNER",
-                "Formula": "IBNER + IBNYR where SPECIFIC_IBNR_FLAG = 0",
-                "Note": "Calculated upstream; Streamlit only sums prepared amounts.",
-            },
-            {
-                "Section": "Reserving KPI",
-                "Metric": "SIBNER",
-                "Formula": "SIBNER + GIBNER where SPECIFIC_IBNR_FLAG = 1 and CLAIM_SIZE is AT, LL or ME",
-                "Note": "Includes Major Event.",
-            },
-            {
-                "Section": "Reserving KPI",
-                "Metric": "Major Event",
-                "Formula": "SIBNER + GIBNER where SPECIFIC_IBNR_FLAG = 1 and CLAIM_SIZE is ME",
-                "Note": "Shown separately for detail; do not add it again to SIBNER.",
-            },
-            {
-                "Section": "Reserving KPI",
-                "Metric": "ULR",
-                "Formula": "Ultimate Claims / Premium",
-                "Note": "Uses the selected ULR basis.",
-            },
-            {
-                "Section": "Reserving KPI",
-                "Metric": "% Ultimate",
-                "Formula": "Selected reserve component / Ultimate Claims",
-                "Note": "Ratios are calculated after amounts are summed.",
-            },
-            {
-                "Section": "IBNR Burn Rate",
-                "Metric": "Burn rate",
-                "Formula": "(Current incurred claims - Previous incurred claims) / Previous total IBNR",
-                "Note": "Basis selector controls Gross Written, Gross Earned, Net Written or Net Earned fields.",
-            },
-            {
-                "Section": "Gross Written Survival Ratio",
-                "Metric": "Survival ratio",
-                "Formula": "Current total IBNR / (Current paid claims - Previous paid claims)",
-                "Note": "Zero paid-claims movement is undefined and shown as N/A or a chart gap.",
-            },
-        ]
-    )
 
 
 def aggregate_period_metrics(df, view_config):
@@ -1188,18 +1151,38 @@ def _gw_survival_ratio_table_column_config(display_df):
     return config
 
 
-def _formula_table_column_config():
-    try:
-        import streamlit as st
-    except ModuleNotFoundError:
-        return {}
+def _gw_survival_ratio_run_caption(df):
+    current_run = _first_non_empty_value(df, "CURRENT_PROCESSING_RUN_ID")
+    current_snapshot = _first_non_empty_value(df, "CURRENT_SNAPSHOT_DATE")
+    previous_run = _first_non_empty_value(df, "PREVIOUS_PROCESSING_RUN_ID")
+    previous_snapshot = _first_non_empty_value(df, "PREVIOUS_SNAPSHOT_DATE")
 
-    return {
-        "Section": st.column_config.TextColumn("Section", width="medium"),
-        "Metric": st.column_config.TextColumn("Metric", width="medium"),
-        "Formula": st.column_config.TextColumn("Formula", width="large"),
-        "Note": st.column_config.TextColumn("Note", width="large"),
-    }
+    current_label = _join_present([current_run, current_snapshot], " — ")
+    previous_label = _join_present([previous_run, previous_snapshot], " — ")
+    if current_label and previous_label:
+        return f"Current run: {current_label} | Previous run: {previous_label}"
+    if current_label:
+        return f"Current run: {current_label}"
+    if previous_label:
+        return f"Previous run: {previous_label}"
+    return (
+        f"Current run: {CURRENT_PROCESSING_RUN_ID} — {CURRENT_RESERVE_PERIOD} | "
+        f"Previous run: {PREVIOUS_PROCESSING_RUN_ID} — {PREVIOUS_RESERVE_PERIOD}"
+    )
+
+
+def _first_non_empty_value(df, column):
+    if df is None or column not in df.columns:
+        return None
+    values = df[column].dropna().astype(str).str.strip()
+    values = values[values.ne("")]
+    if values.empty:
+        return None
+    return values.iloc[0]
+
+
+def _join_present(values, separator):
+    return separator.join(str(value) for value in values if value)
 
 
 def _percentage_display_columns(df):
