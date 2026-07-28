@@ -495,20 +495,28 @@ def validate_gw_survival_ratio_data(df):
     return validate_survival_ratio_data(df)
 
 
-def validate_survival_ratio_data(df, selected_basis=DEFAULT_SURVIVAL_RATIO_BASIS):
+def validate_survival_ratio_data(df, selected_bases=DEFAULT_SURVIVAL_RATIO_BASIS):
     """Return actionable errors for the prepared Survival Ratio dataset and basis."""
     if df is None or df.empty:
         return ["No rows are available in the Survival Ratio dataset."]
 
+    selected_bases = _normalise_selected_survival_ratio_bases(selected_bases)
     missing_columns = [
         column
-        for column in [*DIMENSION_COLUMNS, *_required_survival_ratio_columns(get_survival_ratio_basis_config(selected_basis))]
+        for basis in selected_bases
+        for column in _required_survival_ratio_columns(get_survival_ratio_basis_config(basis))
         if column not in df.columns
     ]
+    missing_dimensions = [
+        column
+        for column in DIMENSION_COLUMNS
+        if column not in df.columns
+    ]
+    missing_columns = [*missing_dimensions, *missing_columns]
     if missing_columns:
         return [
             "Missing required Survival Ratio column(s): "
-            + ", ".join(missing_columns)
+            + ", ".join(dict.fromkeys(missing_columns))
             + "."
         ]
     if not _has_valid_underwriting_period(df):
@@ -661,29 +669,26 @@ def build_gw_survival_ratio_detail_table(df):
     return build_survival_ratio_detail_table(df)
 
 
-def build_survival_ratio_detail_table(df, selected_basis=DEFAULT_SURVIVAL_RATIO_BASIS):
+def build_survival_ratio_detail_table(df, selected_bases=DEFAULT_SURVIVAL_RATIO_BASIS):
     """Build business-facing selected-basis Survival Ratio detail."""
-    columns = [
-        "Entity",
-        "Reserving segment",
-        "Underwriting period",
-        "Current total IBNR",
-        "Current paid claims",
-        "Previous paid claims",
-        "Paid claims movement",
-        "Survival ratio",
+    selected_bases = _normalise_selected_survival_ratio_bases(selected_bases)
+    display_columns = [
+        column
+        for basis in selected_bases
+        for column in _survival_ratio_display_columns(get_survival_ratio_basis_config(basis))
     ]
+    columns = ["Entity", "Reserving segment", "Underwriting period", *display_columns]
     if df is None or df.empty:
         return pd.DataFrame(columns=columns)
-    config = get_survival_ratio_basis_config(selected_basis)
-    required_columns = [
+
+    base_columns = [
         ENTITY_COLUMN,
         RESERVING_SEGMENT_COLUMN,
+        UNDERWRITING_PERIOD_COLUMN,
         PERIOD_SORT_COLUMN,
         PERIOD_DISPLAY_COLUMN,
-        *_required_survival_ratio_columns(config),
     ]
-    if any(column not in df.columns for column in required_columns):
+    if any(column not in df.columns for column in base_columns):
         return pd.DataFrame()
 
     detail = pd.DataFrame(
@@ -692,13 +697,19 @@ def build_survival_ratio_detail_table(df, selected_basis=DEFAULT_SURVIVAL_RATIO_
             "Reserving segment": df[RESERVING_SEGMENT_COLUMN],
             "Underwriting period": df[PERIOD_DISPLAY_COLUMN],
             "_period_sort": df[PERIOD_SORT_COLUMN],
-            "Current total IBNR": df[config["reserve"]],
-            "Current paid claims": df[config["paid_current"]],
-            "Previous paid claims": df[config["paid_previous"]],
-            "Paid claims movement": df[config["paid_movement"]],
-            "Survival ratio": df[config["ratio"]],
         }
     )
+    for basis in selected_bases:
+        config = get_survival_ratio_basis_config(basis)
+        if any(column not in df.columns for column in _required_survival_ratio_columns(config)):
+            return pd.DataFrame()
+        short_code = config["short_code"]
+        detail[f"Current total IBNR ({short_code})"] = df[config["reserve"]]
+        detail[f"Current paid claims ({short_code})"] = df[config["paid_current"]]
+        detail[f"Previous paid claims ({short_code})"] = df[config["paid_previous"]]
+        detail[f"Paid claims movement ({short_code})"] = df[config["paid_movement"]]
+        detail[f"Survival ratio ({short_code})"] = df[config["ratio"]]
+
     return (
         detail.sort_values(
             ["Entity", "Reserving segment", "_period_sort"],
@@ -836,12 +847,16 @@ def render_survival_ratio_section(selected_segment):
     import streamlit as st
 
     st.subheader("Survival Ratio Analysis")
-    selected_basis = st.sidebar.selectbox(
+    selected_bases = st.sidebar.multiselect(
         "Survival ratio basis",
         options=list(SURVIVAL_RATIO_BASIS_OPTIONS),
-        index=list(SURVIVAL_RATIO_BASIS_OPTIONS).index(DEFAULT_SURVIVAL_RATIO_BASIS),
+        default=[DEFAULT_SURVIVAL_RATIO_BASIS],
         key="reserving_survival_ratio_basis",
     )
+    if not selected_bases:
+        st.info("Select at least one Survival Ratio basis to show the table and chart.")
+        return
+    selected_bases = _normalise_selected_survival_ratio_bases(selected_bases)
 
     with st.spinner("Loading Survival Ratio dataset..."):
         raw_df = load_survival_ratio_dataset()
@@ -853,7 +868,7 @@ def render_survival_ratio_section(selected_segment):
         return
 
     prepared_df = prepare_survival_ratio_data(raw_df)
-    errors = validate_survival_ratio_data(prepared_df, selected_basis)
+    errors = validate_survival_ratio_data(prepared_df, selected_bases)
     if errors:
         st.warning("Survival Ratio data is not ready: " + " ".join(errors))
         return
@@ -862,16 +877,21 @@ def render_survival_ratio_section(selected_segment):
     if selected_scope_df.empty:
         st.info("No Survival Ratio rows are available for the selected reserving segment.")
         return
-    selected_scope_errors = validate_survival_ratio_data(selected_scope_df, selected_basis)
+    selected_scope_errors = validate_survival_ratio_data(selected_scope_df, selected_bases)
     if selected_scope_errors:
         st.info(" ".join(selected_scope_errors))
         return
 
-    detail_df = build_survival_ratio_detail_table(selected_scope_df, selected_basis)
+    detail_df = build_survival_ratio_detail_table(selected_scope_df, selected_bases)
     if detail_df.empty:
         st.info("Survival Ratio cannot be calculated for the selected scope.")
         return
-    st.subheader(f"{selected_basis} Survival Ratio Detail")
+    detail_title = (
+        f"{selected_bases[0]} Survival Ratio Detail"
+        if len(selected_bases) == 1
+        else "Survival Ratio Detail"
+    )
+    st.subheader(detail_title)
     st.caption(_gw_survival_ratio_run_caption(selected_scope_df))
     render_survival_ratio_detail_table(detail_df)
 
@@ -880,18 +900,24 @@ def render_survival_ratio_section(selected_segment):
         value=True,
         key="reserving_survival_ratio_exclude_2019",
     )
-    period_metrics = aggregate_survival_ratio_by_underwriting_period(
-        selected_scope_df,
-        selected_basis,
-    )
-    if exclude_2019 and not period_metrics.empty:
-        period_metrics = period_metrics[~_is_underwriting_year(period_metrics, 2019)]
+    chart_metrics = {}
+    for basis in selected_bases:
+        period_metrics = aggregate_survival_ratio_by_underwriting_period(
+            selected_scope_df,
+            basis,
+        )
+        if exclude_2019 and not period_metrics.empty:
+            period_metrics = period_metrics[~_is_underwriting_year(period_metrics, 2019)]
+        chart_metrics[basis] = period_metrics
 
-    if period_metrics.empty:
+    if not any(not metrics.empty for metrics in chart_metrics.values()):
         st.info("No valid underwriting periods are available for Survival Ratio analysis.")
-    elif period_metrics["survival_ratio"].notna().any():
+    elif any(
+        not metrics.empty and metrics["survival_ratio"].notna().any()
+        for metrics in chart_metrics.values()
+    ):
         st.plotly_chart(
-            plot_survival_ratio_by_underwriting_period(period_metrics, selected_basis),
+            plot_survival_ratio_by_underwriting_period(chart_metrics, selected_bases),
             use_container_width=True,
             theme=None,
         )
@@ -1079,16 +1105,22 @@ def _format_gw_survival_ratio_detail_display(detail_df):
 def _format_survival_ratio_detail_display(detail_df):
     display_df = detail_df.copy()
     amount_columns = [
-        "Current total IBNR",
-        "Current paid claims",
-        "Previous paid claims",
-        "Paid claims movement",
+        column
+        for column in display_df.columns
+        if column.startswith(
+            (
+                "Current total IBNR",
+                "Current paid claims",
+                "Previous paid claims",
+                "Paid claims movement",
+            )
+        )
     ]
     for column in amount_columns:
         if column in display_df.columns:
             display_df[column] = display_df[column].map(format_currency)
-    if "Survival ratio" in display_df.columns:
-        display_df["Survival ratio"] = display_df["Survival ratio"].map(format_multiple)
+    for column in [column for column in display_df.columns if column.startswith("Survival ratio")]:
+        display_df[column] = display_df[column].map(format_multiple)
     return display_df.fillna("N/A")
 
 
@@ -1367,31 +1399,46 @@ def plot_gw_survival_ratio_by_underwriting_period(period_metrics):
 
 def plot_survival_ratio_by_underwriting_period(
     period_metrics,
-    selected_basis=DEFAULT_SURVIVAL_RATIO_BASIS,
+    selected_bases=DEFAULT_SURVIVAL_RATIO_BASIS,
 ):
-    """Create the selected-basis Survival Ratio trace by underwriting period."""
+    """Create selected-basis Survival Ratio traces by underwriting period."""
     import plotly.graph_objects as go
 
-    config = get_survival_ratio_basis_config(selected_basis)
-    metrics = period_metrics.copy()
-    customdata = np.column_stack(
-        [
-            metrics[PERIOD_DISPLAY_COLUMN],
-            np.full(len(metrics), config["label"], dtype=object),
-            metrics["survival_ratio"].map(format_multiple),
-            metrics["current_total_ibnr"].map(format_hover_currency),
-            metrics["paid_claims_movement"].map(format_hover_currency),
-        ]
-    )
+    selected_bases = _normalise_selected_survival_ratio_bases(selected_bases)
+    if isinstance(period_metrics, dict):
+        metrics_by_basis = period_metrics
+    else:
+        metrics_by_basis = {selected_bases[0]: period_metrics}
+
+    line_styles = {
+        "Gross Written": {"color": "#1f4e79", "dash": "solid", "symbol": "circle"},
+        "Gross Earned": {"color": "#0f766e", "dash": "dash", "symbol": "diamond"},
+        "Net Written": {"color": "#d97706", "dash": "dot", "symbol": "square"},
+        "Net Earned": {"color": "#7c3aed", "dash": "dashdot", "symbol": "triangle-up"},
+    }
     figure = go.Figure()
-    figure.add_trace(
-        go.Scatter(
+    for basis in selected_bases:
+        config = get_survival_ratio_basis_config(basis)
+        metrics = metrics_by_basis.get(basis, pd.DataFrame()).copy()
+        if metrics.empty:
+            continue
+        customdata = np.column_stack(
+            [
+                metrics[PERIOD_DISPLAY_COLUMN],
+                np.full(len(metrics), config["label"], dtype=object),
+                metrics["survival_ratio"].map(format_multiple),
+                metrics["current_total_ibnr"].map(format_hover_currency),
+                metrics["paid_claims_movement"].map(format_hover_currency),
+            ]
+        )
+        style = line_styles[basis]
+        figure.add_trace(go.Scatter(
             x=metrics[PERIOD_DISPLAY_COLUMN],
             y=metrics["survival_ratio"],
             name=f"{config['label']} Survival Ratio",
             mode="lines+markers",
-            line={"color": "#0f766e", "width": 3, "dash": "solid"},
-            marker={"size": 8, "symbol": "circle"},
+            line={"color": style["color"], "width": 3, "dash": style["dash"]},
+            marker={"size": 8, "symbol": style["symbol"]},
             customdata=customdata,
             hovertemplate=(
                 "<b>Underwriting period:</b> %{customdata[0]}<br>"
@@ -1400,16 +1447,27 @@ def plot_survival_ratio_by_underwriting_period(
                 "<b>Current total IBNR:</b> %{customdata[3]}<br>"
                 "<b>Paid claims movement:</b> %{customdata[4]}<extra></extra>"
             ),
-        )
+        ))
+    title = (
+        get_survival_ratio_basis_config(selected_bases[0])["chart_title"]
+        if len(selected_bases) == 1
+        else "Survival Ratio by Underwriting Period"
     )
     figure.update_layout(
-        title=config["chart_title"],
+        title=title,
         template="plotly_white",
         paper_bgcolor="#ffffff",
         plot_bgcolor="#ffffff",
         hovermode="closest",
         height=460,
-        showlegend=False,
+        showlegend=len(selected_bases) > 1,
+        legend=dict(
+            title=dict(text="Metric", font=dict(color="#111827", size=12)),
+            orientation="h",
+            y=1.12,
+            x=0,
+            font=dict(color="#111827", size=12),
+        ),
         margin=dict(l=70, r=25, t=85, b=70),
         font=dict(color="#111827", size=13),
         title_font=dict(color="#111827", size=18),
@@ -1609,6 +1667,17 @@ def _normalise_selected_ibnr_bases(selected_bases):
     return normalised or [DEFAULT_IBNR_BURN_BASIS]
 
 
+def _normalise_selected_survival_ratio_bases(selected_bases):
+    if selected_bases is None:
+        return [DEFAULT_SURVIVAL_RATIO_BASIS]
+    if isinstance(selected_bases, str):
+        selected_bases = [selected_bases]
+    normalised = [
+        basis for basis in selected_bases if basis in SURVIVAL_RATIO_BASIS_CONFIG
+    ]
+    return normalised or [DEFAULT_SURVIVAL_RATIO_BASIS]
+
+
 def _required_ibnr_burn_rate_columns(config):
     return [
         config["current_incurred"],
@@ -1654,6 +1723,17 @@ def _all_survival_ratio_source_columns():
         config[key]
         for config in SURVIVAL_RATIO_BASIS_CONFIG.values()
         for key in keys
+    ]
+
+
+def _survival_ratio_display_columns(config):
+    short_code = config["short_code"]
+    return [
+        f"Current total IBNR ({short_code})",
+        f"Current paid claims ({short_code})",
+        f"Previous paid claims ({short_code})",
+        f"Paid claims movement ({short_code})",
+        f"Survival ratio ({short_code})",
     ]
 
 
