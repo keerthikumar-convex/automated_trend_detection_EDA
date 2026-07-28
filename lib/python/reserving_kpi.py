@@ -1203,7 +1203,7 @@ def render_reserving_formula_expander():
 def _render_reserve_components_formula_section():
     import streamlit as st
 
-    st.markdown("### Reserve component definitions")
+    st.markdown("### Reserve components and ULR")
     st.markdown(
         """
         - **GIBNER** = IBNER + IBNYR where `SPECIFIC_IBNR_FLAG = 0`.
