@@ -46,6 +46,12 @@ GW_SURVIVAL_RATIO_REQUIRED_COLUMNS = [
     *GW_SURVIVAL_RATIO_AMOUNT_COLUMNS,
     GW_SURVIVAL_RATIO_COLUMN,
 ]
+GW_SURVIVAL_RATIO_METADATA_COLUMNS = [
+    "CURRENT_PROCESSING_RUN_ID",
+    "CURRENT_SNAPSHOT_DATE",
+    "PREVIOUS_PROCESSING_RUN_ID",
+    "PREVIOUS_SNAPSHOT_DATE",
+]
 DEFAULT_IBNR_BURN_BASIS = "Gross Written"
 IBNR_BURN_BASIS_CONFIG = {
     "Gross Written": {
@@ -270,46 +276,7 @@ def render_reserving_kpi_page():
     render_ibnr_burn_rate_section(selected_segment)
     render_gw_survival_ratio_section(selected_segment)
 
-    with st.expander("How these reserving KPIs are calculated"):
-        st.markdown(
-            """
-            - **GIBNER** = IBNER + IBNYR where `SPECIFIC_IBNR_FLAG = 0`.
-            - **SIBNER** = SIBNER + GIBNER where `SPECIFIC_IBNR_FLAG = 1` and
-              `CLAIM_SIZE` is AT, LL or ME.
-            - **Major Event** = SIBNER + GIBNER where `SPECIFIC_IBNR_FLAG = 1`
-              and `CLAIM_SIZE` is ME.
-            - **ULR** = Ultimate Claims / Premium.
-            - **GIBNER % Ultimate** = GIBNER / Ultimate Claims.
-            - **SIBNER % Ultimate** = SIBNER / Ultimate Claims.
-            - **Major Event % Ultimate** = Major Event / Ultimate Claims.
-
-            Major Event is shown separately for additional detail, but is already included in
-            SIBNER: do not add it again, and do not sum the three chart
-            lines. Ultimate Claims remains the full denominator. Streamlit sums amounts
-            before calculating ratios; it does not recreate raw reserving logic. The
-            upstream Dataiku dataset performs the raw reserving calculation. Negative reserve
-            releases remain visible. Non-ME is not stored separately in this frontend dataset;
-            if needed, derive it as total SIBNER minus Major Event.
-
-            **IBNR Burn Rate** = (Current incurred claims − Previous incurred claims) /
-            Previous total IBNR.
-
-            The IBNR burn-rate basis changes which incurred-claim and IBNR fields are used:
-            Gross Written uses gross RI type on earned and unearned business; Gross Earned
-            uses gross RI type on earned business only; Net Written uses gross plus the
-            configured ceded RI types on earned and unearned business; Net Earned uses gross
-            plus the configured ceded RI types on earned business only. The configured ceded
-            RI types are `ceded_QS`, `ceded_WAQS`, `ceded_FAC`, `ceded_XoL`, and
-            `ceded_XoL_Agg`.
-
-            Current valuation: **2026 Q2 full close**. Previous valuation: **2025 Q4 full close**.
-
-            A positive burn rate means incurred claims increased relative to prior IBNR. A
-            negative rate means incurred claims decreased. An unusually large rate can be
-            caused by a small previous IBNR denominator. Undefined rates caused by zero
-            previous IBNR are shown as `N/A`.
-            """
-        )
+    render_reserving_formula_expander()
 
 
 def load_reserving_kpi_dataset(dataset_name):
@@ -390,12 +357,9 @@ def prepare_gw_survival_ratio_data(df):
     if df is None or df.empty:
         return pd.DataFrame()
 
-    expected_columns = set(GW_SURVIVAL_RATIO_REQUIRED_COLUMNS) | {
-        "CURRENT_PROCESSING_RUN_ID",
-        "CURRENT_SNAPSHOT_DATE",
-        "PREVIOUS_PROCESSING_RUN_ID",
-        "PREVIOUS_SNAPSHOT_DATE",
-    }
+    expected_columns = set(GW_SURVIVAL_RATIO_REQUIRED_COLUMNS) | set(
+        GW_SURVIVAL_RATIO_METADATA_COLUMNS
+    )
     prepared = _canonicalise_columns(df.copy(), expected_columns)
     for column in [*GW_SURVIVAL_RATIO_AMOUNT_COLUMNS, GW_SURVIVAL_RATIO_COLUMN]:
         if column in prepared.columns:
@@ -633,10 +597,14 @@ def build_ibnr_burn_rate_detail_table(df, selected_bases=DEFAULT_IBNR_BURN_BASIS
 
 def build_gw_survival_ratio_detail_table(df):
     """Build business-facing Gross Written Survival Ratio detail."""
-    columns = [
+    base_columns = [
         "Entity",
         "Reserving segment",
         "Underwriting period",
+        "Current run ID",
+        "Current snapshot date",
+        "Previous run ID",
+        "Previous snapshot date",
         "Current total IBNR",
         "Current paid claims",
         "Previous paid claims",
@@ -644,7 +612,7 @@ def build_gw_survival_ratio_detail_table(df):
         "Survival ratio",
     ]
     if df is None or df.empty:
-        return pd.DataFrame(columns=columns)
+        return pd.DataFrame(columns=base_columns)
     required_columns = [
         ENTITY_COLUMN,
         RESERVING_SEGMENT_COLUMN,
@@ -656,19 +624,29 @@ def build_gw_survival_ratio_detail_table(df):
     if any(column not in df.columns for column in required_columns):
         return pd.DataFrame()
 
-    detail = pd.DataFrame(
-        {
-            "Entity": df[ENTITY_COLUMN],
-            "Reserving segment": df[RESERVING_SEGMENT_COLUMN],
-            "Underwriting period": df[PERIOD_DISPLAY_COLUMN],
-            "_period_sort": df[PERIOD_SORT_COLUMN],
-            "Current total IBNR": df["GW_TOTAL_IBNR_T"],
-            "Current paid claims": df["GW_PAID_CLAIMS_T"],
-            "Previous paid claims": df["GW_PAID_CLAIMS_T_MINUS_1"],
-            "Paid claims movement": df["GW_PAID_CLAIMS_MOVEMENT"],
-            "Survival ratio": df[GW_SURVIVAL_RATIO_COLUMN],
-        }
-    )
+    detail_data = {
+        "Entity": df[ENTITY_COLUMN],
+        "Reserving segment": df[RESERVING_SEGMENT_COLUMN],
+        "Underwriting period": df[PERIOD_DISPLAY_COLUMN],
+        "_period_sort": df[PERIOD_SORT_COLUMN],
+        "Current total IBNR": df["GW_TOTAL_IBNR_T"],
+        "Current paid claims": df["GW_PAID_CLAIMS_T"],
+        "Previous paid claims": df["GW_PAID_CLAIMS_T_MINUS_1"],
+        "Paid claims movement": df["GW_PAID_CLAIMS_MOVEMENT"],
+        "Survival ratio": df[GW_SURVIVAL_RATIO_COLUMN],
+    }
+    metadata_labels = {
+        "CURRENT_PROCESSING_RUN_ID": "Current run ID",
+        "CURRENT_SNAPSHOT_DATE": "Current snapshot date",
+        "PREVIOUS_PROCESSING_RUN_ID": "Previous run ID",
+        "PREVIOUS_SNAPSHOT_DATE": "Previous snapshot date",
+    }
+    for source_column, display_column in metadata_labels.items():
+        if source_column in df.columns:
+            detail_data[display_column] = df[source_column]
+
+    detail = pd.DataFrame(detail_data)
+    display_columns = [column for column in base_columns if column in detail.columns]
     return (
         detail.sort_values(
             ["Entity", "Reserving segment", "_period_sort"],
@@ -677,7 +655,7 @@ def build_gw_survival_ratio_detail_table(df):
         )
         .drop(columns="_period_sort")
         .reset_index(drop=True)
-    )[columns]
+    )[display_columns]
 
 
 def _aggregate_ibnr_burn_rate(df, group_columns, selected_basis=DEFAULT_IBNR_BURN_BASIS):
@@ -831,7 +809,15 @@ def render_gw_survival_ratio_section(selected_segment):
         return
     render_gw_survival_ratio_detail_table(detail_df)
 
+    exclude_2019 = st.checkbox(
+        "Exclude 2019 underwriting period from Survival Ratio chart",
+        value=True,
+        key="reserving_gw_survival_ratio_exclude_2019",
+    )
     period_metrics = aggregate_gw_survival_ratio_by_underwriting_period(selected_scope_df)
+    if exclude_2019 and not period_metrics.empty:
+        period_metrics = period_metrics[~_is_underwriting_year(period_metrics, 2019)]
+
     if period_metrics.empty:
         st.info("No valid underwriting periods are available for Gross Written Survival Ratio analysis.")
     elif period_metrics["survival_ratio"].notna().any():
@@ -843,19 +829,70 @@ def render_gw_survival_ratio_section(selected_segment):
     else:
         st.info("Paid claims movement is zero or null for all displayed underwriting periods.")
 
-    with st.expander("How Gross Written Survival Ratio is calculated"):
-        st.markdown(
-            """
-            **Survival Ratio** =
-            Current total IBNR /
-            (Current paid claims - Previous paid claims)
 
-            A higher ratio may indicate stronger reserve coverage or a slower payment
-            pattern. A lower ratio may indicate less reserve relative to recent payments.
-            Interpret the result together with claims-payment patterns. A zero
-            paid-claims movement produces an undefined ratio.
-            """
+def render_reserving_formula_expander():
+    """Render one compact formula reference for all Reserving KPI page sections."""
+    import streamlit as st
+
+    with st.expander("Calculation formulas"):
+        _apply_light_dataframe_style()
+        st.dataframe(
+            _light_dataframe_styler(build_reserving_formula_table()),
+            use_container_width=True,
+            hide_index=True,
+            height=355,
+            column_config=_formula_table_column_config(),
         )
+
+
+def build_reserving_formula_table():
+    """Return the business formula reference shown in the page expander."""
+    return pd.DataFrame(
+        [
+            {
+                "Section": "Reserving KPI",
+                "Metric": "GIBNER",
+                "Formula": "IBNER + IBNYR where SPECIFIC_IBNR_FLAG = 0",
+                "Note": "Calculated upstream; Streamlit only sums prepared amounts.",
+            },
+            {
+                "Section": "Reserving KPI",
+                "Metric": "SIBNER",
+                "Formula": "SIBNER + GIBNER where SPECIFIC_IBNR_FLAG = 1 and CLAIM_SIZE is AT, LL or ME",
+                "Note": "Includes Major Event.",
+            },
+            {
+                "Section": "Reserving KPI",
+                "Metric": "Major Event",
+                "Formula": "SIBNER + GIBNER where SPECIFIC_IBNR_FLAG = 1 and CLAIM_SIZE is ME",
+                "Note": "Shown separately for detail; do not add it again to SIBNER.",
+            },
+            {
+                "Section": "Reserving KPI",
+                "Metric": "ULR",
+                "Formula": "Ultimate Claims / Premium",
+                "Note": "Uses the selected ULR basis.",
+            },
+            {
+                "Section": "Reserving KPI",
+                "Metric": "% Ultimate",
+                "Formula": "Selected reserve component / Ultimate Claims",
+                "Note": "Ratios are calculated after amounts are summed.",
+            },
+            {
+                "Section": "IBNR Burn Rate",
+                "Metric": "Burn rate",
+                "Formula": "(Current incurred claims - Previous incurred claims) / Previous total IBNR",
+                "Note": "Basis selector controls Gross Written, Gross Earned, Net Written or Net Earned fields.",
+            },
+            {
+                "Section": "Gross Written Survival Ratio",
+                "Metric": "Survival ratio",
+                "Formula": "Current total IBNR / (Current paid claims - Previous paid claims)",
+                "Note": "Zero paid-claims movement is undefined and shown as N/A or a chart gap.",
+            },
+        ]
+    )
 
 
 def aggregate_period_metrics(df, view_config):
@@ -1149,6 +1186,20 @@ def _gw_survival_ratio_table_column_config(display_df):
         else:
             config[column] = st.column_config.TextColumn(column, width="small")
     return config
+
+
+def _formula_table_column_config():
+    try:
+        import streamlit as st
+    except ModuleNotFoundError:
+        return {}
+
+    return {
+        "Section": st.column_config.TextColumn("Section", width="medium"),
+        "Metric": st.column_config.TextColumn("Metric", width="medium"),
+        "Formula": st.column_config.TextColumn("Formula", width="large"),
+        "Note": st.column_config.TextColumn("Note", width="large"),
+    }
 
 
 def _percentage_display_columns(df):
