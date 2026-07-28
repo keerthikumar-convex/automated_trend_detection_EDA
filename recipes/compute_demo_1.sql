@@ -7,37 +7,15 @@ WITH run_values AS (
         "RESERVING_SEGMENT",
         "UNDERWRITING_PERIOD",
 
-        /* Gross Written: gross, earned + unearned */
-        SUM(CASE WHEN LOWER(TRIM("RI_TYPE")) = 'gross' AND LOWER(TRIM("OBJECT")) = 'incurred_claims' AND LOWER(TRIM("EARNED_STATUS")) IN ('earned','unearned') THEN "VALUE_USD" ELSE 0 END) AS "GW_INCURRED_CLAIMS",
+        /* Gross Written total IBNR */
         SUM(CASE WHEN LOWER(TRIM("RI_TYPE")) = 'gross' AND LOWER(TRIM("OBJECT")) = 'total_ibnr' AND LOWER(TRIM("EARNED_STATUS")) IN ('earned','unearned') THEN "VALUE_USD" ELSE 0 END) AS "GW_TOTAL_IBNR",
 
-        /* Gross Earned: gross, earned only */
-        SUM(CASE WHEN LOWER(TRIM("RI_TYPE")) = 'gross' AND LOWER(TRIM("OBJECT")) = 'incurred_claims' AND LOWER(TRIM("EARNED_STATUS")) = 'earned' THEN "VALUE_USD" ELSE 0 END) AS "GE_INCURRED_CLAIMS",
-        SUM(CASE WHEN LOWER(TRIM("RI_TYPE")) = 'gross' AND LOWER(TRIM("OBJECT")) = 'total_ibnr' AND LOWER(TRIM("EARNED_STATUS")) = 'earned' THEN "VALUE_USD" ELSE 0 END) AS "GE_TOTAL_IBNR",
+        /* Gross Written cumulative paid claims */
+        SUM(CASE WHEN LOWER(TRIM("RI_TYPE")) = 'gross' AND LOWER(TRIM("OBJECT")) = 'paid_claims' AND LOWER(TRIM("EARNED_STATUS")) IN ('earned','unearned') THEN "VALUE_USD" ELSE 0 END) AS "GW_PAID_CLAIMS",
 
-        /* Net Written: gross + ceded, earned + unearned */
-        SUM(CASE WHEN LOWER(TRIM("RI_TYPE")) IN ('gross','ceded_qs','ceded_waqs','ceded_fac','ceded_xol','ceded_xol_agg') AND LOWER(TRIM("OBJECT")) = 'incurred_claims' AND LOWER(TRIM("EARNED_STATUS")) IN ('earned','unearned') THEN "VALUE_USD" ELSE 0 END) AS "NW_INCURRED_CLAIMS",
-        SUM(CASE WHEN LOWER(TRIM("RI_TYPE")) IN ('gross','ceded_qs','ceded_waqs','ceded_fac','ceded_xol','ceded_xol_agg') AND LOWER(TRIM("OBJECT")) = 'total_ibnr' AND LOWER(TRIM("EARNED_STATUS")) IN ('earned','unearned') THEN "VALUE_USD" ELSE 0 END) AS "NW_TOTAL_IBNR",
-
-        /* Net Earned: gross + ceded, earned only */
-        SUM(CASE WHEN LOWER(TRIM("RI_TYPE")) IN ('gross','ceded_qs','ceded_waqs','ceded_fac','ceded_xol','ceded_xol_agg') AND LOWER(TRIM("OBJECT")) = 'incurred_claims' AND LOWER(TRIM("EARNED_STATUS")) = 'earned' THEN "VALUE_USD" ELSE 0 END) AS "NE_INCURRED_CLAIMS",
-        SUM(CASE WHEN LOWER(TRIM("RI_TYPE")) IN ('gross','ceded_qs','ceded_waqs','ceded_fac','ceded_xol','ceded_xol_agg') AND LOWER(TRIM("OBJECT")) = 'total_ibnr' AND LOWER(TRIM("EARNED_STATUS")) = 'earned' THEN "VALUE_USD" ELSE 0 END) AS "NE_TOTAL_IBNR",
-
-        /* Gross Written validation counts */
-        COUNT_IF(LOWER(TRIM("RI_TYPE")) = 'gross' AND LOWER(TRIM("OBJECT")) = 'incurred_claims' AND LOWER(TRIM("EARNED_STATUS")) IN ('earned','unearned')) AS "GW_INCURRED_CLAIMS_ROW_COUNT",
+        /* Validation counts */
         COUNT_IF(LOWER(TRIM("RI_TYPE")) = 'gross' AND LOWER(TRIM("OBJECT")) = 'total_ibnr' AND LOWER(TRIM("EARNED_STATUS")) IN ('earned','unearned')) AS "GW_TOTAL_IBNR_ROW_COUNT",
-
-        /* Gross Earned validation counts */
-        COUNT_IF(LOWER(TRIM("RI_TYPE")) = 'gross' AND LOWER(TRIM("OBJECT")) = 'incurred_claims' AND LOWER(TRIM("EARNED_STATUS")) = 'earned') AS "GE_INCURRED_CLAIMS_ROW_COUNT",
-        COUNT_IF(LOWER(TRIM("RI_TYPE")) = 'gross' AND LOWER(TRIM("OBJECT")) = 'total_ibnr' AND LOWER(TRIM("EARNED_STATUS")) = 'earned') AS "GE_TOTAL_IBNR_ROW_COUNT",
-
-        /* Net Written validation counts */
-        COUNT_IF(LOWER(TRIM("RI_TYPE")) IN ('gross','ceded_qs','ceded_waqs','ceded_fac','ceded_xol','ceded_xol_agg') AND LOWER(TRIM("OBJECT")) = 'incurred_claims' AND LOWER(TRIM("EARNED_STATUS")) IN ('earned','unearned')) AS "NW_INCURRED_CLAIMS_ROW_COUNT",
-        COUNT_IF(LOWER(TRIM("RI_TYPE")) IN ('gross','ceded_qs','ceded_waqs','ceded_fac','ceded_xol','ceded_xol_agg') AND LOWER(TRIM("OBJECT")) = 'total_ibnr' AND LOWER(TRIM("EARNED_STATUS")) IN ('earned','unearned')) AS "NW_TOTAL_IBNR_ROW_COUNT",
-
-        /* Net Earned validation counts */
-        COUNT_IF(LOWER(TRIM("RI_TYPE")) IN ('gross','ceded_qs','ceded_waqs','ceded_fac','ceded_xol','ceded_xol_agg') AND LOWER(TRIM("OBJECT")) = 'incurred_claims' AND LOWER(TRIM("EARNED_STATUS")) = 'earned') AS "NE_INCURRED_CLAIMS_ROW_COUNT",
-        COUNT_IF(LOWER(TRIM("RI_TYPE")) IN ('gross','ceded_qs','ceded_waqs','ceded_fac','ceded_xol','ceded_xol_agg') AND LOWER(TRIM("OBJECT")) = 'total_ibnr' AND LOWER(TRIM("EARNED_STATUS")) = 'earned') AS "NE_TOTAL_IBNR_ROW_COUNT"
+        COUNT_IF(LOWER(TRIM("RI_TYPE")) = 'gross' AND LOWER(TRIM("OBJECT")) = 'paid_claims' AND LOWER(TRIM("EARNED_STATUS")) IN ('earned','unearned')) AS "GW_PAID_CLAIMS_ROW_COUNT"
 
     FROM ACTUARIAL_ODS_DB.ODS_PROD.RECON_ADS_RESERVING_RESULTS_VERSIONED
 
@@ -46,17 +24,8 @@ WITH run_values AS (
         1767955815771   /* 2025 Q4: t-1 */
     )
 
-      AND LOWER(TRIM("OBJECT")) IN ('incurred_claims','total_ibnr')
-
-      AND LOWER(TRIM("RI_TYPE")) IN (
-          'gross',
-          'ceded_qs',
-          'ceded_waqs',
-          'ceded_fac',
-          'ceded_xol',
-          'ceded_xol_agg'
-      )
-
+      AND LOWER(TRIM("RI_TYPE")) = 'gross'
+      AND LOWER(TRIM("OBJECT")) IN ('total_ibnr','paid_claims')
       AND LOWER(TRIM("EARNED_STATUS")) IN ('earned','unearned')
 
     GROUP BY
@@ -89,92 +58,35 @@ SELECT
 
     current_run."processing_run_id" AS "CURRENT_PROCESSING_RUN_ID",
     current_run."SNAPSHOT_DATE" AS "CURRENT_SNAPSHOT_DATE",
+
     previous_run."processing_run_id" AS "PREVIOUS_PROCESSING_RUN_ID",
     previous_run."SNAPSHOT_DATE" AS "PREVIOUS_SNAPSHOT_DATE",
 
-    /* =========================================================
-       GROSS WRITTEN
-       ========================================================= */
+    /* Reserve at t */
+    current_run."GW_TOTAL_IBNR" AS "GW_TOTAL_IBNR_T",
 
-    current_run."GW_INCURRED_CLAIMS" AS "GW_INCURRED_CLAIMS_T",
-    previous_run."GW_INCURRED_CLAIMS" AS "GW_INCURRED_CLAIMS_T_MINUS_1",
-    previous_run."GW_TOTAL_IBNR" AS "GW_TOTAL_IBNR_T_MINUS_1",
+    /* Cumulative paid claims at t and t-1 */
+    current_run."GW_PAID_CLAIMS" AS "GW_PAID_CLAIMS_T",
+    previous_run."GW_PAID_CLAIMS" AS "GW_PAID_CLAIMS_T_MINUS_1",
 
-    current_run."GW_INCURRED_CLAIMS" - previous_run."GW_INCURRED_CLAIMS" AS "GW_INCURRED_CLAIMS_MOVEMENT",
+    /* Paid claims movement */
+    current_run."GW_PAID_CLAIMS"
+        - previous_run."GW_PAID_CLAIMS"
+        AS "GW_PAID_CLAIMS_MOVEMENT",
 
-    (current_run."GW_INCURRED_CLAIMS" - previous_run."GW_INCURRED_CLAIMS")
-        / NULLIF(previous_run."GW_TOTAL_IBNR", 0) AS "GW_IBNR_BURN_RATE",
+    /* Survival ratio */
+    current_run."GW_TOTAL_IBNR"
+        / NULLIF(
+            current_run."GW_PAID_CLAIMS"
+            - previous_run."GW_PAID_CLAIMS",
+            0
+        )
+        AS "GW_SURVIVAL_RATIO",
 
-    100 * (current_run."GW_INCURRED_CLAIMS" - previous_run."GW_INCURRED_CLAIMS")
-        / NULLIF(previous_run."GW_TOTAL_IBNR", 0) AS "GW_IBNR_BURN_RATE_PCT",
-
-    /* =========================================================
-       GROSS EARNED
-       ========================================================= */
-
-    current_run."GE_INCURRED_CLAIMS" AS "GE_INCURRED_CLAIMS_T",
-    previous_run."GE_INCURRED_CLAIMS" AS "GE_INCURRED_CLAIMS_T_MINUS_1",
-    previous_run."GE_TOTAL_IBNR" AS "GE_TOTAL_IBNR_T_MINUS_1",
-
-    current_run."GE_INCURRED_CLAIMS" - previous_run."GE_INCURRED_CLAIMS" AS "GE_INCURRED_CLAIMS_MOVEMENT",
-
-    (current_run."GE_INCURRED_CLAIMS" - previous_run."GE_INCURRED_CLAIMS")
-        / NULLIF(previous_run."GE_TOTAL_IBNR", 0) AS "GE_IBNR_BURN_RATE",
-
-    100 * (current_run."GE_INCURRED_CLAIMS" - previous_run."GE_INCURRED_CLAIMS")
-        / NULLIF(previous_run."GE_TOTAL_IBNR", 0) AS "GE_IBNR_BURN_RATE_PCT",
-
-    /* =========================================================
-       NET WRITTEN
-       ========================================================= */
-
-    current_run."NW_INCURRED_CLAIMS" AS "NW_INCURRED_CLAIMS_T",
-    previous_run."NW_INCURRED_CLAIMS" AS "NW_INCURRED_CLAIMS_T_MINUS_1",
-    previous_run."NW_TOTAL_IBNR" AS "NW_TOTAL_IBNR_T_MINUS_1",
-
-    current_run."NW_INCURRED_CLAIMS" - previous_run."NW_INCURRED_CLAIMS" AS "NW_INCURRED_CLAIMS_MOVEMENT",
-
-    (current_run."NW_INCURRED_CLAIMS" - previous_run."NW_INCURRED_CLAIMS")
-        / NULLIF(previous_run."NW_TOTAL_IBNR", 0) AS "NW_IBNR_BURN_RATE",
-
-    100 * (current_run."NW_INCURRED_CLAIMS" - previous_run."NW_INCURRED_CLAIMS")
-        / NULLIF(previous_run."NW_TOTAL_IBNR", 0) AS "NW_IBNR_BURN_RATE_PCT",
-
-    /* =========================================================
-       NET EARNED
-       ========================================================= */
-
-    current_run."NE_INCURRED_CLAIMS" AS "NE_INCURRED_CLAIMS_T",
-    previous_run."NE_INCURRED_CLAIMS" AS "NE_INCURRED_CLAIMS_T_MINUS_1",
-    previous_run."NE_TOTAL_IBNR" AS "NE_TOTAL_IBNR_T_MINUS_1",
-
-    current_run."NE_INCURRED_CLAIMS" - previous_run."NE_INCURRED_CLAIMS" AS "NE_INCURRED_CLAIMS_MOVEMENT",
-
-    (current_run."NE_INCURRED_CLAIMS" - previous_run."NE_INCURRED_CLAIMS")
-        / NULLIF(previous_run."NE_TOTAL_IBNR", 0) AS "NE_IBNR_BURN_RATE",
-
-    100 * (current_run."NE_INCURRED_CLAIMS" - previous_run."NE_INCURRED_CLAIMS")
-        / NULLIF(previous_run."NE_TOTAL_IBNR", 0) AS "NE_IBNR_BURN_RATE_PCT",
-
-    /* =========================================================
-       VALIDATION COUNTS
-       ========================================================= */
-
-    current_run."GW_INCURRED_CLAIMS_ROW_COUNT" AS "GW_CURRENT_INCURRED_ROW_COUNT",
-    previous_run."GW_INCURRED_CLAIMS_ROW_COUNT" AS "GW_PREVIOUS_INCURRED_ROW_COUNT",
-    previous_run."GW_TOTAL_IBNR_ROW_COUNT" AS "GW_PREVIOUS_TOTAL_IBNR_ROW_COUNT",
-
-    current_run."GE_INCURRED_CLAIMS_ROW_COUNT" AS "GE_CURRENT_INCURRED_ROW_COUNT",
-    previous_run."GE_INCURRED_CLAIMS_ROW_COUNT" AS "GE_PREVIOUS_INCURRED_ROW_COUNT",
-    previous_run."GE_TOTAL_IBNR_ROW_COUNT" AS "GE_PREVIOUS_TOTAL_IBNR_ROW_COUNT",
-
-    current_run."NW_INCURRED_CLAIMS_ROW_COUNT" AS "NW_CURRENT_INCURRED_ROW_COUNT",
-    previous_run."NW_INCURRED_CLAIMS_ROW_COUNT" AS "NW_PREVIOUS_INCURRED_ROW_COUNT",
-    previous_run."NW_TOTAL_IBNR_ROW_COUNT" AS "NW_PREVIOUS_TOTAL_IBNR_ROW_COUNT",
-
-    current_run."NE_INCURRED_CLAIMS_ROW_COUNT" AS "NE_CURRENT_INCURRED_ROW_COUNT",
-    previous_run."NE_INCURRED_CLAIMS_ROW_COUNT" AS "NE_PREVIOUS_INCURRED_ROW_COUNT",
-    previous_run."NE_TOTAL_IBNR_ROW_COUNT" AS "NE_PREVIOUS_TOTAL_IBNR_ROW_COUNT"
+    /* Validation counts */
+    current_run."GW_TOTAL_IBNR_ROW_COUNT" AS "CURRENT_TOTAL_IBNR_ROW_COUNT",
+    current_run."GW_PAID_CLAIMS_ROW_COUNT" AS "CURRENT_PAID_CLAIMS_ROW_COUNT",
+    previous_run."GW_PAID_CLAIMS_ROW_COUNT" AS "PREVIOUS_PAID_CLAIMS_ROW_COUNT"
 
 FROM current_run
 
