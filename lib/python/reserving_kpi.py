@@ -13,6 +13,7 @@ import pandas as pd
 RESERVING_KPI_DATASET = "RECON_ADS_RESERVING_RESULTS_RESERVING_KPIS"
 IBNR_BURN_RATE_DATASET = "GW_IBNR_BURN_RATE_Q2_2026_VS_Q4_2025"
 SURVIVAL_RATIO_DATASET = "GW_SURVIVAL_RATIO_Q2_2026_VS_Q4_2025"
+RESERVE_OVER_TIME_DATASET = "RESERVE_OVER_TIME_GE_NE_Q4_2025_VS_Q1_Q2_2026"
 GW_SURVIVAL_RATIO_DATASET = SURVIVAL_RATIO_DATASET
 ALL_RESERVING_SEGMENTS = "All reserving segments"
 ENTITY_COLUMN = "ENTITY"
@@ -40,6 +41,14 @@ SURVIVAL_RATIO_METADATA_COLUMNS = [
     "CURRENT_SNAPSHOT_DATE",
     "PREVIOUS_PROCESSING_RUN_ID",
     "PREVIOUS_SNAPSHOT_DATE",
+]
+RESERVE_OVER_TIME_METADATA_COLUMNS = [
+    "T_PROCESSING_RUN_ID",
+    "T_SNAPSHOT_DATE",
+    "T_PLUS_1_PROCESSING_RUN_ID",
+    "T_PLUS_1_SNAPSHOT_DATE",
+    "T_PLUS_2_PROCESSING_RUN_ID",
+    "T_PLUS_2_SNAPSHOT_DATE",
 ]
 DEFAULT_IBNR_BURN_BASIS = "Gross Written"
 IBNR_BURN_BASIS_CONFIG = {
@@ -145,6 +154,42 @@ SURVIVAL_RATIO_BASIS_CONFIG = {
     },
 }
 SURVIVAL_RATIO_BASIS_OPTIONS = tuple(SURVIVAL_RATIO_BASIS_CONFIG)
+DEFAULT_RESERVE_OVER_TIME_BASIS = "Gross Earned"
+RESERVE_OVER_TIME_BASIS_CONFIG = {
+    "Gross Earned": {
+        "short_code": "GE",
+        "label": "Gross Earned",
+        "ultimate_t": "GE_ULTIMATE_CLAIMS_T",
+        "premium_t": "GEP_T",
+        "ulr_t": "GE_ULR_T",
+        "ultimate_t1": "GE_ULTIMATE_CLAIMS_T_PLUS_1",
+        "premium_t1": "GEP_T_PLUS_1",
+        "ulr_t1": "GE_ULR_T_PLUS_1",
+        "ultimate_t2": "GE_ULTIMATE_CLAIMS_T_PLUS_2",
+        "premium_t2": "GEP_T_PLUS_2",
+        "ulr_t2": "GE_ULR_T_PLUS_2",
+        "ratio_t1": "GE_RESERVE_OVER_TIME_T_VS_T_PLUS_1",
+        "ratio_t2": "GE_RESERVE_OVER_TIME_T_VS_T_PLUS_2",
+        "chart_title": "Gross Earned Reserve Over Time by Underwriting Period",
+    },
+    "Net Earned": {
+        "short_code": "NE",
+        "label": "Net Earned",
+        "ultimate_t": "NE_ULTIMATE_CLAIMS_T",
+        "premium_t": "NEP_T",
+        "ulr_t": "NE_ULR_T",
+        "ultimate_t1": "NE_ULTIMATE_CLAIMS_T_PLUS_1",
+        "premium_t1": "NEP_T_PLUS_1",
+        "ulr_t1": "NE_ULR_T_PLUS_1",
+        "ultimate_t2": "NE_ULTIMATE_CLAIMS_T_PLUS_2",
+        "premium_t2": "NEP_T_PLUS_2",
+        "ulr_t2": "NE_ULR_T_PLUS_2",
+        "ratio_t1": "NE_RESERVE_OVER_TIME_T_VS_T_PLUS_1",
+        "ratio_t2": "NE_RESERVE_OVER_TIME_T_VS_T_PLUS_2",
+        "chart_title": "Net Earned Reserve Over Time by Underwriting Period",
+    },
+}
+RESERVE_OVER_TIME_BASIS_OPTIONS = tuple(RESERVE_OVER_TIME_BASIS_CONFIG)
 CURRENT_RESERVE_PERIOD = "2026 Q2"
 PREVIOUS_RESERVE_PERIOD = "2025 Q4"
 CURRENT_PROCESSING_RUN_ID = "1783345265448"
@@ -308,6 +353,7 @@ def render_reserving_kpi_page():
 
     render_ibnr_burn_rate_section(selected_segment)
     render_survival_ratio_section(selected_segment)
+    render_reserve_over_time_section(selected_segment)
 
     render_reserving_formula_expander()
 
@@ -335,6 +381,11 @@ def load_gw_survival_ratio_dataset():
 def load_survival_ratio_dataset():
     """Load the prepared multi-basis Survival Ratio dataset."""
     return load_reserving_kpi_dataset(SURVIVAL_RATIO_DATASET)
+
+
+def load_reserve_over_time_dataset():
+    """Load the prepared earned-basis Reserve Over Time dataset."""
+    return load_reserving_kpi_dataset(RESERVE_OVER_TIME_DATASET)
 
 
 def prepare_reserving_kpi_data(df):
@@ -405,6 +456,26 @@ def prepare_survival_ratio_data(df):
     )
     prepared = _canonicalise_columns(df.copy(), expected_columns)
     for column in _all_survival_ratio_source_columns():
+        if column in prepared.columns:
+            prepared[column] = pd.to_numeric(prepared[column], errors="coerce")
+
+    if UNDERWRITING_PERIOD_COLUMN in prepared.columns:
+        period_info = prepared[UNDERWRITING_PERIOD_COLUMN].map(_underwriting_period_info)
+        prepared[PERIOD_SORT_COLUMN] = period_info.map(lambda value: value[0])
+        prepared[PERIOD_DISPLAY_COLUMN] = period_info.map(lambda value: value[1])
+    return prepared
+
+
+def prepare_reserve_over_time_data(df):
+    """Standardise the prepared earned-basis Reserve Over Time data."""
+    if df is None or df.empty:
+        return pd.DataFrame()
+
+    expected_columns = set(DIMENSION_COLUMNS) | set(_all_reserve_over_time_source_columns()) | set(
+        RESERVE_OVER_TIME_METADATA_COLUMNS
+    )
+    prepared = _canonicalise_columns(df.copy(), expected_columns)
+    for column in _all_reserve_over_time_source_columns():
         if column in prepared.columns:
             prepared[column] = pd.to_numeric(prepared[column], errors="coerce")
 
@@ -526,6 +597,33 @@ def validate_survival_ratio_data(df, selected_bases=DEFAULT_SURVIVAL_RATIO_BASIS
     return []
 
 
+def validate_reserve_over_time_data(df, selected_basis=DEFAULT_RESERVE_OVER_TIME_BASIS):
+    """Return actionable errors for the prepared Reserve Over Time dataset and basis."""
+    if df is None or df.empty:
+        return ["No rows are available in the Reserve Over Time dataset."]
+
+    missing_dimensions = [
+        column for column in DIMENSION_COLUMNS if column not in df.columns
+    ]
+    config = get_reserve_over_time_basis_config(selected_basis)
+    missing_basis_columns = [
+        column for column in _required_reserve_over_time_columns(config)
+        if column not in df.columns
+    ]
+    missing_columns = [*missing_dimensions, *missing_basis_columns]
+    if missing_columns:
+        return [
+            "Missing required Reserve Over Time column(s): "
+            + ", ".join(dict.fromkeys(missing_columns))
+            + "."
+        ]
+    if not _has_valid_underwriting_period(df):
+        return [
+            "No valid underwriting periods are available for Reserve Over Time analysis."
+        ]
+    return []
+
+
 def aggregate_ibnr_burn_rate_by_underwriting_period(df, selected_basis=DEFAULT_IBNR_BURN_BASIS):
     """Sum amounts by underwriting period and derive the selected-basis burn rate.
 
@@ -580,6 +678,44 @@ def aggregate_survival_ratio_by_underwriting_period(
     grouped["survival_ratio"] = safe_ratio(
         grouped["current_total_ibnr"], grouped["paid_claims_movement"]
     )
+    return grouped.sort_values(PERIOD_SORT_COLUMN, kind="stable").reset_index(drop=True)
+
+
+def aggregate_reserve_over_time_by_underwriting_period(
+    df,
+    selected_basis=DEFAULT_RESERVE_OVER_TIME_BASIS,
+):
+    """Recalculate ULRs from summed amounts, then compare Q4 2025 to Q1/Q2 2026."""
+    if df is None or df.empty:
+        return pd.DataFrame()
+    config = get_reserve_over_time_basis_config(selected_basis)
+    amount_names = {
+        config["ultimate_t"]: "ultimate_t",
+        config["premium_t"]: "premium_t",
+        config["ultimate_t1"]: "ultimate_t1",
+        config["premium_t1"]: "premium_t1",
+        config["ultimate_t2"]: "ultimate_t2",
+        config["premium_t2"]: "premium_t2",
+    }
+    required_columns = [
+        PERIOD_SORT_COLUMN,
+        PERIOD_DISPLAY_COLUMN,
+        *amount_names,
+    ]
+    if any(column not in df.columns for column in required_columns):
+        return pd.DataFrame()
+
+    grouped = (
+        df.groupby([PERIOD_SORT_COLUMN, PERIOD_DISPLAY_COLUMN], dropna=False)[list(amount_names)]
+        .sum(min_count=1)
+        .reset_index()
+        .rename(columns=amount_names)
+    )
+    grouped["ulr_t"] = safe_ratio(grouped["ultimate_t"], grouped["premium_t"])
+    grouped["ulr_t1"] = safe_ratio(grouped["ultimate_t1"], grouped["premium_t1"])
+    grouped["ulr_t2"] = safe_ratio(grouped["ultimate_t2"], grouped["premium_t2"])
+    grouped["ratio_t1"] = safe_ratio(grouped["ulr_t"], grouped["ulr_t1"])
+    grouped["ratio_t2"] = safe_ratio(grouped["ulr_t"], grouped["ulr_t2"])
     return grouped.sort_values(PERIOD_SORT_COLUMN, kind="stable").reset_index(drop=True)
 
 
@@ -710,6 +846,67 @@ def build_survival_ratio_detail_table(df, selected_bases=DEFAULT_SURVIVAL_RATIO_
         detail[f"Paid claims movement ({short_code})"] = df[config["paid_movement"]]
         detail[f"Survival ratio ({short_code})"] = df[config["ratio"]]
 
+    return (
+        detail.sort_values(
+            ["Entity", "Reserving segment", "_period_sort"],
+            ascending=[True, True, True],
+            kind="stable",
+        )
+        .drop(columns="_period_sort")
+        .reset_index(drop=True)
+    )[columns]
+
+
+def build_reserve_over_time_detail_table(df, selected_basis=DEFAULT_RESERVE_OVER_TIME_BASIS):
+    """Build business-facing selected-basis Reserve Over Time detail."""
+    columns = [
+        "Entity",
+        "Reserving segment",
+        "Underwriting period",
+        "Q4 2025 ultimate claims",
+        "Q4 2025 earned premium",
+        "Q4 2025 ULR",
+        "Q1 2026 ultimate claims",
+        "Q1 2026 earned premium",
+        "Q1 2026 ULR",
+        "Q2 2026 ultimate claims",
+        "Q2 2026 earned premium",
+        "Q2 2026 ULR",
+        "Q4 2025 vs Q1 2026 ratio",
+        "Q4 2025 vs Q2 2026 ratio",
+    ]
+    if df is None or df.empty:
+        return pd.DataFrame(columns=columns)
+    config = get_reserve_over_time_basis_config(selected_basis)
+    required_columns = [
+        ENTITY_COLUMN,
+        RESERVING_SEGMENT_COLUMN,
+        PERIOD_SORT_COLUMN,
+        PERIOD_DISPLAY_COLUMN,
+        *_required_reserve_over_time_columns(config),
+    ]
+    if any(column not in df.columns for column in required_columns):
+        return pd.DataFrame()
+
+    detail = pd.DataFrame(
+        {
+            "Entity": df[ENTITY_COLUMN],
+            "Reserving segment": df[RESERVING_SEGMENT_COLUMN],
+            "Underwriting period": df[PERIOD_DISPLAY_COLUMN],
+            "_period_sort": df[PERIOD_SORT_COLUMN],
+            "Q4 2025 ultimate claims": df[config["ultimate_t"]],
+            "Q4 2025 earned premium": df[config["premium_t"]],
+            "Q4 2025 ULR": df[config["ulr_t"]],
+            "Q1 2026 ultimate claims": df[config["ultimate_t1"]],
+            "Q1 2026 earned premium": df[config["premium_t1"]],
+            "Q1 2026 ULR": df[config["ulr_t1"]],
+            "Q2 2026 ultimate claims": df[config["ultimate_t2"]],
+            "Q2 2026 earned premium": df[config["premium_t2"]],
+            "Q2 2026 ULR": df[config["ulr_t2"]],
+            "Q4 2025 vs Q1 2026 ratio": df[config["ratio_t1"]],
+            "Q4 2025 vs Q2 2026 ratio": df[config["ratio_t2"]],
+        }
+    )
     return (
         detail.sort_values(
             ["Entity", "Reserving segment", "_period_sort"],
@@ -925,6 +1122,70 @@ def render_survival_ratio_section(selected_segment):
         st.info("Paid claims movement is zero or null for all displayed underwriting periods.")
 
 
+def render_reserve_over_time_section(selected_segment):
+    """Render earned-basis Reserve Over Time diagnostics below Survival Ratio."""
+    import streamlit as st
+
+    st.subheader("Reserve Over Time")
+    st.caption(
+        "Compares the 2025 Q4 ultimate loss ratio with the same business at the "
+        "2026 Q1 and 2026 Q2 reserve valuations."
+    )
+    selected_basis = st.sidebar.selectbox(
+        "Reserve over time basis",
+        options=list(RESERVE_OVER_TIME_BASIS_OPTIONS),
+        index=list(RESERVE_OVER_TIME_BASIS_OPTIONS).index(DEFAULT_RESERVE_OVER_TIME_BASIS),
+        key="reserving_reserve_over_time_basis",
+    )
+
+    with st.spinner("Loading Reserve Over Time dataset..."):
+        raw_df = load_reserve_over_time_dataset()
+    if raw_df.empty:
+        st.info(
+            "Reserve Over Time data is unavailable locally. Confirm that "
+            f"{RESERVE_OVER_TIME_DATASET} exists in the local project."
+        )
+        return
+
+    prepared_df = prepare_reserve_over_time_data(raw_df)
+    errors = validate_reserve_over_time_data(prepared_df, selected_basis)
+    if errors:
+        st.warning("Reserve Over Time data is not ready: " + " ".join(errors))
+        return
+
+    selected_scope_df = filter_reserving_segment(prepared_df, selected_segment)
+    if selected_scope_df.empty:
+        st.info("No Reserve Over Time rows are available for the selected reserving segment.")
+        return
+    selected_scope_errors = validate_reserve_over_time_data(selected_scope_df, selected_basis)
+    if selected_scope_errors:
+        st.info(" ".join(selected_scope_errors))
+        return
+
+    detail_df = build_reserve_over_time_detail_table(selected_scope_df, selected_basis)
+    if detail_df.empty:
+        st.info("Reserve Over Time cannot be calculated for the selected scope.")
+        return
+    st.subheader(f"{selected_basis} Reserve Over Time Detail")
+    st.caption(_reserve_over_time_run_caption(selected_scope_df))
+    render_reserve_over_time_detail_table(detail_df)
+
+    period_metrics = aggregate_reserve_over_time_by_underwriting_period(
+        selected_scope_df,
+        selected_basis,
+    )
+    if period_metrics.empty:
+        st.info("No valid underwriting periods are available for Reserve Over Time analysis.")
+    elif period_metrics[["ratio_t1", "ratio_t2"]].notna().any().any():
+        st.plotly_chart(
+            plot_reserve_over_time_by_underwriting_period(period_metrics, selected_basis),
+            use_container_width=True,
+            theme=None,
+        )
+    else:
+        st.info("Earned premium or later ULR is zero or null for all displayed underwriting periods.")
+
+
 def render_reserving_formula_expander():
     """Render one compact formula reference for all Reserving KPI page sections."""
     import streamlit as st
@@ -968,6 +1229,22 @@ def render_reserving_formula_expander():
             - **Net Written** is gross plus configured ceded RI types, earned and
               unearned.
             - **Net Earned** is gross plus configured ceded RI types, earned only.
+
+            **Reserve Over Time**
+
+            - **Reserve Over Time** = ULR at the Q4 2025 baseline divided by
+              the ULR at a later reserve valuation.
+            - `1.00x` means the ULR is unchanged.
+            - Below `1.00x` means the later ULR increased, which may indicate
+              adverse development.
+            - Above `1.00x` means the later ULR decreased, which may indicate
+              favourable development.
+            - The ratio may move because of changes in ultimate claims, earned
+              premium, or both, so interpret it as a development indicator rather
+              than automatic proof of reserve strength or weakness.
+            - Q4 2025 vs Q1 2026 is the first development point.
+            - Q4 2025 vs Q2 2026 is the second development point.
+            - Both comparisons are anchored to the same Q4 2025 baseline.
 
             Current valuation: **2026 Q2 full close**. Previous valuation:
             **2025 Q4 full close**.
@@ -1084,6 +1361,21 @@ def render_survival_ratio_detail_table(detail_df):
     )
 
 
+def render_reserve_over_time_detail_table(detail_df):
+    """Render the Reserve Over Time table with light table styling."""
+    import streamlit as st
+
+    _apply_light_dataframe_style()
+    display_df = _format_reserve_over_time_detail_display(detail_df)
+    st.dataframe(
+        _light_dataframe_styler(display_df),
+        use_container_width=True,
+        hide_index=True,
+        height=_interactive_table_height(detail_df),
+        column_config=_survival_ratio_table_column_config(display_df),
+    )
+
+
 def _format_reserving_kpi_detail_display(detail_df):
     display_df = detail_df.copy()
     percentage_columns = [column for column in display_df.columns if "% Ultimate" in column or column.endswith(" ULR")]
@@ -1148,6 +1440,28 @@ def _format_ibnr_burn_rate_detail_display(detail_df):
     for column in amount_columns:
         if column in display_df.columns:
             display_df[column] = display_df[column].map(format_currency)
+    return display_df.fillna("N/A")
+
+
+def _format_reserve_over_time_detail_display(detail_df):
+    display_df = detail_df.copy()
+    amount_columns = [
+        column
+        for column in display_df.columns
+        if column.endswith("ultimate claims") or column.endswith("earned premium")
+    ]
+    ulr_columns = [
+        column for column in display_df.columns if column.endswith("ULR")
+    ]
+    ratio_columns = [
+        column for column in display_df.columns if column.endswith("ratio")
+    ]
+    for column in amount_columns:
+        display_df[column] = display_df[column].map(format_currency)
+    for column in ulr_columns:
+        display_df[column] = display_df[column].map(format_percent)
+    for column in ratio_columns:
+        display_df[column] = display_df[column].map(format_multiple_2)
     return display_df.fillna("N/A")
 
 
@@ -1307,6 +1621,38 @@ def _gw_survival_ratio_run_caption(df):
     )
 
 
+def _reserve_over_time_run_caption(df):
+    baseline = _join_present(
+        [
+            _first_non_empty_value(df, "T_PROCESSING_RUN_ID"),
+            _first_non_empty_value(df, "T_SNAPSHOT_DATE"),
+        ],
+        " — ",
+    )
+    q1 = _join_present(
+        [
+            _first_non_empty_value(df, "T_PLUS_1_PROCESSING_RUN_ID"),
+            _first_non_empty_value(df, "T_PLUS_1_SNAPSHOT_DATE"),
+        ],
+        " — ",
+    )
+    q2 = _join_present(
+        [
+            _first_non_empty_value(df, "T_PLUS_2_PROCESSING_RUN_ID"),
+            _first_non_empty_value(df, "T_PLUS_2_SNAPSHOT_DATE"),
+        ],
+        " — ",
+    )
+    labels = []
+    if baseline:
+        labels.append(f"Q4 2025 baseline: {baseline}")
+    if q1:
+        labels.append(f"Q1 2026: {q1}")
+    if q2:
+        labels.append(f"Q2 2026: {q2}")
+    return " | ".join(labels) if labels else "Q4 2025 baseline compared with Q1 2026 and Q2 2026 valuations"
+
+
 def _first_non_empty_value(df, column):
     if df is None or column not in df.columns:
         return None
@@ -1395,6 +1741,120 @@ def plot_reserving_kpi_trend(period_metrics, selected_ulr_view):
 def plot_gw_survival_ratio_by_underwriting_period(period_metrics):
     """Create the Survival Ratio trace by underwriting period."""
     return plot_survival_ratio_by_underwriting_period(period_metrics)
+
+
+def plot_reserve_over_time_by_underwriting_period(
+    period_metrics,
+    selected_basis=DEFAULT_RESERVE_OVER_TIME_BASIS,
+):
+    """Create grouped Q4-baseline Reserve Over Time comparison bars."""
+    import plotly.graph_objects as go
+
+    config = get_reserve_over_time_basis_config(selected_basis)
+    metrics = period_metrics.copy()
+    comparisons = (
+        {
+            "name": "Q4 2025 vs Q1 2026",
+            "later_label": "Q1 2026",
+            "ratio": "ratio_t1",
+            "later_ulr": "ulr_t1",
+            "later_ultimate": "ultimate_t1",
+            "later_premium": "premium_t1",
+            "marker_color": "#1f4e79",
+        },
+        {
+            "name": "Q4 2025 vs Q2 2026",
+            "later_label": "Q2 2026",
+            "ratio": "ratio_t2",
+            "later_ulr": "ulr_t2",
+            "later_ultimate": "ultimate_t2",
+            "later_premium": "premium_t2",
+            "marker_color": "#d97706",
+        },
+    )
+    figure = go.Figure()
+    for comparison in comparisons:
+        customdata = np.column_stack(
+            [
+                metrics[PERIOD_DISPLAY_COLUMN],
+                np.full(len(metrics), config["label"], dtype=object),
+                np.full(len(metrics), comparison["name"], dtype=object),
+                metrics["ulr_t"].map(format_percent),
+                metrics[comparison["later_ulr"]].map(format_percent),
+                metrics[comparison["ratio"]].map(format_multiple_2),
+                metrics["ultimate_t"].map(format_hover_currency),
+                metrics["premium_t"].map(format_hover_currency),
+                metrics[comparison["later_ultimate"]].map(format_hover_currency),
+                metrics[comparison["later_premium"]].map(format_hover_currency),
+            ]
+        )
+        figure.add_trace(
+            go.Bar(
+                x=metrics[PERIOD_DISPLAY_COLUMN],
+                y=metrics[comparison["ratio"]],
+                name=comparison["name"],
+                marker_color=comparison["marker_color"],
+                customdata=customdata,
+                hovertemplate=(
+                    "<b>Underwriting period:</b> %{customdata[0]}<br>"
+                    "<b>Basis:</b> %{customdata[1]}<br>"
+                    "<b>Comparison:</b> %{customdata[2]}<br>"
+                    "<b>Q4 2025 ULR:</b> %{customdata[3]}<br>"
+                    f"<b>{comparison['later_label']} ULR:</b> %{{customdata[4]}}<br>"
+                    "<b>Reserve over time ratio:</b> %{customdata[5]}<br>"
+                    "<b>Q4 2025 ultimate claims:</b> %{customdata[6]}<br>"
+                    "<b>Q4 2025 earned premium:</b> %{customdata[7]}<br>"
+                    f"<b>{comparison['later_label']} ultimate claims:</b> %{{customdata[8]}}<br>"
+                    f"<b>{comparison['later_label']} earned premium:</b> %{{customdata[9]}}<extra></extra>"
+                ),
+            )
+        )
+    figure.update_layout(
+        title=config["chart_title"],
+        template="plotly_white",
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#ffffff",
+        hovermode="closest",
+        barmode="group",
+        height=460,
+        showlegend=True,
+        legend=dict(
+            title=dict(text="Comparison", font=dict(color="#111827", size=12)),
+            orientation="h",
+            y=1.12,
+            x=0,
+            font=dict(color="#111827", size=12),
+        ),
+        margin=dict(l=70, r=25, t=85, b=70),
+        font=dict(color="#111827", size=13),
+        title_font=dict(color="#111827", size=18),
+    )
+    figure.update_xaxes(
+        title="Underwriting period",
+        showgrid=False,
+        linecolor="#94a3b8",
+        tickcolor="#94a3b8",
+    )
+    figure.update_yaxes(
+        title="Reserve over time ratio",
+        ticksuffix="x",
+        tickformat=".2f",
+        showgrid=True,
+        gridcolor="#dbe3ec",
+        linecolor="#94a3b8",
+        tickcolor="#94a3b8",
+        zeroline=True,
+        zerolinecolor="#6b7280",
+    )
+    figure.add_hline(
+        y=1,
+        line_color="#374151",
+        line_width=1.5,
+        line_dash="dash",
+        annotation_text="1.00x",
+        annotation_position="top left",
+    )
+    return figure
 
 
 def plot_survival_ratio_by_underwriting_period(
@@ -1634,6 +2094,13 @@ def format_multiple(value):
     return f"{float(value):.1f}x"
 
 
+def format_multiple_2(value):
+    """Format a multiple with two decimals for Reserve Over Time comparisons."""
+    if value is None or pd.isna(value):
+        return "N/A"
+    return f"{float(value):.2f}x"
+
+
 def _required_amount_columns(view_config):
     return [
         view_config["premium_col"],
@@ -1656,6 +2123,13 @@ def get_survival_ratio_basis_config(selected_basis):
     if selected_basis not in SURVIVAL_RATIO_BASIS_CONFIG:
         selected_basis = DEFAULT_SURVIVAL_RATIO_BASIS
     return dict(SURVIVAL_RATIO_BASIS_CONFIG[selected_basis])
+
+
+def get_reserve_over_time_basis_config(selected_basis):
+    """Return a copy of the selected Reserve Over Time basis configuration."""
+    if selected_basis not in RESERVE_OVER_TIME_BASIS_CONFIG:
+        selected_basis = DEFAULT_RESERVE_OVER_TIME_BASIS
+    return dict(RESERVE_OVER_TIME_BASIS_CONFIG[selected_basis])
 
 
 def _normalise_selected_ibnr_bases(selected_bases):
@@ -1722,6 +2196,43 @@ def _all_survival_ratio_source_columns():
     return [
         config[key]
         for config in SURVIVAL_RATIO_BASIS_CONFIG.values()
+        for key in keys
+    ]
+
+
+def _required_reserve_over_time_columns(config):
+    return [
+        config["ultimate_t"],
+        config["premium_t"],
+        config["ulr_t"],
+        config["ultimate_t1"],
+        config["premium_t1"],
+        config["ulr_t1"],
+        config["ultimate_t2"],
+        config["premium_t2"],
+        config["ulr_t2"],
+        config["ratio_t1"],
+        config["ratio_t2"],
+    ]
+
+
+def _all_reserve_over_time_source_columns():
+    keys = (
+        "ultimate_t",
+        "premium_t",
+        "ulr_t",
+        "ultimate_t1",
+        "premium_t1",
+        "ulr_t1",
+        "ultimate_t2",
+        "premium_t2",
+        "ulr_t2",
+        "ratio_t1",
+        "ratio_t2",
+    )
+    return [
+        config[key]
+        for config in RESERVE_OVER_TIME_BASIS_CONFIG.values()
         for key in keys
     ]
 
