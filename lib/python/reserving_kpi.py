@@ -12,7 +12,8 @@ import pandas as pd
 
 RESERVING_KPI_DATASET = "RECON_ADS_RESERVING_RESULTS_RESERVING_KPIS"
 IBNR_BURN_RATE_DATASET = "GW_IBNR_BURN_RATE_Q2_2026_VS_Q4_2025"
-GW_SURVIVAL_RATIO_DATASET = "GW_SURVIVAL_RATIO_Q2_2026_VS_Q4_2025"
+SURVIVAL_RATIO_DATASET = "SURVIVAL_RATIO_Q2_2026_VS_Q4_2025"
+GW_SURVIVAL_RATIO_DATASET = SURVIVAL_RATIO_DATASET
 ALL_RESERVING_SEGMENTS = "All reserving segments"
 ENTITY_COLUMN = "ENTITY"
 RESERVING_SEGMENT_COLUMN = "RESERVING_SEGMENT"
@@ -34,19 +35,7 @@ IBNR_BURN_RATE_PERCENT_COLUMN = "GW_IBNR_BURN_RATE_PCT"
 IBNR_BURN_RATE_RATIO_COLUMN = "GW_IBNR_BURN_RATE"
 IBNR_BURN_RATE_NORMALISED_COLUMN = "_GW_IBNR_BURN_RATE_RATIO"
 IBNR_BURN_RATE_REQUIRED_COLUMNS = [*DIMENSION_COLUMNS, *IBNR_BURN_RATE_AMOUNT_COLUMNS]
-GW_SURVIVAL_RATIO_AMOUNT_COLUMNS = [
-    "GW_TOTAL_IBNR_T",
-    "GW_PAID_CLAIMS_T",
-    "GW_PAID_CLAIMS_T_MINUS_1",
-    "GW_PAID_CLAIMS_MOVEMENT",
-]
-GW_SURVIVAL_RATIO_COLUMN = "GW_SURVIVAL_RATIO"
-GW_SURVIVAL_RATIO_REQUIRED_COLUMNS = [
-    *DIMENSION_COLUMNS,
-    *GW_SURVIVAL_RATIO_AMOUNT_COLUMNS,
-    GW_SURVIVAL_RATIO_COLUMN,
-]
-GW_SURVIVAL_RATIO_METADATA_COLUMNS = [
+SURVIVAL_RATIO_METADATA_COLUMNS = [
     "CURRENT_PROCESSING_RUN_ID",
     "CURRENT_SNAPSHOT_DATE",
     "PREVIOUS_PROCESSING_RUN_ID",
@@ -112,6 +101,50 @@ IBNR_BURN_BASIS_CONFIG = {
     },
 }
 IBNR_BURN_BASIS_OPTIONS = tuple(IBNR_BURN_BASIS_CONFIG)
+DEFAULT_SURVIVAL_RATIO_BASIS = "Gross Written"
+SURVIVAL_RATIO_BASIS_CONFIG = {
+    "Gross Written": {
+        "short_code": "GW",
+        "label": "Gross Written",
+        "reserve": "GW_TOTAL_IBNR_T",
+        "paid_current": "GW_PAID_CLAIMS_T",
+        "paid_previous": "GW_PAID_CLAIMS_T_MINUS_1",
+        "paid_movement": "GW_PAID_CLAIMS_MOVEMENT",
+        "ratio": "GW_SURVIVAL_RATIO",
+        "chart_title": "Gross Written Survival Ratio by Underwriting Period",
+    },
+    "Gross Earned": {
+        "short_code": "GE",
+        "label": "Gross Earned",
+        "reserve": "GE_TOTAL_IBNR_T",
+        "paid_current": "GE_PAID_CLAIMS_T",
+        "paid_previous": "GE_PAID_CLAIMS_T_MINUS_1",
+        "paid_movement": "GE_PAID_CLAIMS_MOVEMENT",
+        "ratio": "GE_SURVIVAL_RATIO",
+        "chart_title": "Gross Earned Survival Ratio by Underwriting Period",
+    },
+    "Net Written": {
+        "short_code": "NW",
+        "label": "Net Written",
+        "reserve": "NW_TOTAL_IBNR_T",
+        "paid_current": "NW_PAID_CLAIMS_T",
+        "paid_previous": "NW_PAID_CLAIMS_T_MINUS_1",
+        "paid_movement": "NW_PAID_CLAIMS_MOVEMENT",
+        "ratio": "NW_SURVIVAL_RATIO",
+        "chart_title": "Net Written Survival Ratio by Underwriting Period",
+    },
+    "Net Earned": {
+        "short_code": "NE",
+        "label": "Net Earned",
+        "reserve": "NE_TOTAL_IBNR_T",
+        "paid_current": "NE_PAID_CLAIMS_T",
+        "paid_previous": "NE_PAID_CLAIMS_T_MINUS_1",
+        "paid_movement": "NE_PAID_CLAIMS_MOVEMENT",
+        "ratio": "NE_SURVIVAL_RATIO",
+        "chart_title": "Net Earned Survival Ratio by Underwriting Period",
+    },
+}
+SURVIVAL_RATIO_BASIS_OPTIONS = tuple(SURVIVAL_RATIO_BASIS_CONFIG)
 CURRENT_RESERVE_PERIOD = "2026 Q2"
 PREVIOUS_RESERVE_PERIOD = "2025 Q4"
 CURRENT_PROCESSING_RUN_ID = "1783345265448"
@@ -274,7 +307,7 @@ def render_reserving_kpi_page():
     )
 
     render_ibnr_burn_rate_section(selected_segment)
-    render_gw_survival_ratio_section(selected_segment)
+    render_survival_ratio_section(selected_segment)
 
     render_reserving_formula_expander()
 
@@ -295,8 +328,13 @@ def load_ibnr_burn_rate_dataset():
 
 
 def load_gw_survival_ratio_dataset():
-    """Load the prepared Gross Written Survival Ratio dataset."""
-    return load_reserving_kpi_dataset(GW_SURVIVAL_RATIO_DATASET)
+    """Load the prepared multi-basis Survival Ratio dataset."""
+    return load_survival_ratio_dataset()
+
+
+def load_survival_ratio_dataset():
+    """Load the prepared multi-basis Survival Ratio dataset."""
+    return load_reserving_kpi_dataset(SURVIVAL_RATIO_DATASET)
 
 
 def prepare_reserving_kpi_data(df):
@@ -353,15 +391,20 @@ def prepare_ibnr_burn_rate_data(df):
 
 
 def prepare_gw_survival_ratio_data(df):
-    """Standardise the prepared Gross Written Survival Ratio data."""
+    """Standardise the prepared Survival Ratio data."""
+    return prepare_survival_ratio_data(df)
+
+
+def prepare_survival_ratio_data(df):
+    """Standardise the prepared multi-basis Survival Ratio data."""
     if df is None or df.empty:
         return pd.DataFrame()
 
-    expected_columns = set(GW_SURVIVAL_RATIO_REQUIRED_COLUMNS) | set(
-        GW_SURVIVAL_RATIO_METADATA_COLUMNS
+    expected_columns = set(DIMENSION_COLUMNS) | set(_all_survival_ratio_source_columns()) | set(
+        SURVIVAL_RATIO_METADATA_COLUMNS
     )
     prepared = _canonicalise_columns(df.copy(), expected_columns)
-    for column in [*GW_SURVIVAL_RATIO_AMOUNT_COLUMNS, GW_SURVIVAL_RATIO_COLUMN]:
+    for column in _all_survival_ratio_source_columns():
         if column in prepared.columns:
             prepared[column] = pd.to_numeric(prepared[column], errors="coerce")
 
@@ -448,22 +491,29 @@ def validate_ibnr_burn_rate_data(df, selected_bases=None):
 
 
 def validate_gw_survival_ratio_data(df):
-    """Return actionable errors for the prepared Gross Written Survival Ratio dataset."""
+    """Return actionable errors for the prepared Survival Ratio dataset."""
+    return validate_survival_ratio_data(df)
+
+
+def validate_survival_ratio_data(df, selected_basis=DEFAULT_SURVIVAL_RATIO_BASIS):
+    """Return actionable errors for the prepared Survival Ratio dataset and basis."""
     if df is None or df.empty:
-        return ["No rows are available in the Gross Written Survival Ratio dataset."]
+        return ["No rows are available in the Survival Ratio dataset."]
 
     missing_columns = [
-        column for column in GW_SURVIVAL_RATIO_REQUIRED_COLUMNS if column not in df.columns
+        column
+        for column in [*DIMENSION_COLUMNS, *_required_survival_ratio_columns(get_survival_ratio_basis_config(selected_basis))]
+        if column not in df.columns
     ]
     if missing_columns:
         return [
-            "Missing required Gross Written Survival Ratio column(s): "
+            "Missing required Survival Ratio column(s): "
             + ", ".join(missing_columns)
             + "."
         ]
     if not _has_valid_underwriting_period(df):
         return [
-            "No valid underwriting periods are available for Gross Written Survival Ratio analysis."
+            "No valid underwriting periods are available for Survival Ratio analysis."
         ]
     return []
 
@@ -484,29 +534,40 @@ def aggregate_ibnr_burn_rate_by_underwriting_period(df, selected_basis=DEFAULT_I
 
 def aggregate_gw_survival_ratio_by_underwriting_period(df):
     """Sum reserve and paid-claim movement by period, then calculate the ratio once."""
+    return aggregate_survival_ratio_by_underwriting_period(df)
+
+
+def aggregate_survival_ratio_by_underwriting_period(
+    df,
+    selected_basis=DEFAULT_SURVIVAL_RATIO_BASIS,
+):
+    """Sum selected-basis reserve and paid claims by period, then calculate the ratio once."""
     if df is None or df.empty:
         return pd.DataFrame()
+    config = get_survival_ratio_basis_config(selected_basis)
     required_columns = [
         PERIOD_SORT_COLUMN,
         PERIOD_DISPLAY_COLUMN,
-        "GW_TOTAL_IBNR_T",
-        "GW_PAID_CLAIMS_MOVEMENT",
+        config["reserve"],
+        config["paid_current"],
+        config["paid_previous"],
     ]
     if any(column not in df.columns for column in required_columns):
         return pd.DataFrame()
 
+    amount_names = {
+        config["reserve"]: "current_total_ibnr",
+        config["paid_current"]: "current_paid_claims",
+        config["paid_previous"]: "previous_paid_claims",
+    }
     grouped = (
-        df.groupby([PERIOD_SORT_COLUMN, PERIOD_DISPLAY_COLUMN], dropna=False)[
-            ["GW_TOTAL_IBNR_T", "GW_PAID_CLAIMS_MOVEMENT"]
-        ]
+        df.groupby([PERIOD_SORT_COLUMN, PERIOD_DISPLAY_COLUMN], dropna=False)[list(amount_names)]
         .sum(min_count=1)
         .reset_index()
-        .rename(
-            columns={
-                "GW_TOTAL_IBNR_T": "current_total_ibnr",
-                "GW_PAID_CLAIMS_MOVEMENT": "paid_claims_movement",
-            }
-        )
+        .rename(columns=amount_names)
+    )
+    grouped["paid_claims_movement"] = (
+        grouped["current_paid_claims"] - grouped["previous_paid_claims"]
     )
     grouped["survival_ratio"] = safe_ratio(
         grouped["current_total_ibnr"], grouped["paid_claims_movement"]
@@ -596,7 +657,12 @@ def build_ibnr_burn_rate_detail_table(df, selected_bases=DEFAULT_IBNR_BURN_BASIS
 
 
 def build_gw_survival_ratio_detail_table(df):
-    """Build business-facing Gross Written Survival Ratio detail."""
+    """Build business-facing Survival Ratio detail."""
+    return build_survival_ratio_detail_table(df)
+
+
+def build_survival_ratio_detail_table(df, selected_basis=DEFAULT_SURVIVAL_RATIO_BASIS):
+    """Build business-facing selected-basis Survival Ratio detail."""
     columns = [
         "Entity",
         "Reserving segment",
@@ -609,13 +675,13 @@ def build_gw_survival_ratio_detail_table(df):
     ]
     if df is None or df.empty:
         return pd.DataFrame(columns=columns)
+    config = get_survival_ratio_basis_config(selected_basis)
     required_columns = [
         ENTITY_COLUMN,
         RESERVING_SEGMENT_COLUMN,
         PERIOD_SORT_COLUMN,
         PERIOD_DISPLAY_COLUMN,
-        *GW_SURVIVAL_RATIO_AMOUNT_COLUMNS,
-        GW_SURVIVAL_RATIO_COLUMN,
+        *_required_survival_ratio_columns(config),
     ]
     if any(column not in df.columns for column in required_columns):
         return pd.DataFrame()
@@ -626,11 +692,11 @@ def build_gw_survival_ratio_detail_table(df):
             "Reserving segment": df[RESERVING_SEGMENT_COLUMN],
             "Underwriting period": df[PERIOD_DISPLAY_COLUMN],
             "_period_sort": df[PERIOD_SORT_COLUMN],
-            "Current total IBNR": df["GW_TOTAL_IBNR_T"],
-            "Current paid claims": df["GW_PAID_CLAIMS_T"],
-            "Previous paid claims": df["GW_PAID_CLAIMS_T_MINUS_1"],
-            "Paid claims movement": df["GW_PAID_CLAIMS_MOVEMENT"],
-            "Survival ratio": df[GW_SURVIVAL_RATIO_COLUMN],
+            "Current total IBNR": df[config["reserve"]],
+            "Current paid claims": df[config["paid_current"]],
+            "Previous paid claims": df[config["paid_previous"]],
+            "Paid claims movement": df[config["paid_movement"]],
+            "Survival ratio": df[config["ratio"]],
         }
     )
     return (
@@ -761,55 +827,71 @@ def render_ibnr_burn_rate_section(selected_segment):
 
 
 def render_gw_survival_ratio_section(selected_segment):
-    """Render Gross Written Survival Ratio diagnostics below IBNR Burn Rate."""
+    """Render Survival Ratio diagnostics below IBNR Burn Rate."""
+    render_survival_ratio_section(selected_segment)
+
+
+def render_survival_ratio_section(selected_segment):
+    """Render the selected Survival Ratio diagnostics independent of other bases."""
     import streamlit as st
 
-    st.subheader("Gross Written Survival Ratio")
-    with st.spinner("Loading Gross Written Survival Ratio dataset..."):
-        raw_df = load_gw_survival_ratio_dataset()
+    st.subheader("Survival Ratio Analysis")
+    selected_basis = st.sidebar.selectbox(
+        "Survival ratio basis",
+        options=list(SURVIVAL_RATIO_BASIS_OPTIONS),
+        index=list(SURVIVAL_RATIO_BASIS_OPTIONS).index(DEFAULT_SURVIVAL_RATIO_BASIS),
+        key="reserving_survival_ratio_basis",
+    )
+
+    with st.spinner("Loading Survival Ratio dataset..."):
+        raw_df = load_survival_ratio_dataset()
     if raw_df.empty:
         st.info(
-            "Gross Written Survival Ratio data is unavailable locally. Confirm that "
-            f"{GW_SURVIVAL_RATIO_DATASET} exists in the local project."
+            "Survival Ratio data is unavailable locally. Confirm that "
+            f"{SURVIVAL_RATIO_DATASET} exists in the local project."
         )
         return
 
-    prepared_df = prepare_gw_survival_ratio_data(raw_df)
-    errors = validate_gw_survival_ratio_data(prepared_df)
+    prepared_df = prepare_survival_ratio_data(raw_df)
+    errors = validate_survival_ratio_data(prepared_df, selected_basis)
     if errors:
-        st.warning("Gross Written Survival Ratio data is not ready: " + " ".join(errors))
+        st.warning("Survival Ratio data is not ready: " + " ".join(errors))
         return
 
     selected_scope_df = filter_reserving_segment(prepared_df, selected_segment)
     if selected_scope_df.empty:
-        st.info("No Gross Written Survival Ratio rows are available for the selected reserving segment.")
+        st.info("No Survival Ratio rows are available for the selected reserving segment.")
         return
-    selected_scope_errors = validate_gw_survival_ratio_data(selected_scope_df)
+    selected_scope_errors = validate_survival_ratio_data(selected_scope_df, selected_basis)
     if selected_scope_errors:
         st.info(" ".join(selected_scope_errors))
         return
 
-    detail_df = build_gw_survival_ratio_detail_table(selected_scope_df)
+    detail_df = build_survival_ratio_detail_table(selected_scope_df, selected_basis)
     if detail_df.empty:
-        st.info("Gross Written Survival Ratio cannot be calculated for the selected scope.")
+        st.info("Survival Ratio cannot be calculated for the selected scope.")
         return
+    st.subheader(f"{selected_basis} Survival Ratio Detail")
     st.caption(_gw_survival_ratio_run_caption(selected_scope_df))
-    render_gw_survival_ratio_detail_table(detail_df)
+    render_survival_ratio_detail_table(detail_df)
 
     exclude_2019 = st.checkbox(
         "Exclude 2019 underwriting period from Survival Ratio chart",
         value=True,
-        key="reserving_gw_survival_ratio_exclude_2019",
+        key="reserving_survival_ratio_exclude_2019",
     )
-    period_metrics = aggregate_gw_survival_ratio_by_underwriting_period(selected_scope_df)
+    period_metrics = aggregate_survival_ratio_by_underwriting_period(
+        selected_scope_df,
+        selected_basis,
+    )
     if exclude_2019 and not period_metrics.empty:
         period_metrics = period_metrics[~_is_underwriting_year(period_metrics, 2019)]
 
     if period_metrics.empty:
-        st.info("No valid underwriting periods are available for Gross Written Survival Ratio analysis.")
+        st.info("No valid underwriting periods are available for Survival Ratio analysis.")
     elif period_metrics["survival_ratio"].notna().any():
         st.plotly_chart(
-            plot_gw_survival_ratio_by_underwriting_period(period_metrics),
+            plot_survival_ratio_by_underwriting_period(period_metrics, selected_basis),
             use_container_width=True,
             theme=None,
         )
@@ -842,15 +924,24 @@ def render_reserving_formula_expander():
             - The selected basis controls which Gross Written, Gross Earned, Net
               Written or Net Earned incurred-claim and IBNR fields are used.
 
-            **Gross Written Survival Ratio**
+            **Survival Ratio**
 
             - **Survival Ratio** = Current total IBNR /
               (Current paid claims - Previous paid claims).
             - A higher ratio may indicate stronger reserve coverage or a slower
-              payment pattern; a lower ratio may indicate less reserve relative to
-              recent payments.
+              claims-payment pattern.
+            - A lower ratio indicates less reserve relative to recent paid-claims
+              movement.
+            - Negative values may reflect negative paid movement, recoveries or
+              corrections.
             - A zero paid-claims movement produces an undefined ratio, shown as
               `N/A` or a chart gap.
+            - The ratio is interpreted as a multiple, not a percentage.
+            - **Gross Written** is gross, earned and unearned.
+            - **Gross Earned** is gross, earned only.
+            - **Net Written** is gross plus configured ceded RI types, earned and
+              unearned.
+            - **Net Earned** is gross plus configured ceded RI types, earned only.
 
             Current valuation: **2026 Q2 full close**. Previous valuation:
             **2025 Q4 full close**.
@@ -948,17 +1039,22 @@ def render_ibnr_burn_rate_detail_table(detail_df):
 
 
 def render_gw_survival_ratio_detail_table(detail_df):
-    """Render the Gross Written Survival Ratio table with light table styling."""
+    """Render the Survival Ratio table with light table styling."""
+    render_survival_ratio_detail_table(detail_df)
+
+
+def render_survival_ratio_detail_table(detail_df):
+    """Render the Survival Ratio table with light table styling."""
     import streamlit as st
 
     _apply_light_dataframe_style()
-    display_df = _format_gw_survival_ratio_detail_display(detail_df)
+    display_df = _format_survival_ratio_detail_display(detail_df)
     st.dataframe(
         _light_dataframe_styler(display_df),
         use_container_width=True,
         hide_index=True,
         height=_interactive_table_height(detail_df),
-        column_config=_gw_survival_ratio_table_column_config(display_df),
+        column_config=_survival_ratio_table_column_config(display_df),
     )
 
 
@@ -977,6 +1073,10 @@ def _format_reserving_kpi_detail_display(detail_df):
 
 
 def _format_gw_survival_ratio_detail_display(detail_df):
+    return _format_survival_ratio_detail_display(detail_df)
+
+
+def _format_survival_ratio_detail_display(detail_df):
     display_df = detail_df.copy()
     amount_columns = [
         "Current total IBNR",
@@ -1137,6 +1237,10 @@ def _interactive_table_column_config(detail_df):
 
 
 def _gw_survival_ratio_table_column_config(display_df):
+    return _survival_ratio_table_column_config(display_df)
+
+
+def _survival_ratio_table_column_config(display_df):
     try:
         import streamlit as st
     except ModuleNotFoundError:
@@ -1257,13 +1361,23 @@ def plot_reserving_kpi_trend(period_metrics, selected_ulr_view):
 
 
 def plot_gw_survival_ratio_by_underwriting_period(period_metrics):
-    """Create the Gross Written Survival Ratio trace by underwriting period."""
+    """Create the Survival Ratio trace by underwriting period."""
+    return plot_survival_ratio_by_underwriting_period(period_metrics)
+
+
+def plot_survival_ratio_by_underwriting_period(
+    period_metrics,
+    selected_basis=DEFAULT_SURVIVAL_RATIO_BASIS,
+):
+    """Create the selected-basis Survival Ratio trace by underwriting period."""
     import plotly.graph_objects as go
 
+    config = get_survival_ratio_basis_config(selected_basis)
     metrics = period_metrics.copy()
     customdata = np.column_stack(
         [
             metrics[PERIOD_DISPLAY_COLUMN],
+            np.full(len(metrics), config["label"], dtype=object),
             metrics["survival_ratio"].map(format_multiple),
             metrics["current_total_ibnr"].map(format_hover_currency),
             metrics["paid_claims_movement"].map(format_hover_currency),
@@ -1274,21 +1388,22 @@ def plot_gw_survival_ratio_by_underwriting_period(period_metrics):
         go.Scatter(
             x=metrics[PERIOD_DISPLAY_COLUMN],
             y=metrics["survival_ratio"],
-            name="Gross Written Survival Ratio",
+            name=f"{config['label']} Survival Ratio",
             mode="lines+markers",
             line={"color": "#0f766e", "width": 3, "dash": "solid"},
             marker={"size": 8, "symbol": "circle"},
             customdata=customdata,
             hovertemplate=(
                 "<b>Underwriting period:</b> %{customdata[0]}<br>"
-                "<b>Survival ratio:</b> %{customdata[1]}<br>"
-                "<b>Current total IBNR:</b> %{customdata[2]}<br>"
-                "<b>Paid claims movement:</b> %{customdata[3]}<extra></extra>"
+                "<b>Basis:</b> %{customdata[1]}<br>"
+                "<b>Survival ratio:</b> %{customdata[2]}<br>"
+                "<b>Current total IBNR:</b> %{customdata[3]}<br>"
+                "<b>Paid claims movement:</b> %{customdata[4]}<extra></extra>"
             ),
         )
     )
     figure.update_layout(
-        title="Gross Written Survival Ratio by Underwriting Period",
+        title=config["chart_title"],
         template="plotly_white",
         paper_bgcolor="#ffffff",
         plot_bgcolor="#ffffff",
@@ -1478,6 +1593,13 @@ def get_ibnr_basis_config(selected_basis):
     return dict(IBNR_BURN_BASIS_CONFIG[selected_basis])
 
 
+def get_survival_ratio_basis_config(selected_basis):
+    """Return a copy of the selected Survival Ratio basis configuration."""
+    if selected_basis not in SURVIVAL_RATIO_BASIS_CONFIG:
+        selected_basis = DEFAULT_SURVIVAL_RATIO_BASIS
+    return dict(SURVIVAL_RATIO_BASIS_CONFIG[selected_basis])
+
+
 def _normalise_selected_ibnr_bases(selected_bases):
     if selected_bases is None:
         return [DEFAULT_IBNR_BURN_BASIS]
@@ -1512,6 +1634,25 @@ def _all_ibnr_burn_rate_source_columns():
     return [
         config[key]
         for config in IBNR_BURN_BASIS_CONFIG.values()
+        for key in keys
+    ]
+
+
+def _required_survival_ratio_columns(config):
+    return [
+        config["reserve"],
+        config["paid_current"],
+        config["paid_previous"],
+        config["paid_movement"],
+        config["ratio"],
+    ]
+
+
+def _all_survival_ratio_source_columns():
+    keys = ("reserve", "paid_current", "paid_previous", "paid_movement", "ratio")
+    return [
+        config[key]
+        for config in SURVIVAL_RATIO_BASIS_CONFIG.values()
         for key in keys
     ]
 
