@@ -12,6 +12,7 @@ import pandas as pd
 
 RESERVING_KPI_DATASET = "RECON_ADS_RESERVING_RESULTS_RESERVING_KPIS"
 IBNR_BURN_RATE_DATASET = "GW_IBNR_BURN_RATE_Q2_2026_VS_Q4_2025"
+GW_SURVIVAL_RATIO_DATASET = "GW_SURVIVAL_RATIO_Q2_2026_VS_Q4_2025"
 ALL_RESERVING_SEGMENTS = "All reserving segments"
 ENTITY_COLUMN = "ENTITY"
 RESERVING_SEGMENT_COLUMN = "RESERVING_SEGMENT"
@@ -33,6 +34,18 @@ IBNR_BURN_RATE_PERCENT_COLUMN = "GW_IBNR_BURN_RATE_PCT"
 IBNR_BURN_RATE_RATIO_COLUMN = "GW_IBNR_BURN_RATE"
 IBNR_BURN_RATE_NORMALISED_COLUMN = "_GW_IBNR_BURN_RATE_RATIO"
 IBNR_BURN_RATE_REQUIRED_COLUMNS = [*DIMENSION_COLUMNS, *IBNR_BURN_RATE_AMOUNT_COLUMNS]
+GW_SURVIVAL_RATIO_AMOUNT_COLUMNS = [
+    "GW_TOTAL_IBNR_T",
+    "GW_PAID_CLAIMS_T",
+    "GW_PAID_CLAIMS_T_MINUS_1",
+    "GW_PAID_CLAIMS_MOVEMENT",
+]
+GW_SURVIVAL_RATIO_COLUMN = "GW_SURVIVAL_RATIO"
+GW_SURVIVAL_RATIO_REQUIRED_COLUMNS = [
+    *DIMENSION_COLUMNS,
+    *GW_SURVIVAL_RATIO_AMOUNT_COLUMNS,
+    GW_SURVIVAL_RATIO_COLUMN,
+]
 DEFAULT_IBNR_BURN_BASIS = "Gross Written"
 IBNR_BURN_BASIS_CONFIG = {
     "Gross Written": {
@@ -255,6 +268,7 @@ def render_reserving_kpi_page():
     )
 
     render_ibnr_burn_rate_section(selected_segment)
+    render_gw_survival_ratio_section(selected_segment)
 
     with st.expander("How these reserving KPIs are calculated"):
         st.markdown(
@@ -313,6 +327,11 @@ def load_ibnr_burn_rate_dataset():
     return load_reserving_kpi_dataset(IBNR_BURN_RATE_DATASET)
 
 
+def load_gw_survival_ratio_dataset():
+    """Load the prepared Gross Written Survival Ratio dataset."""
+    return load_reserving_kpi_dataset(GW_SURVIVAL_RATIO_DATASET)
+
+
 def prepare_reserving_kpi_data(df):
     """Canonicalise columns, coerce amount fields, and retain sortable periods."""
     if df is None or df.empty:
@@ -358,6 +377,29 @@ def prepare_ibnr_burn_rate_data(df):
     elif IBNR_BURN_RATE_RATIO_COLUMN in prepared.columns:
         # The alternative source column is already a decimal ratio.
         prepared[IBNR_BURN_RATE_NORMALISED_COLUMN] = prepared[IBNR_BURN_RATE_RATIO_COLUMN]
+
+    if UNDERWRITING_PERIOD_COLUMN in prepared.columns:
+        period_info = prepared[UNDERWRITING_PERIOD_COLUMN].map(_underwriting_period_info)
+        prepared[PERIOD_SORT_COLUMN] = period_info.map(lambda value: value[0])
+        prepared[PERIOD_DISPLAY_COLUMN] = period_info.map(lambda value: value[1])
+    return prepared
+
+
+def prepare_gw_survival_ratio_data(df):
+    """Standardise the prepared Gross Written Survival Ratio data."""
+    if df is None or df.empty:
+        return pd.DataFrame()
+
+    expected_columns = set(GW_SURVIVAL_RATIO_REQUIRED_COLUMNS) | {
+        "CURRENT_PROCESSING_RUN_ID",
+        "CURRENT_SNAPSHOT_DATE",
+        "PREVIOUS_PROCESSING_RUN_ID",
+        "PREVIOUS_SNAPSHOT_DATE",
+    }
+    prepared = _canonicalise_columns(df.copy(), expected_columns)
+    for column in [*GW_SURVIVAL_RATIO_AMOUNT_COLUMNS, GW_SURVIVAL_RATIO_COLUMN]:
+        if column in prepared.columns:
+            prepared[column] = pd.to_numeric(prepared[column], errors="coerce")
 
     if UNDERWRITING_PERIOD_COLUMN in prepared.columns:
         period_info = prepared[UNDERWRITING_PERIOD_COLUMN].map(_underwriting_period_info)
@@ -441,6 +483,27 @@ def validate_ibnr_burn_rate_data(df, selected_bases=None):
     return []
 
 
+def validate_gw_survival_ratio_data(df):
+    """Return actionable errors for the prepared Gross Written Survival Ratio dataset."""
+    if df is None or df.empty:
+        return ["No rows are available in the Gross Written Survival Ratio dataset."]
+
+    missing_columns = [
+        column for column in GW_SURVIVAL_RATIO_REQUIRED_COLUMNS if column not in df.columns
+    ]
+    if missing_columns:
+        return [
+            "Missing required Gross Written Survival Ratio column(s): "
+            + ", ".join(missing_columns)
+            + "."
+        ]
+    if not _has_valid_underwriting_period(df):
+        return [
+            "No valid underwriting periods are available for Gross Written Survival Ratio analysis."
+        ]
+    return []
+
+
 def aggregate_ibnr_burn_rate_by_underwriting_period(df, selected_basis=DEFAULT_IBNR_BURN_BASIS):
     """Sum amounts by underwriting period and derive the selected-basis burn rate.
 
@@ -453,6 +516,38 @@ def aggregate_ibnr_burn_rate_by_underwriting_period(df, selected_basis=DEFAULT_I
         [PERIOD_SORT_COLUMN, PERIOD_DISPLAY_COLUMN],
         selected_basis,
     )
+
+
+def aggregate_gw_survival_ratio_by_underwriting_period(df):
+    """Sum reserve and paid-claim movement by period, then calculate the ratio once."""
+    if df is None or df.empty:
+        return pd.DataFrame()
+    required_columns = [
+        PERIOD_SORT_COLUMN,
+        PERIOD_DISPLAY_COLUMN,
+        "GW_TOTAL_IBNR_T",
+        "GW_PAID_CLAIMS_MOVEMENT",
+    ]
+    if any(column not in df.columns for column in required_columns):
+        return pd.DataFrame()
+
+    grouped = (
+        df.groupby([PERIOD_SORT_COLUMN, PERIOD_DISPLAY_COLUMN], dropna=False)[
+            ["GW_TOTAL_IBNR_T", "GW_PAID_CLAIMS_MOVEMENT"]
+        ]
+        .sum(min_count=1)
+        .reset_index()
+        .rename(
+            columns={
+                "GW_TOTAL_IBNR_T": "current_total_ibnr",
+                "GW_PAID_CLAIMS_MOVEMENT": "paid_claims_movement",
+            }
+        )
+    )
+    grouped["survival_ratio"] = safe_ratio(
+        grouped["current_total_ibnr"], grouped["paid_claims_movement"]
+    )
+    return grouped.sort_values(PERIOD_SORT_COLUMN, kind="stable").reset_index(drop=True)
 
 
 def build_ibnr_burn_rate_detail_table(df, selected_bases=DEFAULT_IBNR_BURN_BASIS):
@@ -534,6 +629,55 @@ def build_ibnr_burn_rate_detail_table(df, selected_bases=DEFAULT_IBNR_BURN_BASIS
             *metric_columns,
         ]
     ]
+
+
+def build_gw_survival_ratio_detail_table(df):
+    """Build business-facing Gross Written Survival Ratio detail."""
+    columns = [
+        "Entity",
+        "Reserving segment",
+        "Underwriting period",
+        "Current total IBNR",
+        "Current paid claims",
+        "Previous paid claims",
+        "Paid claims movement",
+        "Survival ratio",
+    ]
+    if df is None or df.empty:
+        return pd.DataFrame(columns=columns)
+    required_columns = [
+        ENTITY_COLUMN,
+        RESERVING_SEGMENT_COLUMN,
+        PERIOD_SORT_COLUMN,
+        PERIOD_DISPLAY_COLUMN,
+        *GW_SURVIVAL_RATIO_AMOUNT_COLUMNS,
+        GW_SURVIVAL_RATIO_COLUMN,
+    ]
+    if any(column not in df.columns for column in required_columns):
+        return pd.DataFrame()
+
+    detail = pd.DataFrame(
+        {
+            "Entity": df[ENTITY_COLUMN],
+            "Reserving segment": df[RESERVING_SEGMENT_COLUMN],
+            "Underwriting period": df[PERIOD_DISPLAY_COLUMN],
+            "_period_sort": df[PERIOD_SORT_COLUMN],
+            "Current total IBNR": df["GW_TOTAL_IBNR_T"],
+            "Current paid claims": df["GW_PAID_CLAIMS_T"],
+            "Previous paid claims": df["GW_PAID_CLAIMS_T_MINUS_1"],
+            "Paid claims movement": df["GW_PAID_CLAIMS_MOVEMENT"],
+            "Survival ratio": df[GW_SURVIVAL_RATIO_COLUMN],
+        }
+    )
+    return (
+        detail.sort_values(
+            ["Entity", "Reserving segment", "_period_sort"],
+            ascending=[True, True, True],
+            kind="stable",
+        )
+        .drop(columns="_period_sort")
+        .reset_index(drop=True)
+    )[columns]
 
 
 def _aggregate_ibnr_burn_rate(df, group_columns, selected_basis=DEFAULT_IBNR_BURN_BASIS):
@@ -715,9 +859,10 @@ def render_reserving_kpi_detail_table(detail_df):
     """Render an interactive diagnostic table with sortable and resizable columns."""
     import streamlit as st
 
+    _apply_light_dataframe_style()
     display_df = _prepare_interactive_table_display(detail_df)
     st.dataframe(
-        display_df,
+        _light_dataframe_styler(display_df),
         use_container_width=True,
         hide_index=True,
         height=_interactive_table_height(detail_df),
@@ -729,9 +874,10 @@ def render_ibnr_burn_rate_detail_table(detail_df):
     """Render the burn-rate detail table with sortable and resizable columns."""
     import streamlit as st
 
+    _apply_light_dataframe_style()
     display_df = _prepare_interactive_table_display(detail_df)
     st.dataframe(
-        display_df,
+        _light_dataframe_styler(display_df),
         use_container_width=True,
         hide_index=True,
         height=_interactive_table_height(detail_df),
@@ -789,6 +935,83 @@ def _prepare_interactive_table_display(detail_df):
     for column in _percentage_display_columns(display_df):
         display_df[column] = pd.to_numeric(display_df[column], errors="coerce") * 100
     return display_df
+
+
+def _light_dataframe_styler(display_df):
+    return (
+        display_df.style.set_properties(
+            **{
+                "background-color": "#ffffff",
+                "color": "#111827",
+                "border-color": "#e5e7eb",
+            }
+        )
+        .set_table_styles(
+            [
+                {
+                    "selector": "th",
+                    "props": [
+                        ("background-color", "#f8fafc"),
+                        ("color", "#111827"),
+                        ("border-color", "#d9e2ec"),
+                    ],
+                },
+                {
+                    "selector": "td",
+                    "props": [
+                        ("background-color", "#ffffff"),
+                        ("color", "#111827"),
+                        ("border-color", "#e5e7eb"),
+                    ],
+                },
+            ]
+        )
+    )
+
+
+def _apply_light_dataframe_style():
+    try:
+        import streamlit as st
+    except ModuleNotFoundError:
+        return
+
+    st.markdown(
+        """
+        <style>
+        div[data-testid="stDataFrame"] {
+            background: #ffffff !important;
+            border: 1px solid #d9e2ec !important;
+            border-radius: 6px !important;
+            overflow: hidden !important;
+        }
+        div[data-testid="stDataFrame"] [role="grid"],
+        div[data-testid="stDataFrame"] [role="row"],
+        div[data-testid="stDataFrame"] [role="gridcell"] {
+            background-color: #ffffff !important;
+            color: #111827 !important;
+            border-color: #e5e7eb !important;
+        }
+        div[data-testid="stDataFrame"] [role="columnheader"],
+        div[data-testid="stDataFrame"] [data-testid="stDataFrameResizableHeader"] {
+            background-color: #f8fafc !important;
+            color: #111827 !important;
+            border-color: #d9e2ec !important;
+            font-weight: 700 !important;
+        }
+        div[data-testid="stDataFrame"] canvas {
+            background-color: #ffffff !important;
+        }
+        div[data-testid="stDataFrame"] ::-webkit-scrollbar-track {
+            background: #f1f5f9 !important;
+        }
+        div[data-testid="stDataFrame"] ::-webkit-scrollbar-thumb {
+            background: #94a3b8 !important;
+            border-radius: 8px !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def _interactive_table_column_config(detail_df):
