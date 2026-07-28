@@ -24,15 +24,64 @@ DIMENSION_COLUMNS = [
     RESERVING_SEGMENT_COLUMN,
     UNDERWRITING_PERIOD_COLUMN,
 ]
+
+
+def _ibnr_burn_basis_config(short_code, label, explanation):
+    return {
+        "short_code": short_code,
+        "label": label,
+        "current_incurred": f"{short_code}_INCURRED_CLAIMS_T",
+        "previous_incurred": f"{short_code}_INCURRED_CLAIMS_T_MINUS_1",
+        "previous_ibnr": f"{short_code}_TOTAL_IBNR_T_MINUS_1",
+        "movement": f"{short_code}_INCURRED_CLAIMS_MOVEMENT",
+        "rate": f"{short_code}_IBNR_BURN_RATE",
+        "rate_pct": f"{short_code}_IBNR_BURN_RATE_PCT",
+        "current_incurred_count": f"{short_code}_CURRENT_INCURRED_ROW_COUNT",
+        "previous_incurred_count": f"{short_code}_PREVIOUS_INCURRED_ROW_COUNT",
+        "previous_ibnr_count": f"{short_code}_PREVIOUS_TOTAL_IBNR_ROW_COUNT",
+        "normalised_rate": f"_{short_code}_IBNR_BURN_RATE_RATIO",
+        "chart_title": f"{label} IBNR Burn Rate by Underwriting Period",
+        "detail_title": f"{label} IBNR Burn Rate Detail",
+        "explanation": explanation,
+    }
+
+
+IBNR_BURN_BASIS_CONFIG = {
+    "Gross Written": _ibnr_burn_basis_config(
+        "GW",
+        "Gross Written",
+        "gross RI type, earned and unearned business",
+    ),
+    "Gross Earned": _ibnr_burn_basis_config(
+        "GE",
+        "Gross Earned",
+        "gross RI type, earned business only",
+    ),
+    "Net Written": _ibnr_burn_basis_config(
+        "NW",
+        "Net Written",
+        "gross plus the configured ceded RI types, earned and unearned business",
+    ),
+    "Net Earned": _ibnr_burn_basis_config(
+        "NE",
+        "Net Earned",
+        "gross plus the configured ceded RI types, earned business only",
+    ),
+}
+IBNR_BURN_BASIS_OPTIONS = tuple(IBNR_BURN_BASIS_CONFIG)
+DEFAULT_IBNR_BURN_BASIS = "Gross Written"
+
+# Backwards-compatible Gross Written aliases used by existing callers/tests.
+_DEFAULT_IBNR_CONFIG = IBNR_BURN_BASIS_CONFIG[DEFAULT_IBNR_BURN_BASIS]
 IBNR_BURN_RATE_AMOUNT_COLUMNS = [
-    "GW_INCURRED_CLAIMS_T",
-    "GW_INCURRED_CLAIMS_T_MINUS_1",
-    "GW_TOTAL_IBNR_T_MINUS_1",
+    _DEFAULT_IBNR_CONFIG["current_incurred"],
+    _DEFAULT_IBNR_CONFIG["previous_incurred"],
+    _DEFAULT_IBNR_CONFIG["previous_ibnr"],
 ]
-IBNR_BURN_RATE_MOVEMENT_COLUMN = "GW_INCURRED_CLAIMS_MOVEMENT"
-IBNR_BURN_RATE_PERCENT_COLUMN = "GW_IBNR_BURN_RATE_PCT"
-IBNR_BURN_RATE_RATIO_COLUMN = "GW_IBNR_BURN_RATE"
-IBNR_BURN_RATE_NORMALISED_COLUMN = "_GW_IBNR_BURN_RATE_RATIO"
+IBNR_BURN_RATE_MOVEMENT_COLUMN = _DEFAULT_IBNR_CONFIG["movement"]
+IBNR_BURN_RATE_PERCENT_COLUMN = _DEFAULT_IBNR_CONFIG["rate_pct"]
+IBNR_BURN_RATE_RATIO_COLUMN = _DEFAULT_IBNR_CONFIG["rate"]
+IBNR_BURN_RATE_NORMALISED_COLUMN = _DEFAULT_IBNR_CONFIG["normalised_rate"]
 IBNR_BURN_RATE_REQUIRED_COLUMNS = [*DIMENSION_COLUMNS, *IBNR_BURN_RATE_AMOUNT_COLUMNS]
 CURRENT_RESERVE_PERIOD = "2026 Q2"
 PREVIOUS_RESERVE_PERIOD = "2025 Q4"
@@ -148,7 +197,6 @@ def render_reserving_kpi_page():
         index=0,
         key="reserving_kpi_ulr_basis",
     )
-
     selected_scope_df = filter_reserving_segment(prepared_df, selected_segment)
     selection_errors = validate_reserving_kpi_data(selected_scope_df, selected_ulr_view)
     if selection_errors:
@@ -196,11 +244,12 @@ def render_reserving_kpi_page():
         theme=None,
     )
 
-    render_ibnr_burn_rate_section(selected_segment)
+    selected_ibnr_burn_basis = render_ibnr_burn_rate_section(selected_segment)
 
     with st.expander("How these reserving KPIs are calculated"):
+        ibnr_config = get_ibnr_basis_config(selected_ibnr_burn_basis)
         st.markdown(
-            """
+            f"""
             - **GIBNER** = IBNER + IBNYR where `SPECIFIC_IBNR_FLAG = 0`.
             - **SIBNER** = SIBNER + GIBNER where `SPECIFIC_IBNR_FLAG = 1` and
               `CLAIM_SIZE` is AT, LL or ME.
@@ -219,16 +268,22 @@ def render_reserving_kpi_page():
             releases remain visible. Non-ME is not stored separately in this frontend dataset;
             if needed, derive it as total SIBNER minus Major Event.
 
-            **IBNR Burn Rate** = (Current incurred claims − Previous incurred claims) /
-            Previous total IBNR.
+            **{ibnr_config['label']} IBNR burn rate** uses {ibnr_config['explanation']}.
+            The configured ceded RI types are `ceded_QS`, `ceded_WAQS`, `ceded_FAC`,
+            `ceded_XoL` and `ceded_XoL_Agg`.
+
+            **IBNR burn rate** = movement in incurred claims between the current and
+            previous runs / previous-run total IBNR.
 
             Current valuation: **2026 Q2 full close**. Previous valuation: **2025 Q4 full
             close**.
 
-            A higher positive burn rate means that a larger proportion of the previously held
-            IBNR has emerged into incurred claims. This could indicate weaker previous IBNR,
-            but it should be reviewed alongside claim development, exposure changes, major
-            events, and actuarial judgement.
+            A positive rate means incurred claims increased relative to prior IBNR; a negative
+            rate means they decreased. An unusually large rate may be caused by a very small
+            previous IBNR denominator. A zero-denominator rate is shown as `N/A` in the table
+            and as a gap in the chart. The chart compares underwriting periods using the
+            selected current and previous processing runs; it is not a historical processing-run
+            trend.
             """
         )
 
@@ -274,33 +329,54 @@ def prepare_ibnr_burn_rate_data(df):
     if df is None or df.empty:
         return pd.DataFrame()
 
-    expected_columns = set(IBNR_BURN_RATE_REQUIRED_COLUMNS) | {
-        IBNR_BURN_RATE_MOVEMENT_COLUMN,
-        IBNR_BURN_RATE_PERCENT_COLUMN,
-        IBNR_BURN_RATE_RATIO_COLUMN,
+    expected_columns = set(DIMENSION_COLUMNS) | {
         "CURRENT_PROCESSING_RUN_ID",
         "PREVIOUS_PROCESSING_RUN_ID",
         "CURRENT_SNAPSHOT_DATE",
         "PREVIOUS_SNAPSHOT_DATE",
     }
+    for config in IBNR_BURN_BASIS_CONFIG.values():
+        expected_columns.update(
+            config[key]
+            for key in (
+                "current_incurred",
+                "previous_incurred",
+                "previous_ibnr",
+                "movement",
+                "rate",
+                "rate_pct",
+                "current_incurred_count",
+                "previous_incurred_count",
+                "previous_ibnr_count",
+            )
+        )
     prepared = _canonicalise_columns(df.copy(), expected_columns)
-    for column in [
-        *IBNR_BURN_RATE_AMOUNT_COLUMNS,
-        IBNR_BURN_RATE_MOVEMENT_COLUMN,
-        IBNR_BURN_RATE_PERCENT_COLUMN,
-        IBNR_BURN_RATE_RATIO_COLUMN,
-    ]:
+    numeric_columns = set()
+    for config in IBNR_BURN_BASIS_CONFIG.values():
+        numeric_columns.update(
+            config[key]
+            for key in (
+                "current_incurred",
+                "previous_incurred",
+                "previous_ibnr",
+                "movement",
+                "rate",
+                "rate_pct",
+                "current_incurred_count",
+                "previous_incurred_count",
+                "previous_ibnr_count",
+            )
+        )
+    for column in numeric_columns:
         if column in prepared.columns:
             prepared[column] = pd.to_numeric(prepared[column], errors="coerce")
 
-    if IBNR_BURN_RATE_PERCENT_COLUMN in prepared.columns:
-        # This prepared source column stores percentage points, e.g. 50.0 for 50%.
-        prepared[IBNR_BURN_RATE_NORMALISED_COLUMN] = (
-            prepared[IBNR_BURN_RATE_PERCENT_COLUMN] / 100
-        )
-    elif IBNR_BURN_RATE_RATIO_COLUMN in prepared.columns:
-        # The alternative source column is already a decimal ratio.
-        prepared[IBNR_BURN_RATE_NORMALISED_COLUMN] = prepared[IBNR_BURN_RATE_RATIO_COLUMN]
+    for config in IBNR_BURN_BASIS_CONFIG.values():
+        if config["rate"] in prepared.columns:
+            prepared[config["normalised_rate"]] = prepared[config["rate"]]
+        elif config["rate_pct"] in prepared.columns:
+            # The _PCT source column stores percentage points, e.g. 50.0 for 50%.
+            prepared[config["normalised_rate"]] = prepared[config["rate_pct"]] / 100
 
     if UNDERWRITING_PERIOD_COLUMN in prepared.columns:
         period_info = prepared[UNDERWRITING_PERIOD_COLUMN].map(_underwriting_period_info)
@@ -353,25 +429,54 @@ def filter_reserving_segment(df, selected_segment):
     return df[df[RESERVING_SEGMENT_COLUMN].astype(str).str.strip() == str(selected_segment)].copy()
 
 
-def validate_ibnr_burn_rate_data(df):
-    """Return actionable errors for the prepared IBNR burn-rate dataset."""
+def get_ibnr_basis_config(selected_basis=DEFAULT_IBNR_BURN_BASIS):
+    """Return the single source-of-truth mapping for one IBNR burn-rate basis."""
+    return IBNR_BURN_BASIS_CONFIG.get(
+        selected_basis,
+        IBNR_BURN_BASIS_CONFIG[DEFAULT_IBNR_BURN_BASIS],
+    )
+
+
+def _ibnr_burn_rate_required_columns(selected_basis):
+    config = get_ibnr_basis_config(selected_basis)
+    return [
+        *DIMENSION_COLUMNS,
+        config["current_incurred"],
+        config["previous_incurred"],
+        config["previous_ibnr"],
+        config["movement"],
+    ]
+
+
+def validate_ibnr_burn_rate_data(df, selected_basis=DEFAULT_IBNR_BURN_BASIS):
+    """Return actionable errors for one selected prepared IBNR basis."""
     if df is None or df.empty:
-        return ["No rows are available in the Gross Written IBNR burn-rate dataset."]
+        return ["No rows are available in the IBNR burn-rate dataset."]
 
     missing_columns = [
-        column for column in IBNR_BURN_RATE_REQUIRED_COLUMNS if column not in df.columns
+        column for column in _ibnr_burn_rate_required_columns(selected_basis)
+        if column not in df.columns
     ]
     if missing_columns:
         return [
             "Missing required IBNR burn-rate column(s): " + ", ".join(missing_columns) + "."
+        ]
+    config = get_ibnr_basis_config(selected_basis)
+    if config["rate"] not in df.columns and config["rate_pct"] not in df.columns:
+        return [
+            f"Missing required IBNR burn-rate field for {selected_basis}: "
+            f"{config['rate']} or {config['rate_pct']}."
         ]
     if not _has_valid_underwriting_period(df):
         return ["No valid underwriting periods are available for IBNR burn-rate analysis."]
     return []
 
 
-def aggregate_ibnr_burn_rate_by_underwriting_period(df):
-    """Sum amounts by underwriting period and derive the Gross Written burn rate.
+def aggregate_ibnr_burn_rate_by_underwriting_period(
+    df,
+    selected_basis=DEFAULT_IBNR_BURN_BASIS,
+):
+    """Sum selected-basis amounts by underwriting period and derive its burn rate.
 
     The percentage supplied by the prepared dataset is intentionally not averaged. This
     preserves the correct ratio when the selected scope contains multiple entities or
@@ -380,21 +485,28 @@ def aggregate_ibnr_burn_rate_by_underwriting_period(df):
     return _aggregate_ibnr_burn_rate(
         df,
         [PERIOD_SORT_COLUMN, PERIOD_DISPLAY_COLUMN],
+        selected_basis,
     )
 
 
-def build_ibnr_burn_rate_detail_table(df):
-    """Build a display-ready table aggregated to entity, segment, and period."""
-    detail = _aggregate_ibnr_burn_rate(
-        df,
-        [
+def build_ibnr_burn_rate_detail_table(
+    df,
+    selected_basis=DEFAULT_IBNR_BURN_BASIS,
+):
+    """Build a display-ready table from the selected basis' row-level fields."""
+    config = get_ibnr_basis_config(selected_basis)
+    if df is None or df.empty or any(
+        column not in df.columns
+        for column in (
             ENTITY_COLUMN,
             RESERVING_SEGMENT_COLUMN,
             PERIOD_SORT_COLUMN,
             PERIOD_DISPLAY_COLUMN,
-        ],
-    )
-    if detail.empty:
+            config["current_incurred"],
+            config["previous_incurred"],
+            config["previous_ibnr"],
+        )
+    ):
         return pd.DataFrame(
             columns=[
                 "Entity",
@@ -407,16 +519,25 @@ def build_ibnr_burn_rate_detail_table(df):
                 "IBNR burn rate",
             ]
         )
-    detail = detail.rename(
-        columns={
-            ENTITY_COLUMN: "Entity",
-            RESERVING_SEGMENT_COLUMN: "Reserving segment",
-            PERIOD_DISPLAY_COLUMN: "Underwriting period",
-            "current_incurred": "Current incurred claims",
-            "previous_incurred": "Previous incurred claims",
-            "incurred_movement": "Incurred claims movement",
-            "previous_total_ibnr": "Previous total IBNR",
-            "ibnr_burn_rate": "IBNR burn rate",
+    current = pd.to_numeric(df[config["current_incurred"]], errors="coerce")
+    previous = pd.to_numeric(df[config["previous_incurred"]], errors="coerce")
+    previous_ibnr = pd.to_numeric(df[config["previous_ibnr"]], errors="coerce")
+    if config["movement"] in df.columns:
+        movement = pd.to_numeric(df[config["movement"]], errors="coerce")
+    else:
+        movement = current - previous
+    rate = _ibnr_rate_series(df, config)
+    detail = pd.DataFrame(
+        {
+            "Entity": df[ENTITY_COLUMN],
+            "Reserving segment": df[RESERVING_SEGMENT_COLUMN],
+            "Underwriting period": df[PERIOD_DISPLAY_COLUMN],
+            PERIOD_SORT_COLUMN: df[PERIOD_SORT_COLUMN],
+            "Current incurred claims": current,
+            "Previous incurred claims": previous,
+            "Incurred claims movement": movement,
+            "Previous total IBNR": previous_ibnr,
+            "IBNR burn rate": rate,
         }
     )
     detail = (
@@ -442,19 +563,20 @@ def build_ibnr_burn_rate_detail_table(df):
     ]
 
 
-def _aggregate_ibnr_burn_rate(df, group_columns):
-    """Aggregate prepared burn-rate amounts and calculate the ratio once."""
+def _aggregate_ibnr_burn_rate(df, group_columns, selected_basis=DEFAULT_IBNR_BURN_BASIS):
+    """Aggregate selected-basis amounts and calculate the ratio once."""
     if df is None or df.empty:
         return pd.DataFrame()
-    required_columns = [*group_columns, *IBNR_BURN_RATE_AMOUNT_COLUMNS]
+    config = get_ibnr_basis_config(selected_basis)
+    amount_names = {
+        config["current_incurred"]: "current_incurred",
+        config["previous_incurred"]: "previous_incurred",
+        config["previous_ibnr"]: "previous_total_ibnr",
+    }
+    required_columns = [*group_columns, *amount_names]
     if any(column not in df.columns for column in required_columns):
         return pd.DataFrame()
 
-    amount_names = {
-        "GW_INCURRED_CLAIMS_T": "current_incurred",
-        "GW_INCURRED_CLAIMS_T_MINUS_1": "previous_incurred",
-        "GW_TOTAL_IBNR_T_MINUS_1": "previous_total_ibnr",
-    }
     grouped = (
         df.groupby(group_columns, dropna=False)[list(amount_names)]
         .sum(min_count=1)
@@ -470,11 +592,32 @@ def _aggregate_ibnr_burn_rate(df, group_columns):
     return grouped.sort_values(PERIOD_SORT_COLUMN, kind="stable").reset_index(drop=True)
 
 
-def render_ibnr_burn_rate_section(selected_segment):
-    """Render the Gross Written burn-rate diagnostics independent of the ULR basis."""
+def _ibnr_rate_series(df, config):
+    """Return the selected source rate as a decimal without double percentage scaling."""
+    if config["rate"] in df.columns:
+        return pd.to_numeric(df[config["rate"]], errors="coerce")
+    if config["rate_pct"] in df.columns:
+        return pd.to_numeric(df[config["rate_pct"]], errors="coerce") / 100
+    return pd.Series(np.nan, index=df.index, dtype=float)
+
+
+def render_ibnr_burn_rate_section(
+    selected_segment,
+    selected_basis=None,
+):
+    """Render the selected IBNR burn-rate diagnostics independently of ULR."""
     import streamlit as st
 
     st.subheader("IBNR Burn Rate Analysis")
+    if selected_basis is None:
+        selected_basis = st.radio(
+            "IBNR burn rate basis",
+            options=IBNR_BURN_BASIS_OPTIONS,
+            index=0,
+            horizontal=True,
+            key="reserving_ibnr_burn_basis_main",
+        )
+    config = get_ibnr_basis_config(selected_basis)
     st.caption(
         "Shows how much of the IBNR held at the 2025 Q4 full close emerged into "
         "incurred claims by the 2026 Q2 full close."
@@ -484,55 +627,58 @@ def render_ibnr_burn_rate_section(selected_segment):
         "in context."
     )
     st.caption(
-        "This IBNR burn-rate section uses the Gross Written basis and is not affected by "
-        "the selected ULR basis."
+        f"Selected basis: {config['label']}. This section is not affected by the selected "
+        "ULR basis."
     )
 
-    with st.spinner("Loading Gross Written IBNR burn-rate dataset..."):
+    with st.spinner("Loading IBNR burn-rate dataset..."):
         raw_df = load_ibnr_burn_rate_dataset()
     if raw_df.empty:
         st.info(
-            "Gross Written IBNR burn-rate data is unavailable locally. Confirm that "
+            "IBNR burn-rate data is unavailable locally. Confirm that "
             f"{IBNR_BURN_RATE_DATASET} exists and is accessible in the live Dataiku project."
         )
-        return
+        return selected_basis
 
     prepared_df = prepare_ibnr_burn_rate_data(raw_df)
-    errors = validate_ibnr_burn_rate_data(prepared_df)
+    errors = validate_ibnr_burn_rate_data(prepared_df, selected_basis)
     if errors:
         st.error("IBNR burn-rate data is not ready: " + " ".join(errors))
-        return
+        return selected_basis
 
     selected_scope_df = filter_reserving_segment(prepared_df, selected_segment)
     if selected_scope_df.empty:
         st.info("No IBNR burn-rate rows are available for the selected reserving segment.")
-        return
-    selected_scope_errors = validate_ibnr_burn_rate_data(selected_scope_df)
+        return selected_basis
+    selected_scope_errors = validate_ibnr_burn_rate_data(selected_scope_df, selected_basis)
     if selected_scope_errors:
         st.info(" ".join(selected_scope_errors))
-        return
+        return selected_basis
 
-    detail_df = build_ibnr_burn_rate_detail_table(selected_scope_df)
+    detail_df = build_ibnr_burn_rate_detail_table(selected_scope_df, selected_basis)
     if detail_df.empty:
         st.info("IBNR burn rate cannot be calculated for the selected scope.")
-        return
+        return selected_basis
 
-    st.subheader("IBNR Burn Rate Detail")
+    st.subheader(config["detail_title"])
     st.caption(
         f"Current run: {CURRENT_PROCESSING_RUN_ID} — {CURRENT_RESERVE_PERIOD} | "
         f"Previous run: {PREVIOUS_PROCESSING_RUN_ID} — {PREVIOUS_RESERVE_PERIOD}"
     )
     render_ibnr_burn_rate_detail_table(detail_df)
 
-    period_metrics = aggregate_ibnr_burn_rate_by_underwriting_period(selected_scope_df)
+    period_metrics = aggregate_ibnr_burn_rate_by_underwriting_period(
+        selected_scope_df,
+        selected_basis,
+    )
     if period_metrics.empty:
         st.info("No valid underwriting periods are available for IBNR burn-rate analysis.")
-        return
+        return selected_basis
 
     exclude_2019 = st.checkbox(
         "Exclude 2019 underwriting period from chart",
-        value=False,
-        key="ibnr_burn_rate_exclude_2019",
+        value=True,
+        key="ibnr_burn_rate_exclude_2019_default_on",
         help="This affects only the chart; the IBNR Burn Rate Detail table remains complete.",
     )
     chart_metrics = (
@@ -544,7 +690,7 @@ def render_ibnr_burn_rate_section(selected_segment):
         st.info("No underwriting periods remain after excluding 2019 from the chart.")
     elif chart_metrics["ibnr_burn_rate"].notna().any():
         st.plotly_chart(
-            plot_ibnr_burn_rate_by_underwriting_period(chart_metrics),
+            plot_ibnr_burn_rate_by_underwriting_period(chart_metrics, selected_basis),
             use_container_width=True,
             theme=None,
         )
@@ -554,6 +700,7 @@ def render_ibnr_burn_rate_section(selected_segment):
         st.info("Previous total IBNR is zero or null for all displayed underwriting periods.")
     else:
         st.info("IBNR burn rate cannot be calculated for the selected scope.")
+    return selected_basis
 
 
 def aggregate_period_metrics(df, view_config):
@@ -777,16 +924,19 @@ def plot_reserving_kpi_trend(period_metrics, selected_ulr_view):
     return figure
 
 
-def plot_ibnr_burn_rate_by_underwriting_period(period_metrics):
-    """Create the single Gross Written IBNR burn-rate trace by underwriting period."""
+def plot_ibnr_burn_rate_by_underwriting_period(
+    period_metrics,
+    selected_basis=DEFAULT_IBNR_BURN_BASIS,
+):
+    """Create one selected-basis IBNR burn-rate trace by underwriting period."""
     import plotly.graph_objects as go
 
+    config = get_ibnr_basis_config(selected_basis)
     metrics = period_metrics.copy()
     customdata = np.column_stack(
         [
             metrics[PERIOD_DISPLAY_COLUMN],
-            metrics["current_incurred"].map(format_hover_currency),
-            metrics["previous_incurred"].map(format_hover_currency),
+            np.full(len(metrics), config["label"], dtype=object),
             metrics["incurred_movement"].map(format_hover_currency),
             metrics["previous_total_ibnr"].map(format_hover_currency),
         ]
@@ -795,28 +945,22 @@ def plot_ibnr_burn_rate_by_underwriting_period(period_metrics):
         go.Scatter(
             x=metrics[PERIOD_DISPLAY_COLUMN],
             y=metrics["ibnr_burn_rate"],
-            name="Gross Written IBNR Burn Rate",
+            name=f"{config['label']} IBNR Burn Rate",
             mode="lines+markers",
             line={"color": "#1f4e79", "width": 3, "dash": "solid"},
             marker={"size": 8, "symbol": "circle"},
             customdata=customdata,
             hovertemplate=(
                 "<b>Underwriting period:</b> %{customdata[0]}<br>"
-                "<b>Metric:</b> Gross Written IBNR Burn Rate<br>"
-                "<b>Burn rate:</b> %{y:.1%}<br>"
-                f"<b>Current reserve period:</b> {CURRENT_RESERVE_PERIOD}<br>"
-                f"<b>Previous reserve period:</b> {PREVIOUS_RESERVE_PERIOD}<br>"
-                "<b>Current incurred claims:</b> %{customdata[1]}<br>"
-                "<b>Previous incurred claims:</b> %{customdata[2]}<br>"
-                "<b>Incurred claims movement:</b> %{customdata[3]}<br>"
-                "<b>Previous total IBNR:</b> %{customdata[4]}<br>"
-                "<b>Formula:</b> (%{customdata[1]} − %{customdata[2]}) / "
-                "%{customdata[4]}<extra></extra>"
+                "<b>Basis:</b> %{customdata[1]}<br>"
+                "<b>IBNR burn rate:</b> %{y:.1%}<br>"
+                "<b>Incurred claims movement:</b> %{customdata[2]}<br>"
+                "<b>Previous total IBNR:</b> %{customdata[3]}<extra></extra>"
             ),
         )
     )
     figure.update_layout(
-        title="Gross Written IBNR Burn Rate by Underwriting Period",
+        title=config["chart_title"],
         template="plotly_white",
         paper_bgcolor="#ffffff",
         plot_bgcolor="#ffffff",
