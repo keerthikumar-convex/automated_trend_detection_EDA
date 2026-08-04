@@ -1211,10 +1211,10 @@
         "mode": "SQL",
         "id": "mUwRARDexGCX",
         "runOn": 1785832100479,
-        "runIn": 453,
+        "runIn": 928,
         "runBy": "keerthi.kumar",
         "connection": "ActuarialODS",
-        "state": "RUNNING",
+        "state": "DONE",
         "futureId": "QpcmlwD7",
         "hash": "d26423d25da441c8eb23118f47caeb1e",
         "querySettings": {
