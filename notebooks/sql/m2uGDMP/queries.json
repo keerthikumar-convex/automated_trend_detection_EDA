@@ -1206,6 +1206,28 @@
         },
         "sql": "from ACTUARIAL_ODS_DB.ODS_PROD.RECON_DATA_VERSION_LOG\nwhere \"ready_for_use\" \u003d 2\norder by \"run_id\" desc",
         "expandedSql": "from ACTUARIAL_ODS_DB.ODS_PROD.RECON_DATA_VERSION_LOG\nwhere \"ready_for_use\" \u003d 2\norder by \"run_id\" desc"
+      },
+      {
+        "mode": "SQL",
+        "id": "mUwRARDexGCX",
+        "runOn": 1785832100479,
+        "runIn": 453,
+        "runBy": "keerthi.kumar",
+        "connection": "ActuarialODS",
+        "state": "RUNNING",
+        "futureId": "QpcmlwD7",
+        "hash": "d26423d25da441c8eb23118f47caeb1e",
+        "querySettings": {
+          "addLimitToStatement": true,
+          "statementsOutOfTransaction": false,
+          "inheritConf": "default",
+          "extraConf": [],
+          "addDkuUdf": false,
+          "statementsParseMode": "SPLIT",
+          "statementsExecutionMode": "PREPARED"
+        },
+        "sql": "select * from ACTUARIAL_ODS_DB.ODS_PROD.RECON_DATA_VERSION_LOG\nwhere \"ready_for_use\" \u003d 2\norder by \"run_id\" desc",
+        "expandedSql": "select * from ACTUARIAL_ODS_DB.ODS_PROD.RECON_DATA_VERSION_LOG\nwhere \"ready_for_use\" \u003d 2\norder by \"run_id\" desc"
       }
     ]
   }
