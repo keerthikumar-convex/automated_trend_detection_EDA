@@ -18,6 +18,7 @@
     },
     "autoStartBackend": false,
     "backendAPIAccessEnabled": false,
+    "runAs": "keerthi.kumar",
     "infra": {
       "containerSelection": {
         "containerMode": "EXPLICIT_CONTAINER",
